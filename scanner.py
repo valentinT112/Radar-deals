@@ -32,8 +32,9 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
 AD_LINK = {
     "olx.ro": re.compile(r"/d/oferta/[^?#]+\.html"),
     "autovit.ro": re.compile(r"/(autoturisme|motociclete|autoutilitare)/anunt/[^?#]+\.html"),
+    "licitatii-insolventa.ro": re.compile(r"/[a-z-]+/[^/?#]+_\d+/[^?#]+_i\d+"),
 }
-PRICE_RE = re.compile(r"(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
+PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
@@ -429,6 +430,7 @@ def plan_searches(cfg, st):
         pool += [{**x, "name": x.get("name") or x.get("q") or x.get("autovit"), "kind": "deal"} for x in cfg.get("autopilot", [])]
     if s.get("zona"):  # semnalele de urgență doar în zona ta (în toată țara ar fi prea multe)
         pool += [{**x, "name": "Urgent: " + x["q"], "kind": "signal"} for x in cfg.get("signals", []) or []]
+    mine += [{**x, "kind": "new"} for x in cfg.get("watch", []) or []]
     room = max(0, int(cfg["defaults"].get("max_cautari_pe_rulare", 15)) - len(mine))
     if pool and room:
         c = st["cursor"] % len(pool)
@@ -488,6 +490,7 @@ def scan_once(cfg, st):
         min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
         pct = float(search.get("deal_pct", pct_global))
         log(f"[{name}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
+        new_alerts = 0
         for ad in fresh:
             st["seen"][key].append(ad["url"])
             if is_junk(ad, search, defaults):
@@ -497,6 +500,14 @@ def scan_once(cfg, st):
             if first_time or s.get("pauza") or alerts >= MAX_ALERTS_PER_RUN:
                 continue
             loc = f"📍 {ad['location']}\n" if ad["location"] else ""
+            if search["kind"] == "new":
+                if new_alerts >= int(search.get("max_alerte", 4)):
+                    continue
+                new_alerts += 1
+                alerts += 1
+                send(st, f"🏛 {name} – anunț nou\n{ad['title']}\n💰 preț de pornire {fmt(ad['price'])} lei\n"
+                         "Lipește-l în Radar Revânzare ca să vezi cât valorează.\n" + ad["url"])
+                continue
             if search["kind"] == "signal":
                 alerts += 1
                 send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}")

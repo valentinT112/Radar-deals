@@ -83,3 +83,14 @@ python scanner.py --loop 15   (scanează la fiecare 15 minute)
 - Scoate din calcul prețurile extreme (accesorii, prețuri puse din greșeală).
 - Ignoră anunțurile promovate, cele cu piese sau defecte și pe cele de peste 85% sub piață, care de obicei sunt țepe.
 - Ține minte prețurile văzute, așa că după câteva zile estimarea devine mai precisă.
+
+## Surse
+
+| Sursă | Ce aduce | Stare |
+|---|---|---|
+| OLX | anunțuri second-hand, comparate cu prețul pieței | automat |
+| Autovit | mașini, comparate pe an | automat |
+| licitatii-insolventa.ro (UNPIR) | bunuri din insolvență: auto, IT, utilaje, stocuri | automat, anunțuri noi |
+| Magazine (eMAG, Altex etc.) | prin feed-uri oficiale de afiliat 2Performant | după aprobarea contului de afiliat |
+| eBay (API oficial gratuit) | import și arbitraj | opțional, cu cont de developer |
+| eLicitații ANAF, Vinted, Facebook, Publi24, Lajumate, Okazii, Kleinanzeigen, mobile.de | — | nu se scanează: regulile lor interzic sau blochează accesul automat |

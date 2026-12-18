@@ -109,5 +109,16 @@ signals:
   - {q: mostenire, min_price: 500}
   - {q: lichidare stoc, min_price: 500}
 
+# ------------------------------------------------------------
+# LICITAȚII DIN INSOLVENȚĂ (licitatii-insolventa.ro, UNPIR): bunuri vândute
+# de lichidatori, des sub prețul pieței. Primești fiecare anunț nou în
+# intervalul de preț ales (fără comparație cu piața).
+# ------------------------------------------------------------
+watch:
+  - {name: Insolvență Auto, url: "https://www.licitatii-insolventa.ro/auto", min_price: 2000, max_price: 150000, max_alerte: 4, exclude: [teren, cladire, hala]}
+  - {name: Insolvență Office & IT, url: "https://www.licitatii-insolventa.ro/office", min_price: 300, max_price: 50000, max_alerte: 3}
+  - {name: Insolvență Industrial & scule, url: "https://www.licitatii-insolventa.ro/industrial", min_price: 500, max_price: 100000, max_alerte: 3, exclude: [teren, cladire, hala, constructie]}
+  - {name: Insolvență Stocuri & altele, url: "https://www.licitatii-insolventa.ro/altele", min_price: 300, max_price: 80000, max_alerte: 3, exclude: [teren, cladire, hala, creanta]}
+
 # Căutări fixe adăugate de mână (opțional). De obicei folosești /cauta în Telegram.
 searches: []
