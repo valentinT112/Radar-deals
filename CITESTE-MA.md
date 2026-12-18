@@ -26,7 +26,7 @@ Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să st
    Dacă folderul `.github` nu se încarcă (fiind ascuns), creează fișierul manual: **Add file → Create new file**, cu numele `.github/workflows/scan.yml`, și lipește în el conținutul fișierului `scan.yml`.
 3. Mergi la **Settings → Secrets and variables → Actions → New repository secret** și adaugă:
    - `TELEGRAM_TOKEN`: tokenul de la BotFather;
-   - `TELEGRAM_CHAT_ID`: numărul de la pasul 1.6.
+   - `TELEGRAM_CHAT_ID` (opțional): numărul de la pasul 1.6. Dacă îl lași gol, scannerul îl află singur, cu condiția să fi apăsat Start în bot.
 4. Mergi la **Actions**, activează workflow-urile dacă ți se cere, apoi intră pe **Radar Deal-uri → Run workflow**.
 
 Prima rulare doar **învață prețurile** și nu trimite nimic. De la a doua rulare primești alerte pentru anunțurile noi care sunt chilipiruri.

@@ -175,8 +175,32 @@ def ai_review(ad, search, cfg):
 
 
 # ---------- Telegram ----------
+_chat_cache = None
+
+
+def find_chat_id(tok):
+    """Dacă TELEGRAM_CHAT_ID lipsește, îl găsim din ultimul mesaj trimis botului."""
+    global _chat_cache
+    if _chat_cache:
+        return _chat_cache
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", timeout=20).json()
+        for u in reversed(r.get("result", [])):
+            msg = u.get("message") or u.get("my_chat_member") or {}
+            cid = (msg.get("chat") or {}).get("id")
+            if cid:
+                _chat_cache = str(cid)
+                return _chat_cache
+    except Exception as e:
+        log("Nu am putut afla chat id:", e)
+    log("Chat id necunoscut: deschide botul în Telegram și apasă Start sau scrie-i un mesaj.")
+    return None
+
+
 def telegram(text):
     tok, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if tok and not chat:
+        chat = find_chat_id(tok)
     if not tok or not chat:
         log("(Telegram nesetat) " + text.replace("\n", " | "))
         return
@@ -282,6 +306,9 @@ def main():
     cfg = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8"))
     while True:
         st = load_state()
+        if os.environ.get("TELEGRAM_TOKEN") and not st.get("welcomed"):
+            telegram("✅ Radar Deals e conectat. Scanez o dată pe oră și îți trimit aici doar ofertele mult sub prețul pieței.")
+            st["welcomed"] = bool(os.environ.get("TELEGRAM_CHAT_ID") or _chat_cache)
         n = scan_once(cfg, st)
         save_state(st)
         log(f"Gata: {n} deal-uri trimise.")
