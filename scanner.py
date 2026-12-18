@@ -264,6 +264,31 @@ def send(st, text):
     tg("sendMessage", chat_id=chat, text=text[:4000], disable_web_page_preview=False)
 
 
+WELCOME = """👋 Bun venit pe Oferte Radar România!
+
+Aici primești cele mai bune oferte și reduceri reale din România: electronice, scule, casă, sport, auto și bunuri din licitații.
+
+🔎 Un sistem automat verifică non-stop prețurile și păstrează doar reducerile adevărate, nu „reduceri” umflate.
+🏛 Postăm și licitații din insolvență, unde bunurile pornesc des sub prețul pieței.
+🔔 Activează notificările ca să prinzi ofertele înainte să dispară."""
+
+
+def post_channel(st, text, daily_limit=None):
+    """Publică în canalul public, dacă botul e admin. Respectă o limită pe zi."""
+    ch = st.get("channel") or {}
+    if not TOKEN or not ch.get("id"):
+        return False
+    if daily_limit is not None:
+        d = today()
+        if st.get("ch_day") != d:
+            st["ch_day"], st["ch_count"] = d, 0
+        if st["ch_count"] >= daily_limit:
+            return False
+        st["ch_count"] += 1
+    r = tg("sendMessage", chat_id=ch["id"], text=text[:4000], disable_web_page_preview=False)
+    return bool(r.get("ok"))
+
+
 def handle_command(st, cfg, text):
     s = st["settings"]
     parts = text.strip().split()
@@ -368,6 +393,11 @@ def process_updates(st, cfg):
         if text.startswith("/"):
             reply = handle_command(st, cfg, text)
             tg("sendMessage", chat_id=owner, text=reply)
+    if st.get("channel") and not st.get("welcome_posted"):
+        if post_channel(st, WELCOME):
+            st["welcome_posted"] = True
+            if owner:
+                tg("sendMessage", chat_id=owner, text="📢 Am publicat mesajul de bun venit în canal. De acum postez acolo licitațiile din insolvență (max. 5 pe zi), iar după aprobarea la magazine și ofertele cu linkul tău de afiliat.")
 
 
 # ---------------- AI opțional ----------------
@@ -523,6 +553,9 @@ def scan_once(cfg, st):
                 alerts += 1
                 send(st, f"🏛 {name} – anunț nou\n{ad['title']}\n💰 preț de pornire {fmt(ad['price'])} lei\n"
                          "Lipește-l în Radar Revânzare ca să vezi cât valorează.\n" + ad["url"])
+                post_channel(st, f"🏛 Licitație din insolvență\n\n{ad['title']}\n💰 Preț de pornire: {fmt(ad['price'])} lei\n\n"
+                                 f"Detalii și condiții de participare:\n{ad['url']}",
+                             daily_limit=int(cfg.get("defaults", {}).get("canal_licitatii_pe_zi", 5)))
                 continue
             if search["kind"] == "signal":
                 alerts += 1
