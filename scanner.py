@@ -292,7 +292,7 @@ Aici primești cele mai bune oferte și reduceri reale din România: electronice
 🔔 Activează notificările ca să prinzi ofertele înainte să dispară."""
 
 
-def post_channel(st, text, daily_limit=None):
+def post_channel(st, text, daily_limit=None, kind="licitatii"):
     """Publică în canalul public, dacă botul e admin. Respectă o limită pe zi."""
     ch = st.get("channel") or {}
     if not TOKEN or not ch.get("id"):
@@ -300,10 +300,12 @@ def post_channel(st, text, daily_limit=None):
     if daily_limit is not None:
         d = today()
         if st.get("ch_day") != d:
-            st["ch_day"], st["ch_count"] = d, 0
-        if st["ch_count"] >= daily_limit:
+            st["ch_day"], st["ch_count"], st["ch_counts"] = d, 0, {}
+        cnt = st.setdefault("ch_counts", {})
+        if cnt.get(kind, 0) >= daily_limit:
             return False
-        st["ch_count"] += 1
+        cnt[kind] = cnt.get(kind, 0) + 1
+        st["ch_count"] = sum(cnt.values())
     r = tg("sendMessage", chat_id=ch["id"], text=text[:4000], disable_web_page_preview=False)
     return bool(r.get("ok"))
 
@@ -403,7 +405,7 @@ def scan_shops(cfg, st):
             text = (f"🔥 -{i['disc']}% la {shop['name']}\n\n{i['title']}\n"
                     f"💰 {i['price']:.2f} lei (în loc de {i['old']:.2f} lei)\n\n"
                     f"👉 {affiliate_link(cfg, shop['afiliere'], i['url'])}")
-            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6))):
+            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6)), kind="magazine"):
                 st.setdefault("ch_posted", []).append(i["url"])
                 sent += 1
         time.sleep(3)
