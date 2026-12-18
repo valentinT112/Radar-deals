@@ -84,8 +84,9 @@ def load_state():
 def save_state(st):
     for k in list(st["seen"]):
         st["seen"][k] = st["seen"][k][-1500:]
-    for k in list(st["prices"]):
-        st["prices"][k] = st["prices"][k][-300:]
+    for k, v in st["prices"].items():
+        if isinstance(v, list):
+            st["prices"][k] = v[-300:]
     STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -135,7 +136,7 @@ def parse_listings(html, page_url, eur_rate):
         if url in seen:
             continue
         card, node = None, a
-        for _ in range(8):
+        for _ in range(12):
             node = node.parent
             if node is None:
                 break

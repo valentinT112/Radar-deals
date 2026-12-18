@@ -43,7 +43,7 @@ autopilot:
   - {q: festool, min_price: 300, cerere: medie}
   # Sezon de iarnă: se caută acum
   - {q: anvelope iarna, min_price: 300, cerere: mare}
-  - {q: generator curent, min_price: 500, cerere: mare}
+  - {q: generator curent, min_price: 500, max_price: 8000, cerere: mare}
   - {q: drujba stihl, min_price: 300, cerere: mare}
   # Biciclete & ATV (cumperi iarna ieftin, vinzi primăvara)
   - {q: bicicleta trek, min_price: 600, cerere: medie}
