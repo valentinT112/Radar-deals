@@ -20,3 +20,13 @@ for u in sys.argv[1:]:
         apis=set(re.findall(r"https?://[^\"' ]+/api/[^\"' ]{0,60}",r.text))
         print("  api refs:",list(apis)[:5])
     except Exception as e: print("ERR",u,e)
+
+def grep_terms(u):
+    try:
+        t=BeautifulSoup(requests.get(u,headers={"User-Agent":UA},timeout=30).text,"html.parser").get_text(" ")
+        hits=[m.group(0) for m in re.finditer(r"[^.]{0,120}(automat|robot|crawler|scrap|extrage)[^.]{0,120}",t,re.I)]
+        print("TERMS",u,len(t),hits[:6])
+    except Exception as e: print("ERR terms",u,e)
+import os
+for u in os.environ.get("TERMS","").split():
+    grep_terms(u)
