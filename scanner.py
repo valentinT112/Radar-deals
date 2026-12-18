@@ -429,17 +429,20 @@ def scan_feeds(cfg, st):
             continue
         rows = csv.DictReader(io.StringIO(raw))
         def col(r, *names):
-            for k, v in r.items():
-                if k and any(n in k.lower() for n in names) and v:
-                    return v
+            # 2Performant: „Product title”, „Marketer Link”, „Sale price”, „Old price”, „Product ID”
+            for n in names:
+                for k, v in r.items():
+                    if k and v and n in k.lower().strip().replace(" ", "_"):
+                        return v
             return ""
         n = 0
         for r in rows:
             n += 1
-            title = col(r, "title", "titlu", "nume", "name")
-            link = col(r, "aff_link", "affiliate", "url", "link")
-            pid = col(r, "product_id", "id") or link
-            price = ro_price(col(r, "price", "pret")) if col(r, "price", "pret") else None
+            title = col(r, "product_title", "title", "titlu", "nume")
+            link = col(r, "marketer_link", "aff_link", "affiliate", "link")
+            pid = col(r, "product_id") or link
+            sp = col(r, "sale_price", "price", "pret")
+            price = ro_price(sp) if sp else None
             old = col(r, "old_price", "pret_vechi", "full_price", "price_full")
             old = ro_price(old) if old else None
             if not title or not link or not price:
