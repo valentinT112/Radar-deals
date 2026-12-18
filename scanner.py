@@ -54,6 +54,12 @@ Scannerul caută singur, la fiecare 20 de minute. Tu primești aici doar chilipi
 /pilot off – oprește căutările automate (pornești cu /pilot on)
 /pauza și /porneste – oprești sau pornești alertele
 /top – top 10 oferte de azi
+
+📒 JURNAL DE PROFIT
+/cumparat 2500 iPhone 15 Pro – notezi o cumpărare
+/vandut 1 3100 – notezi vânzarea produsului nr. 1
+/profit – cât ai câștigat
+👍/👎 sub alerte – scannerul învață ce e fals
 /status – ultima scanare
 
 ℹ️ Comenzile se aplică la următoarea scanare (max. 20 de minute).
@@ -266,12 +272,15 @@ def tg(method, **data):
         return {}
 
 
-def send(st, text):
+def send(st, text, buttons=None):
     chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     if not TOKEN or not chat:
         log("(Telegram nesetat) " + text.replace("\n", " | "))
         return
-    tg("sendMessage", chat_id=chat, text=text[:4000], disable_web_page_preview=False)
+    data = {"chat_id": chat, "text": text[:4000], "disable_web_page_preview": False}
+    if buttons:
+        data["reply_markup"] = buttons
+    tg("sendMessage", **data)
 
 
 WELCOME = """👋 Bun venit pe Oferte Radar România!
@@ -327,6 +336,133 @@ def publish_auctions(st, cfg, pool):
     if ok:
         st.setdefault("ch_posted", []).append(a["url"])
         st["ch_posted"] = st["ch_posted"][-2000:]
+
+
+# ---------------- magazine partenere (afiliere 2Performant) ----------------
+def affiliate_link(cfg, shop, url):
+    aff = cfg.get("afiliere", {})
+    uniq = (aff.get("magazine", {}).get(shop) or {}).get("unique")
+    if not aff.get("cod") or not uniq:
+        return url
+    return ("https://event.2performant.com/events/click?ad_type=quicklink"
+            f"&aff_code={aff['cod']}&unique={uniq}&redirect_to={quote(url, safe='')}")
+
+
+def parse_shop(html, page_url, link_re):
+    """Carduri de produs cu preț vechi și preț nou (ex. „45.00 38.25 lei”)."""
+    soup = BeautifulSoup(html, "html.parser")
+    pat = re.compile(link_re)
+    out, seen = [], set()
+    for a in soup.find_all("a", href=True):
+        if not pat.search(a["href"]):
+            continue
+        url = urljoin(page_url, a["href"]).split("#")[0]
+        if url in seen:
+            continue
+        node = a
+        for _ in range(6):
+            node = node.parent
+            if node is None:
+                break
+            t = node.get_text(" ", strip=True)
+            m = re.search(r"(\d+(?:[.,]\d{2})?)\s+(\d+(?:[.,]\d{2})?)\s*lei", t, re.I)
+            if m:
+                old, new = (float(x.replace(",", ".")) for x in m.groups())
+                if 0 < new < old:
+                    title = (a.get("title") or a.get_text(" ", strip=True) or "").strip()
+                    if len(title) < 4:
+                        h = node.find(["h2", "h3", "h4", "a"])
+                        title = h.get_text(" ", strip=True) if h else ""
+                    seen.add(url)
+                    out.append({"url": url, "title": title[:150], "old": old, "price": new,
+                                "disc": round((1 - new / old) * 100)})
+                break
+    return out
+
+
+def scan_shops(cfg, st):
+    """Reduceri din magazinele la care ești afiliat → canalul public, cu linkul tău de afiliat."""
+    if not st.get("channel"):
+        return 0
+    posted = set(st.get("ch_posted", []))
+    sent = 0
+    for shop in cfg.get("magazine", []) or []:
+        url = shop["url"]
+        if not allowed_by_robots(url):
+            log(f"[{shop['name']}] robots.txt nu permite, sar.")
+            continue
+        try:
+            items = parse_shop(fetch(url), url, shop.get("link_re", "."))
+        except Exception as e:
+            log(f"[{shop['name']}] nu am putut citi:", e)
+            continue
+        good = [i for i in items if i["disc"] >= int(shop.get("min_reducere", 25)) and i["url"] not in posted]
+        good.sort(key=lambda i: -i["disc"])
+        log(f"[{shop['name']}] {len(items)} produse cu reducere, {len(good)} eligibile")
+        for i in good[:1]:  # una pe scanare, ca să nu inundăm canalul
+            text = (f"🔥 -{i['disc']}% la {shop['name']}\n\n{i['title']}\n"
+                    f"💰 {i['price']:.2f} lei (în loc de {i['old']:.2f} lei)\n\n"
+                    f"👉 {affiliate_link(cfg, shop['afiliere'], i['url'])}")
+            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6))):
+                st.setdefault("ch_posted", []).append(i["url"])
+                sent += 1
+        time.sleep(3)
+    return sent
+
+
+# ---------------- feedback 👍/👎 și jurnal de profit ----------------
+def deal_buttons(st, name):
+    fid = str(st.get("fb_seq", 0) + 1)
+    st["fb_seq"] = int(fid)
+    ctx = st.setdefault("fb_ctx", {})
+    ctx[fid] = name
+    if len(ctx) > 500:
+        for k in list(ctx)[:-500]:
+            ctx.pop(k, None)
+    return {"inline_keyboard": [[{"text": "👍 Bun", "callback_data": f"fb|1|{fid}"},
+                                 {"text": "👎 Fals", "callback_data": f"fb|0|{fid}"}]]}
+
+
+def handle_feedback(st, cq):
+    try:
+        _, good, fid = cq.get("data", "").split("|")
+    except ValueError:
+        return
+    name = st.get("fb_ctx", {}).get(fid)
+    if not name:
+        tg("answerCallbackQuery", callback_query_id=cq["id"], text="Mulțumesc!")
+        return
+    fb = st.setdefault("fb", {}).setdefault(name, {"up": 0, "down": 0})
+    fb["up" if good == "1" else "down"] += 1
+    adj = st["settings"].setdefault("pct_adj", {})
+    msg = "Notat 👍. Caut mai multe ca asta." if good == "1" else "Notat 👎."
+    tot = fb["up"] + fb["down"]
+    if fb["down"] >= 3 and fb["down"] / tot >= 0.6 and adj.get(name, 0) < 20:
+        adj[name] = adj.get(name, 0) + 5
+        fb["up"], fb["down"] = 0, 0
+        msg += f" Prea multe alerte false la „{name}”: cer de acum +{adj[name]}% reducere în plus."
+    tg("answerCallbackQuery", callback_query_id=cq["id"], text=msg[:190])
+    msgobj = cq.get("message") or {}
+    if msgobj.get("chat", {}).get("id") and msgobj.get("message_id"):
+        tg("editMessageReplyMarkup", chat_id=msgobj["chat"]["id"], message_id=msgobj["message_id"],
+           reply_markup={"inline_keyboard": [[{"text": "👍 notat" if good == "1" else "👎 notat", "callback_data": "noop"}]]})
+
+
+def profit_text(st):
+    items = st.get("jurnal", [])
+    if not items:
+        return "📒 Jurnalul e gol. Scrie /cumparat 2500 iPhone 15 Pro când cumperi ceva."
+    lines, total, stoc = [], 0, 0
+    for i, x in enumerate(items, 1):
+        if x.get("vandut"):
+            p = x["vandut"] - x["cumparat"]
+            total += p
+            zile = max(0, round((x["t_vandut"] - x["t_cumparat"]) / 86400))
+            lines.append(f"{i}. ✅ {x['ce'][:30]}: {fmt(x['cumparat'])} → {fmt(x['vandut'])} lei = {'+' if p >= 0 else ''}{fmt(p)} lei în {zile} zile")
+        else:
+            stoc += x["cumparat"]
+            lines.append(f"{i}. 📦 {x['ce'][:30]}: cumpărat cu {fmt(x['cumparat'])} lei (în stoc)")
+    return ("📒 JURNAL\n" + "\n".join(lines[-20:]) + f"\n\n💰 Profit realizat: {fmt(total)} lei\n📦 Bani în stoc: {fmt(stoc)} lei")
 
 
 def handle_command(st, cfg, text):
@@ -393,6 +529,25 @@ def handle_command(st, cfg, text):
     if cmd == "/porneste":
         s["pauza"] = False
         return "▶️ Alerte pornite."
+    if cmd == "/cumparat":
+        try:
+            pret = int(re.sub(r"\D", "", args[0]))
+            ce = " ".join(args[1:]) or "produs"
+        except Exception:
+            return "Scrie așa: /cumparat 2500 iPhone 15 Pro"
+        st.setdefault("jurnal", []).append({"ce": ce[:60], "cumparat": pret, "t_cumparat": time.time()})
+        return f"📦 Notat #{len(st['jurnal'])}: {ce} cu {fmt(pret)} lei. Când îl vinzi: /vandut {len(st['jurnal'])} PREȚ"
+    if cmd == "/vandut":
+        try:
+            nr, pret = int(args[0]), int(re.sub(r"\D", "", args[1]))
+            x = st["jurnal"][nr - 1]
+        except Exception:
+            return "Scrie așa: /vandut 1 3100 (numărul din /profit și prețul de vânzare)"
+        x["vandut"], x["t_vandut"] = pret, time.time()
+        p = pret - x["cumparat"]
+        return f"✅ {x['ce']}: profit {'+' if p >= 0 else ''}{fmt(p)} lei. Vezi totul cu /profit"
+    if cmd == "/profit":
+        return profit_text(st)
     if cmd == "/top":
         return top_text(st, cfg) or "Încă nu am oferte azi. Revin."
     if cmd == "/status":
@@ -403,10 +558,15 @@ def handle_command(st, cfg, text):
 def process_updates(st, cfg):
     if not TOKEN:
         return
-    r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0, allowed_updates=["message", "my_chat_member"])
+    r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0, allowed_updates=["message", "my_chat_member", "callback_query"])
     owner = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     for u in r.get("result", []):
         st["tg_offset"] = u["update_id"] + 1
+        cq = u.get("callback_query")
+        if cq:
+            if not owner or str((cq.get("from") or {}).get("id")) == str(owner) or str(((cq.get("message") or {}).get("chat") or {}).get("id")) == str(owner):
+                handle_feedback(st, cq)
+            continue
         mcm = u.get("my_chat_member") or {}
         ch = mcm.get("chat") or {}
         if ch.get("type") == "channel":
@@ -589,7 +749,7 @@ def scan_once(cfg, st):
                     for g in set(gh) | set(cur) if len(gh.get(g, []) + cur.get(g, [])) >= 5}
         dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
         min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
-        pct = float(search.get("deal_pct", pct_global))
+        pct = float(search.get("deal_pct", pct_global)) + float(s.get("pct_adj", {}).get(name, 0))
         log(f"[{name}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
         new_alerts = 0
         if search["kind"] == "new":
@@ -648,7 +808,7 @@ def scan_once(cfg, st):
             continue
         per[nm] = per.get(nm, 0) + 1
         sent += 1
-        send(st, text)
+        send(st, text, deal_buttons(st, nm))
     alerts += sent
     publish_auctions(st, cfg, channel_pool)
     st["last_status"] = (f"🕐 Ultima scanare: {time.strftime('%d.%m %H:%M')} UTC\n{checked} căutări verificate, {alerts} alerte trimise."
@@ -721,6 +881,7 @@ def daemon(cfg, minutes):
         if time.time() >= next_scan:
             next_scan = time.time() + interval
             n = scan_once(cfg, st)
+            scan_shops(cfg, st)
             maybe_send_digest(st, cfg)
             save_state(st)
             git_save()

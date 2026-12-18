@@ -13,7 +13,8 @@ defaults:
   skip_promoted: true
   eur_to_lei: 5.0
   max_alerte_pe_scanare: 15    # cele mai bune deal-uri dintr-o scanare (max 2 pe produs)
-  canal_licitatii_pe_zi: 5      # câte licitații din insolvență se publică pe zi în canal
+  canal_licitatii_pe_zi: 5
+  canal_magazine_pe_zi: 6       # câte reduceri din magazinele partenere se publică pe zi în canal      # câte licitații din insolvență se publică pe zi în canal
   max_cautari_pe_rulare: 80    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
@@ -49,13 +50,13 @@ autopilot:
   - {q: sony alpha, min_price: 1500, cerere: medie, variants: [a7 iv, a7 iii, a6400, a6000], exclude: [obiectiv, baterie, geanta]}
   - {q: canon eos, min_price: 800, cerere: medie, exclude: [obiectiv, baterie, geanta]}
   # ---- Scule profesionale (se vând repede) ----
-  - {q: makita, min_price: 150, cerere: mare}
-  - {q: dewalt, min_price: 150, cerere: mare}
-  - {q: hilti, min_price: 200, cerere: mare}
-  - {q: milwaukee, min_price: 200, cerere: mare}
-  - {q: festool, min_price: 300, cerere: medie}
-  - {q: bosch professional, min_price: 150, cerere: mare}
-  - {q: metabo, min_price: 150, cerere: medie}
+  - {q: makita, min_price: 150, cerere: mare, variants: [set, kit, rotopercutor, ciocan rotopercutor, polizor, flex, autofiletanta, masina de insurubat, fierastrau, circular, pendular, drujba, aspirator, acumulator, incarcator]}
+  - {q: dewalt, min_price: 150, cerere: mare, variants: [set, kit, rotopercutor, ciocan rotopercutor, polizor, flex, autofiletanta, masina de insurubat, fierastrau, circular, pendular, drujba, aspirator, acumulator, incarcator]}
+  - {q: hilti, min_price: 200, cerere: mare, variants: [te 30, te 60, te 70, te 6, te 7, sf, sfh, ag, dd, pd, acumulator]}
+  - {q: milwaukee, min_price: 200, cerere: mare, variants: [set, kit, rotopercutor, ciocan rotopercutor, polizor, flex, autofiletanta, masina de insurubat, fierastrau, circular, pendular, drujba, aspirator, acumulator, incarcator]}
+  - {q: festool, min_price: 300, cerere: medie, variants: [ts 55, ts 60, kapex, domino, ets, rotex, ctl, cxs, tsc]}
+  - {q: bosch professional, min_price: 150, cerere: mare, variants: [set, kit, rotopercutor, ciocan rotopercutor, polizor, flex, autofiletanta, masina de insurubat, fierastrau, circular, pendular, drujba, aspirator, acumulator, incarcator]}
+  - {q: metabo, min_price: 150, cerere: medie, variants: [set, kit, rotopercutor, ciocan rotopercutor, polizor, flex, autofiletanta, masina de insurubat, fierastrau, circular, pendular, drujba, aspirator, acumulator, incarcator]}
   # ---- Casă & electrocasnice de valoare ----
   - {q: dyson, min_price: 400, cerere: mare, variants: [v15, v12, v11, v10, airwrap, supersonic], exclude: [filtru, perie, baterie, accesorii]}
   - {q: espressor delonghi, min_price: 400, cerere: medie, exclude: [filtru, garnitura]}
@@ -128,3 +129,19 @@ watch:
 
 # Căutări fixe adăugate de mână (opțional). De obicei folosești /cauta în Telegram.
 searches: []
+
+# ------------------------------------------------------------
+# AFILIERE 2Performant: codul tău și magazinele la care ești aprobat.
+# „unique” vine din linkul primit la aprobare (…&unique=XXXX&…).
+# ------------------------------------------------------------
+afiliere:
+  cod: a86366858
+  magazine:
+    librarie: {unique: da1148931}
+    evomag: {unique: d4f678b43}
+
+# MAGAZINE: pagini publice de promoții, citite direct (fără feed).
+# Reducerile mari se publică în canal cu linkul tău de afiliat.
+# evoMAG blochează citirea automată (eroare 429), deci nu e aici.
+magazine:
+  - {name: librarie.net, afiliere: librarie, url: "https://www.librarie.net/cautare-rezultate.php?sort=top&promo=1", link_re: "/p/\\d+/", min_reducere: 30}

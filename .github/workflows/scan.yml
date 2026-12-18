@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+    inputs:
+      minute:
+        description: "Cât rulează (minute)"
+        default: "340"
 
 permissions:
   contents: write
@@ -32,7 +36,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python scanner.py --daemon 340
+        run: python scanner.py --daemon ${{ github.event.inputs.minute || 340 }}
       - name: Repornește
         if: success() || failure()
         env:
