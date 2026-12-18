@@ -120,6 +120,14 @@ def parse_price(text, eur_rate):
     return round(n * eur_rate) if m.group(2).lower() in ("€", "eur") else n
 
 
+def robust_median(vals):
+    """Mediană fără extreme (scoate 10% de jos și de sus), ca să nu strice media accesoriile sau prețurile absurde."""
+    v = sorted(vals)
+    k = len(v) // 10
+    v = v[k:len(v) - k] if len(v) - 2 * k >= 3 else v
+    return statistics.median(v)
+
+
 def fmt(n):
     return f"{int(n):,}".replace(",", ".")
 
@@ -161,6 +169,49 @@ def parse_listings(html, page_url, eur_rate):
                     "year": y.group(1) if y else "",
                     "promoted": bool(re.search(r"\b(promovat|top ad|evidențiat)\b", text, re.I))})
     return out
+
+
+def parse_autovit(html, eur_rate):
+    """Autovit pune lista de anunțuri ca date JSON în pagină: o citim direct, e mai precis."""
+    soup = BeautifulSoup(html, "html.parser")
+    nd = soup.find("script", id="__NEXT_DATA__")
+    if not nd or not nd.string:
+        return []
+    try:
+        urql = json.loads(nd.string)["props"]["pageProps"]["urqlState"]
+    except Exception:
+        return []
+    out = []
+    for v in urql.values():
+        try:
+            data = json.loads(v["data"]) if isinstance(v.get("data"), str) else (v.get("data") or {})
+            edges = data["advertSearch"]["edges"]
+        except Exception:
+            continue
+        for e in edges:
+            n = e.get("node") or {}
+            try:
+                amt = n["price"]["amount"]
+                price = float(amt["units"])
+                if amt.get("currencyCode", "EUR").upper() == "EUR":
+                    price *= eur_rate
+            except Exception:
+                continue
+            params = {p.get("key"): p.get("value") for p in n.get("parameters") or []}
+            loc = n.get("location") or {}
+            city = ((loc.get("city") or {}).get("name") or "")
+            out.append({"url": n.get("url", "").split("?")[0], "title": (n.get("title") or "")[:140], "price": round(price),
+                        "location": city, "year": str(params.get("first_registration_year") or ""),
+                        "km": params.get("mileage"), "promoted": bool(n.get("isPremiumTopAd"))})
+    return [a for a in out if a["url"]]
+
+
+def get_listings(html, url, eur_rate):
+    if site_of(url) == "autovit.ro":
+        ads = parse_autovit(html, eur_rate)
+        if ads:
+            return ads
+    return parse_listings(html, url, eur_rate)
 
 
 def fetch(url):
@@ -402,7 +453,7 @@ def scan_once(cfg, st):
             log(f"[{name}] sar peste (site nesuportat sau interzis de robots.txt)")
             continue
         try:
-            ads = parse_listings(fetch(url), url, eur)
+            ads = get_listings(fetch(url), url, eur)
         except Exception as e:
             log(f"[{name}] nu am putut citi pagina:", e)
             continue
@@ -412,17 +463,27 @@ def scan_once(cfg, st):
         hist = st["prices"].setdefault(key, [])
         fresh = [a for a in ads if a["url"] not in seen]
         by_year = search.get("group_by_year")
+        variants = [v.lower() for v in search.get("variants", [])]
+        grouped = bool(by_year or variants)
+
+        def group_of(a):
+            t = a["title"].lower()
+            var = next((v for v in variants if re.search(r"\b" + re.escape(v) + r"\b", t)), "standard") if variants else ""
+            yr = a.get("year", "") if by_year else ""
+            if by_year and not yr:
+                return None
+            return (yr + " " + var).strip()
+
         pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
-        median = statistics.median(pool) if len(pool) >= 6 else None
+        median = robust_median(pool) if len(pool) >= 6 else None
         ymed = {}
-        if by_year:
-            yh = st["prices"].setdefault(key + "|ani", {})
+        if grouped:
+            gh = st["prices"].setdefault(key + "|grupe", {})
             for a in ads:
-                if a["year"] and not is_junk(a, search, defaults, False):
-                    yh.setdefault(a["year"], [])
-                    if a["url"] not in seen:
-                        yh[a["year"]] = (yh[a["year"]] + [a["price"]])[-60:]
-            ymed = {y: statistics.median(v) for y, v in yh.items() if len(v) >= 5}
+                g = group_of(a)
+                if g and not is_junk(a, search, defaults, False) and a["url"] not in seen:
+                    gh[g] = (gh.get(g, []) + [a["price"]])[-60:]
+            ymed = {g: robust_median(v) for g, v in gh.items() if len(v) >= 5}
         dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
         min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
         pct = float(search.get("deal_pct", pct_global))
@@ -440,7 +501,8 @@ def scan_once(cfg, st):
                 alerts += 1
                 send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}")
                 continue
-            ref = ymed.get(ad["year"]) if by_year else median
+            grp = group_of(ad) if grouped else ""
+            ref = ymed.get(grp) if grouped else median
             if not ref:
                 continue
             below = (ref - ad["price"]) / ref * 100
@@ -457,11 +519,11 @@ def scan_once(cfg, st):
                 continue
             alerts += 1
             sup = "🔥🔥 SUPER DEAL" if below >= pct + 15 else "🔥 Deal"
-            send(st, f"{sup} · {name}{' ' + ad['year'] if by_year and ad['year'] else ''}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · -{below:.0f}% față de piață ({fmt(median)} lei)\n"
+            send(st, f"{sup} · {name}{' · ' + grp if grp else ''}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · -{below:.0f}% față de piață ({fmt(median)} lei)\n"
                      f"📈 profit posibil ~{fmt(profit)} lei · {dem_icon} cerere {search.get('cerere', 'medie')}\n{loc}"
                      + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {ai.get('motiv', '')}\n" if ai else "")
                      + ad["url"])
-        time.sleep(random.uniform(3, 5))
+        time.sleep(random.uniform(2, 3.5))
     st["last_status"] = (f"🕐 Ultima scanare: {time.strftime('%d.%m %H:%M')} UTC\n{checked} căutări verificate, {alerts} alerte trimise."
                          + ("\n⏸ Alertele sunt pe pauză." if s.get("pauza") else ""))
     return alerts

@@ -33,7 +33,7 @@ Prima rulare doar **învață prețurile** și nu trimite nimic. De la a doua ru
 
 ## Pasul 3: controlul din Telegram
 
-Nu trebuie să cauți nimic. **Pilotul automat** verifică singur, pe rând, peste 30 de produse care se revând ușor (telefoane, console, scule, anvelope, mașini de pe Autovit, biciclete, ATV-uri, artă și anticariat), **în toată România**. Primești doar **super deal-uri** (cel puțin 30% sub piață și 200 lei profit posibil), iar seara pe la 20:00 un **TOP 10** al zilei.
+Nu trebuie să cauți nimic. **Pilotul automat** verifică singur, pe rând, 67 de produse care se revând ușor (telefoane, console, laptopuri, foto, scule, electrocasnice de valoare, anvelope, 12 modele de mașini, biciclete, trotinete, ATV-uri, moto, monede, ceasuri, artă și anticariat), **în toată România**. Primești doar **super deal-uri** (cel puțin 30% sub piață și 200 lei profit posibil), iar seara pe la 20:00 un **TOP 10** al zilei.
 
 Comenzile se scriu în chatul cu botul:
 
@@ -76,3 +76,10 @@ python scanner.py --loop 15   (scanează la fiecare 15 minute)
 - Scannerul respectă `robots.txt` al fiecărui site, face o singură cerere pe căutare, cu pauze între ele, și e **doar pentru uz personal**.
 - Nu republica și nu revinde datele colectate: condițiile OLX interzic redistribuirea lor.
 - Facebook Marketplace nu e inclus, pentru că regulile Facebook interzic scanarea automată.
+
+## Cum calculează prețul corect
+
+- Compară doar produse de același fel: un iPhone 15 Pro Max doar cu alte Pro Max, un MacBook Air M2 doar cu alte Air M2, o mașină doar cu altele din același an.
+- Scoate din calcul prețurile extreme (accesorii, prețuri puse din greșeală).
+- Ignoră anunțurile promovate, cele cu piese sau defecte și pe cele de peste 85% sub piață, care de obicei sunt țepe.
+- Ține minte prețurile văzute, așa că după câteva zile estimarea devine mai precisă.
