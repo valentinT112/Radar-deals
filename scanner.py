@@ -165,7 +165,10 @@ def parse_listings(html, page_url, eur_rate):
         title = title_el.get_text(" ", strip=True) or a.get_text(" ", strip=True)
         m = re.search(r"([A-ZĂÂÎȘȚ][\w\-ăâîșțĂÂÎȘȚ ,]+?)\s+-\s+(Azi|Ieri|Reactualizat|\d{1,2} \w+)", text)
         seen.add(url)
-        y = re.search(r"\b(19[89]\d|20[0-3]\d)\b", text)
+        # anul de fabricație: întâi forma „2018 - 150.000 km”, apoi orice an, dar nu din data anunțului
+        y = re.search(r"\b(19[89]\d|20[0-3]\d)\s*-\s*[\d .]+\s*km", text) or re.search(
+            r"\b(19[89]\d|20[0-3]\d)\b",
+            re.sub(r"\d{1,2}\s+(ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie)\s+\d{4}", "", text, flags=re.I))
         out.append({"url": url, "title": title[:140], "price": price, "location": m.group(1).strip() if m else "",
                     "year": y.group(1) if y else "",
                     "promoted": bool(re.search(r"\b(promovat|top ad|evidențiat)\b", text, re.I))})
