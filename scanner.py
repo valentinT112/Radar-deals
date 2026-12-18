@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """
-Radar Deal-uri: scanează automat căutările tale de pe OLX și Autovit
-și îți trimite pe Telegram doar anunțurile mult sub prețul pieței.
+Radar Deals: scanează automat OLX (și Autovit) și trimite pe Telegram
+doar anunțurile mult sub prețul pieței. Se controlează din Telegram (/ajutor).
 
-Rulare:
   python scanner.py            # o scanare
-  python scanner.py --loop 15  # scanează la fiecare 15 minute (pe PC)
-  python scanner.py --test     # trimite un mesaj de test pe Telegram
+  python scanner.py --loop 15  # pe PC: scanează la fiecare 15 minute
+  python scanner.py --test     # mesaj de test pe Telegram
 """
 import argparse
 import json
@@ -16,9 +15,10 @@ import re
 import statistics
 import sys
 import time
+import unicodedata
 import urllib.robotparser
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import requests
 import yaml
@@ -27,58 +27,80 @@ from bs4 import BeautifulSoup
 ROOT = Path(__file__).resolve().parent
 STATE_FILE = ROOT / "state.json"
 CONFIG_FILE = ROOT / "config.yaml"
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 RadarDealuri/1.0 (uz personal)"
-
-# Ce link-uri sunt anunțuri, pe fiecare site
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/131.0 Safari/537.36 RadarDeals/2.0 (uz personal)")
 AD_LINK = {
     "olx.ro": re.compile(r"/d/oferta/[^?#]+\.html"),
     "autovit.ro": re.compile(r"/(autoturisme|motociclete|autoutilitare)/anunt/[^?#]+\.html"),
 }
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
-EUR_TO_LEI = 5.0  # aproximativ; poți schimba în config.yaml
+MAX_ALERTS_PER_RUN = 12
+
+HELP = """📘 RADAR DEALS – cum îl controlezi
+
+Scannerul caută singur, o dată pe oră, în zona ta. Tu primești aici doar chilipirurile.
+
+🔍 CĂUTĂRI
+/lista – ce caută acum
+/cauta bicicleta cube – adaugă o căutare a ta
+/cauta iphone 15 max 2500 – cu preț maxim (lei)
+/sterge 3 – șterge căutarea nr. 3 din /lista
+
+⚙️ SETĂRI
+/prag 30 – alertă doar la 30%+ sub piață (acum: {pct}%)
+/zona pitesti 50 – oraș + rază în km (acum: {zona})
+/zona tara – toată țara
+/pilot off – oprește căutările automate (pornești cu /pilot on)
+/pauza și /porneste – oprești sau pornești alertele
+/status – ultima scanare
+
+ℹ️ Comenzile se aplică la următoarea scanare (max. o oră).
+🔥 = preț mult sub piață · ⚡ = vânzare urgentă (plecare din țară, moștenire, lichidare)."""
 
 
-# ---------- utilitare ----------
+# ---------------- utilitare ----------------
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
+def slug(text):
+    t = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+
+
 def load_state():
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        st = json.loads(STATE_FILE.read_text(encoding="utf-8"))
     except Exception:
-        return {"seen": {}, "prices": {}}
+        st = {}
+    for k, v in {"seen": {}, "prices": {}, "custom": [], "settings": {}, "cursor": 0}.items():
+        st.setdefault(k, v)
+    return st
 
 
 def save_state(st):
-    # păstrăm doar ultimele 3000 de anunțuri văzute și 300 de prețuri pe căutare
-    for k in list(st["seen"].keys()):
-        st["seen"][k] = st["seen"][k][-3000:]
-    for k in list(st["prices"].keys()):
+    for k in list(st["seen"]):
+        st["seen"][k] = st["seen"][k][-1500:]
+    for k in list(st["prices"]):
         st["prices"][k] = st["prices"][k][-300:]
     STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def site_of(url):
     host = urlparse(url).netloc.lower()
-    for s in AD_LINK:
-        if host.endswith(s):
-            return s
-    return None
+    return next((s for s in AD_LINK if host.endswith(s)), None)
 
 
 _robots = {}
 
 
 def allowed_by_robots(url):
-    """Respectăm regulile robots.txt ale fiecărui site."""
     p = urlparse(url)
     base = f"{p.scheme}://{p.netloc}"
     if base not in _robots:
         rp = urllib.robotparser.RobotFileParser()
         try:
-            r = requests.get(base + "/robots.txt", headers={"User-Agent": UA}, timeout=20)
-            rp.parse(r.text.splitlines())
+            rp.parse(requests.get(base + "/robots.txt", headers={"User-Agent": UA}, timeout=20).text.splitlines())
         except Exception:
             rp = None
         _robots[base] = rp
@@ -91,26 +113,24 @@ def parse_price(text, eur_rate):
     if not m:
         return None
     n = int(re.sub(r"\D", "", m.group(1)))
-    if m.group(2).lower() in ("€", "eur"):
-        n = round(n * eur_rate)
-    return n
+    return round(n * eur_rate) if m.group(2).lower() in ("€", "eur") else n
 
 
-# ---------- citirea paginii de căutare ----------
+def fmt(n):
+    return f"{int(n):,}".replace(",", ".")
+
+
+# ---------------- citirea paginilor ----------------
 def parse_listings(html, page_url, eur_rate):
-    """Extrage anunțurile dintr-o pagină de rezultate, fără să depindă de clasele CSS."""
-    site = site_of(page_url)
-    pat = AD_LINK.get(site)
+    pat = AD_LINK.get(site_of(page_url))
     soup = BeautifulSoup(html, "html.parser")
     out, seen = [], set()
     for a in soup.find_all("a", href=True):
-        href = a["href"]
-        if not pat or not pat.search(href):
+        if not pat or not pat.search(a["href"]):
             continue
-        url = urljoin(page_url, href).split("?")[0].split("#")[0]
+        url = urljoin(page_url, a["href"]).split("?")[0].split("#")[0]
         if url in seen:
             continue
-        # urcăm până la „cardul” anunțului: primul părinte care are un preț
         card, node = None, a
         for _ in range(8):
             node = node.parent
@@ -130,13 +150,10 @@ def parse_listings(html, page_url, eur_rate):
             continue
         title_el = card.find(["h4", "h6", "h3", "h2", "h1"]) or a
         title = title_el.get_text(" ", strip=True) or a.get_text(" ", strip=True)
-        promoted = bool(re.search(r"\b(promovat|top ad|evidențiat)\b", text, re.I))
-        loc = ""
         m = re.search(r"([A-ZĂÂÎȘȚ][\w\-ăâîșțĂÂÎȘȚ ,]+?)\s+-\s+(Azi|Ieri|Reactualizat|\d{1,2} \w+)", text)
-        if m:
-            loc = m.group(1).strip()
         seen.add(url)
-        out.append({"url": url, "title": title[:140], "price": price, "location": loc, "promoted": promoted})
+        out.append({"url": url, "title": title[:140], "price": price, "location": m.group(1).strip() if m else "",
+                    "promoted": bool(re.search(r"\b(promovat|top ad|evidențiat)\b", text, re.I))})
     return out
 
 
@@ -146,172 +163,268 @@ def fetch(url):
     return r.text
 
 
-# ---------- AI (opțional) ----------
-def ai_review(ad, search, cfg):
+def build_url(search, settings):
+    if search.get("url"):
+        return search["url"]
+    zona = settings.get("zona", "")
+    raza = int(settings.get("raza_km", 50))
+    path = f"https://www.olx.ro/oferte/{slug(zona) + '/' if zona else ''}q-{slug(search['q'])}/"
+    params = ["search%5Border%5D=created_at:desc"]
+    if zona:
+        params.append(f"search%5Bdist%5D={raza}")
+    if search.get("min_price"):
+        params.append(f"search%5Bfilter_float_price:from%5D={int(search['min_price'])}")
+    if search.get("max_price"):
+        params.append(f"search%5Bfilter_float_price:to%5D={int(search['max_price'])}")
+    return path + "?" + "&".join(params)
+
+
+# ---------------- Telegram ----------------
+TOKEN = os.environ.get("TELEGRAM_TOKEN")
+
+
+def tg(method, **data):
+    if not TOKEN:
+        return {}
+    try:
+        return requests.post(f"https://api.telegram.org/bot{TOKEN}/{method}", json=data, timeout=25).json()
+    except Exception as e:
+        log("Eroare Telegram:", e)
+        return {}
+
+
+def send(st, text):
+    chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
+    if not TOKEN or not chat:
+        log("(Telegram nesetat) " + text.replace("\n", " | "))
+        return
+    tg("sendMessage", chat_id=chat, text=text[:4000], disable_web_page_preview=False)
+
+
+def handle_command(st, cfg, text):
+    s = st["settings"]
+    parts = text.strip().split()
+    cmd, args = parts[0].lower().split("@")[0], parts[1:]
+    pct = s.get("deal_pct", cfg["defaults"].get("deal_pct", 25))
+    zona_txt = f"{s.get('zona') or 'toată țara'}{' + ' + str(s.get('raza_km', 50)) + ' km' if s.get('zona') else ''}"
+
+    if cmd in ("/start", "/ajutor", "/help"):
+        return HELP.format(pct=pct, zona=zona_txt)
+    if cmd == "/lista":
+        lines = [f"{i + 1}. {c['q']}" + (f" (max {fmt(c['max_price'])} lei)" if c.get("max_price") else "")
+                 for i, c in enumerate(st["custom"])]
+        auto = len(cfg.get("autopilot", [])) if s.get("pilot", True) else 0
+        return ("🔍 Căutările tale:\n" + ("\n".join(lines) if lines else "(niciuna – adaugă cu /cauta)")
+                + f"\n\n🤖 Pilot automat: {auto} căutări de produse care se revând bine"
+                + ("\n⚡ Semnale de vânzare urgentă: active" if cfg.get("signals") else "")
+                + f"\n📍 Zona: {zona_txt} · prag {pct}%")
+    if cmd == "/cauta":
+        if not args:
+            return "Scrie ce cauți, de ex: /cauta bicicleta cube max 3000"
+        maxp = None
+        if "max" in [a.lower() for a in args]:
+            i = [a.lower() for a in args].index("max")
+            try:
+                maxp = int(re.sub(r"\D", "", args[i + 1]))
+            except (IndexError, ValueError):
+                pass
+            args = args[:i]
+        q = " ".join(args)[:60]
+        st["custom"].append({"q": q, "max_price": maxp})
+        return f"✅ Adăugat: {q}" + (f" (max {fmt(maxp)} lei)" if maxp else "") + ". Prima scanare doar învață prețurile."
+    if cmd == "/sterge":
+        try:
+            c = st["custom"].pop(int(args[0]) - 1)
+            return f"🗑 Șters: {c['q']}"
+        except Exception:
+            return "Scrie numărul din /lista, de ex: /sterge 2"
+    if cmd == "/prag":
+        try:
+            v = max(5, min(80, int(args[0])))
+            s["deal_pct"] = v
+            return f"✅ Alertă doar la {v}%+ sub prețul obișnuit."
+        except Exception:
+            return "Scrie un număr, de ex: /prag 30"
+    if cmd == "/zona":
+        if not args:
+            return f"Zona acum: {zona_txt}. Ex: /zona pitesti 50 sau /zona tara"
+        if args[0].lower() in ("tara", "țara", "romania", "toata"):
+            s["zona"] = ""
+            return "✅ Caut în toată țara."
+        s["zona"] = slug(args[0])
+        if len(args) > 1 and args[1].isdigit():
+            s["raza_km"] = int(args[1])
+        return f"✅ Zona: {s['zona']} + {s.get('raza_km', 50)} km."
+    if cmd == "/pilot":
+        on = not (args and args[0].lower() in ("off", "stop", "oprit"))
+        s["pilot"] = on
+        return "🤖 Pilot automat " + ("pornit." if on else "oprit. Caut doar ce adaugi tu cu /cauta.")
+    if cmd == "/pauza":
+        s["pauza"] = True
+        return "⏸ Alerte oprite. Scrie /porneste ca să le reiei."
+    if cmd == "/porneste":
+        s["pauza"] = False
+        return "▶️ Alerte pornite."
+    if cmd == "/status":
+        return st.get("last_status", "Încă nu am rulat.")
+    return "Nu cunosc comanda. Scrie /ajutor."
+
+
+def process_updates(st, cfg):
+    if not TOKEN:
+        return
+    r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0)
+    owner = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
+    for u in r.get("result", []):
+        st["tg_offset"] = u["update_id"] + 1
+        msg = u.get("message") or {}
+        chat = str((msg.get("chat") or {}).get("id") or "")
+        if not chat:
+            continue
+        if not owner:
+            owner = st["owner"] = chat
+            log("Proprietar Telegram setat.")
+        if chat != str(owner):
+            continue  # ignorăm pe oricine altcineva
+        text = (msg.get("text") or "").strip()
+        if text.startswith("/"):
+            reply = handle_command(st, cfg, text)
+            tg("sendMessage", chat_id=owner, text=reply)
+
+
+# ---------------- AI opțional ----------------
+def ai_review(ad, name, cfg):
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key or not cfg.get("ai", {}).get("enabled"):
         return None
-    prompt = (
-        "Ești expert în revânzare second-hand în România. Anunț găsit de scanner:\n"
-        f"Căutare: {search['name']}\nTitlu: {ad['title']}\nPreț: {ad['price']} lei\n"
-        f"Mediana prețurilor din căutare: {ad.get('median')} lei\nLocație: {ad.get('location')}\n"
-        "Răspunde DOAR JSON: {\"revanzare\": număr lei realist, \"scor\": 0-100, \"verdict\": \"Cumpără|Negociază|Evită\", "
-        "\"motiv\": \"max 15 cuvinte\"}. Fii prudent: titluri cu piese, defect, schimb sau cumpăr = Evită."
-    )
+    prompt = (f"Expert revânzare second-hand România. Căutare: {name}. Titlu: {ad['title']}. Preț: {ad['price']} lei. "
+              f"Mediana căutării: {ad.get('median')} lei. Răspunde DOAR JSON: {{\"revanzare\": lei, \"scor\": 0-100, "
+              "\"verdict\": \"Cumpără|Negociază|Evită\", \"motiv\": \"max 15 cuvinte\"}. Piese, defect, schimb = Evită.")
     try:
-        r = requests.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-            json={"model": cfg["ai"].get("model", "claude-haiku-5-5"), "max_tokens": 200,
-                  "messages": [{"role": "user", "content": prompt}]},
-            timeout=60,
-        )
+        r = requests.post("https://api.anthropic.com/v1/messages", timeout=60,
+                          headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                          json={"model": cfg["ai"].get("model", "claude-haiku-5-5"), "max_tokens": 200,
+                                "messages": [{"role": "user", "content": prompt}]})
         r.raise_for_status()
-        txt = r.json()["content"][0]["text"]
-        return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+        t = r.json()["content"][0]["text"]
+        return json.loads(t[t.find("{"): t.rfind("}") + 1])
     except Exception as e:
         log("AI indisponibil:", e)
         return None
 
 
-# ---------- Telegram ----------
-_chat_cache = None
-
-
-def find_chat_id(tok):
-    """Dacă TELEGRAM_CHAT_ID lipsește, îl găsim din ultimul mesaj trimis botului."""
-    global _chat_cache
-    if _chat_cache:
-        return _chat_cache
-    try:
-        r = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", timeout=20).json()
-        for u in reversed(r.get("result", [])):
-            msg = u.get("message") or u.get("my_chat_member") or {}
-            cid = (msg.get("chat") or {}).get("id")
-            if cid:
-                _chat_cache = str(cid)
-                return _chat_cache
-    except Exception as e:
-        log("Nu am putut afla chat id:", e)
-    log("Chat id necunoscut: deschide botul în Telegram și apasă Start sau scrie-i un mesaj.")
-    return None
-
-
-def telegram(text):
-    tok, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
-    if tok and not chat:
-        chat = find_chat_id(tok)
-    if not tok or not chat:
-        log("(Telegram nesetat) " + text.replace("\n", " | "))
-        return
-    try:
-        requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                      json={"chat_id": chat, "text": text, "disable_web_page_preview": False}, timeout=20)
-    except Exception as e:
-        log("Eroare Telegram:", e)
-
-
-def esc(s):
-    return str(s).replace("<", "‹").replace(">", "›")
-
-
-# ---------- logica de deal ----------
-def is_junk(ad, search, defaults):
+# ---------------- logica de deal ----------------
+def is_junk(ad, search, defaults, check_promoted=True):
     t = ad["title"].lower()
-    bad = [w.lower() for w in (defaults.get("exclude", []) + search.get("exclude", []))]
-    if any(w in t for w in bad):
+    if any(w.lower() in t for w in defaults.get("exclude", []) + search.get("exclude", [])):
         return True
     if search.get("min_price") and ad["price"] < search["min_price"]:
         return True
     if search.get("max_price") and ad["price"] > search["max_price"]:
         return True
-    if defaults.get("skip_promoted", True) and ad["promoted"]:
-        return True
-    return False
+    return check_promoted and defaults.get("skip_promoted", True) and ad["promoted"]
 
 
-def scan_once(cfg, st, first_run_silent=True):
+def plan_searches(cfg, st):
+    """Căutările tale rulează mereu; pilotul automat și semnalele se rotesc ca să rămână în limita gratuită."""
+    s = st["settings"]
+    mine = [{"name": "Tu: " + c["q"], "q": c["q"], "max_price": c.get("max_price"), "kind": "deal"} for c in st["custom"]]
+    mine += [{**x, "kind": "deal"} for x in cfg.get("searches", []) or []]
+    pool = []
+    if s.get("pilot", True):
+        pool += [{**x, "name": x.get("name", x["q"]), "kind": "deal"} for x in cfg.get("autopilot", [])]
+    pool += [{**x, "name": "Urgent: " + x["q"], "kind": "signal"} for x in cfg.get("signals", []) or []]
+    room = max(0, int(cfg["defaults"].get("max_cautari_pe_rulare", 15)) - len(mine))
+    if pool and room:
+        c = st["cursor"] % len(pool)
+        rot = (pool[c:] + pool[:c])[:room]
+        st["cursor"] = (c + len(rot)) % len(pool)
+    else:
+        rot = []
+    return mine + rot
+
+
+def scan_once(cfg, st):
     defaults = cfg.get("defaults", {})
-    eur = float(defaults.get("eur_to_lei", EUR_TO_LEI))
-    found = 0
-    for search in cfg.get("searches", []):
-        name, url = search["name"], search["url"]
-        if not site_of(url):
-            log(f"[{name}] site nesuportat (doar OLX și Autovit):", url)
-            continue
-        if not allowed_by_robots(url):
-            log(f"[{name}] robots.txt nu permite acest link, îl sar:", url)
+    s = st["settings"]
+    eur = float(defaults.get("eur_to_lei", 5.0))
+    pct_global = float(s.get("deal_pct", defaults.get("deal_pct", 25)))
+    alerts, checked = 0, 0
+    for search in plan_searches(cfg, st):
+        name = search["name"]
+        url = build_url(search, s)
+        key = name + "|" + (s.get("zona") or "ro")
+        if not site_of(url) or not allowed_by_robots(url):
+            log(f"[{name}] sar peste (site nesuportat sau interzis de robots.txt)")
             continue
         try:
-            html = fetch(url)
+            ads = parse_listings(fetch(url), url, eur)
         except Exception as e:
             log(f"[{name}] nu am putut citi pagina:", e)
             continue
-        ads = parse_listings(html, url, eur)
-        if not ads:
-            log(f"[{name}] 0 anunțuri citite. Dacă se repetă, site-ul și-a schimbat pagina.")
-            if os.environ.get("RADAR_DEBUG"):
-                (ROOT / f"debug_{re.sub(r'\W+', '_', name)}.html").write_text(html, encoding="utf-8")
-            continue
-
-        seen = set(st["seen"].get(name, []))
-        hist = st["prices"].setdefault(name, [])
+        checked += 1
+        first_time = key not in st["seen"]
+        seen = set(st["seen"].setdefault(key, []))
+        hist = st["prices"].setdefault(key, [])
         fresh = [a for a in ads if a["url"] not in seen]
-        clean_prices = [a["price"] for a in ads if not is_junk(a, search, {**defaults, "skip_promoted": False})]
-        # mediana: istoricul + pagina curentă (ignoră extremele)
-        pool = hist + clean_prices
-        median = statistics.median(pool) if len(pool) >= 5 else None
-        first_time = name not in st["seen"]
-        pct = float(search.get("deal_pct", defaults.get("deal_pct", 25)))
-        log(f"[{name}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)} lei")
-
+        pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
+        median = statistics.median(pool) if len(pool) >= 6 else None
+        pct = float(search.get("deal_pct", pct_global))
+        log(f"[{name}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
         for ad in fresh:
-            st["seen"].setdefault(name, []).append(ad["url"])
+            st["seen"][key].append(ad["url"])
             if is_junk(ad, search, defaults):
                 continue
-            hist.append(ad["price"])
-            if first_time and first_run_silent:
-                continue  # prima rulare doar învață prețurile, nu spamează
+            if search["kind"] == "deal":
+                hist.append(ad["price"])
+            if first_time or s.get("pauza") or alerts >= MAX_ALERTS_PER_RUN:
+                continue
+            loc = f"📍 {ad['location']}\n" if ad["location"] else ""
+            if search["kind"] == "signal":
+                alerts += 1
+                send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}")
+                continue
             if not median:
                 continue
             below = (median - ad["price"]) / median * 100
             if below < pct:
                 continue
             ad["median"] = round(median)
-            ai = ai_review(ad, search, cfg)
+            ai = ai_review(ad, name, cfg)
             if ai and ai.get("verdict") == "Evită":
                 continue
-            found += 1
-            fmt = lambda n: f"{int(n):,}".replace(",", ".")
-            msg = (f"🔥 {esc(search['name'])}\n{esc(ad['title'])}\n"
-                   f"💰 {fmt(ad['price'])} lei · cu {below:.0f}% sub mediană ({fmt(median)} lei)\n"
-                   + (f"📍 {esc(ad['location'])}\n" if ad["location"] else "")
-                   + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {esc(ai.get('motiv', ''))}\n" if ai else "")
-                   + ad["url"])
-            telegram(msg)
-        if first_time:
-            st["seen"].setdefault(name, [])
-        time.sleep(random.uniform(4, 8))  # pauză politicoasă între căutări
-    return found
+            alerts += 1
+            send(st, f"🔥 {name}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · cu {below:.0f}% sub piață ({fmt(median)} lei)\n{loc}"
+                     + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {ai.get('motiv', '')}\n" if ai else "")
+                     + ad["url"])
+        time.sleep(random.uniform(3, 5))
+    st["last_status"] = (f"🕐 Ultima scanare: {time.strftime('%d.%m %H:%M')} UTC\n{checked} căutări verificate, {alerts} alerte trimise."
+                         + ("\n⏸ Alertele sunt pe pauză." if s.get("pauza") else ""))
+    return alerts
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--loop", type=int, help="minute între scanări (pentru PC)")
-    ap.add_argument("--test", action="store_true", help="trimite un mesaj de test pe Telegram")
+    ap.add_argument("--loop", type=int)
+    ap.add_argument("--test", action="store_true")
     args = ap.parse_args()
-    if args.test:
-        telegram("✅ Radar Deal-uri e conectat. Vei primi aici ofertele sub prețul pieței.")
-        return
     cfg = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8"))
+    cfg.setdefault("defaults", {})
     while True:
         st = load_state()
-        if os.environ.get("TELEGRAM_TOKEN") and not st.get("welcomed"):
-            telegram("✅ Radar Deals e conectat. Scanez o dată pe oră și îți trimit aici doar ofertele mult sub prețul pieței.")
-            st["welcomed"] = bool(os.environ.get("TELEGRAM_CHAT_ID") or _chat_cache)
+        st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
+        st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
+        process_updates(st, cfg)
+        if args.test:
+            send(st, "✅ Test reușit.")
+            save_state(st)
+            return
+        if TOKEN and (os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")) and st.get("intro_v2") is None:
+            send(st, "🆕 Radar Deals v2: acum caut singur, pe pilot automat, în zona ta. Scrie /ajutor ca să vezi cum îl controlezi.")
+            st["intro_v2"] = True
         n = scan_once(cfg, st)
         save_state(st)
-        log(f"Gata: {n} deal-uri trimise.")
+        log(f"Gata: {n} alerte.")
         if not args.loop:
             break
         time.sleep(max(10, args.loop) * 60 + random.uniform(0, 60))

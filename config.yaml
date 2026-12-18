@@ -1,81 +1,78 @@
 # ============================================================
-#  RADAR DEAL-URI: căutările tale
-#  Cel mai simplu: fă căutarea pe olx.ro în browser, pune filtrele
-#  (oraș + rază, categorie, preț), sortează după „Cele mai noi”,
-#  apoi copiază linkul din bara de adrese aici, la „url”.
+#  RADAR DEALS – setări
+#  De regulă nu trebuie să modifici nimic aici: controlezi totul
+#  din Telegram (/ajutor). Fișierul e doar pentru valorile de pornire.
 # ============================================================
 
+zona: pitesti          # orașul de bază (din Telegram: /zona pitesti 50 sau /zona tara)
+raza_km: 50
+
 defaults:
-  deal_pct: 25          # alertă când prețul e cu cel puțin 25% sub mediana căutării
-  skip_promoted: true   # ignoră anunțurile promovate (rar sunt chilipiruri)
-  eur_to_lei: 5.0       # curs aproximativ pentru anunțurile în euro
-  exclude:              # cuvinte din titlu care elimină anunțul
-    - piese
-    - dezmembrez
-    - defect
-    - cumpăr
-    - cumpar
-    - schimb
-    - închiriez
-    - inchiriez
-    - caut
+  deal_pct: 25                 # alertă la 25%+ sub prețul obișnuit (din Telegram: /prag 30)
+  skip_promoted: true
+  eur_to_lei: 5.0
+  max_cautari_pe_rulare: 15    # ține scanarea în limita gratuită GitHub (≈2 min/rulare)
+  exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service]
 
 ai:
-  enabled: false        # pune true dacă adaugi cheia ANTHROPIC_API_KEY (verdict AI pe fiecare alertă)
+  enabled: false               # true + secretul ANTHROPIC_API_KEY = verdict AI pe fiecare alertă
   model: claude-haiku-5-5
 
-searches:
-  # ---------- Biciclete & ATV ----------
-  - name: Biciclete MTB de marcă
-    url: https://www.olx.ro/oferte/q-bicicleta-trek/?search%5Border%5D=created_at:desc
-    min_price: 400
-    max_price: 8000
+# ------------------------------------------------------------
+# PILOT AUTOMAT: produse care se revând bine. Scannerul le ia
+# pe rând, câteva pe oră, fără să cauți tu nimic.
+# ------------------------------------------------------------
+autopilot:
+  # Biciclete
+  - {q: bicicleta trek, min_price: 600}
+  - {q: bicicleta specialized, min_price: 600}
+  - {q: bicicleta cube, min_price: 600}
+  - {q: bicicleta scott, min_price: 600}
+  - {q: bicicleta giant, min_price: 600}
+  - {q: bicicleta electrica, min_price: 1500}
+  # ATV / moto / grădină
+  - {q: atv, min_price: 5000, exclude: [copii, 110cc, 125cc, 125cm, 50cc, jucarie]}
+  - {q: motocoasa stihl, min_price: 300}
+  - {q: drujba stihl, min_price: 300}
+  - {q: generator curent, min_price: 500}
+  # Scule
+  - {q: makita, min_price: 150}
+  - {q: dewalt, min_price: 150}
+  - {q: hilti, min_price: 200}
+  - {q: milwaukee, min_price: 200}
+  - {q: festool, min_price: 300}
+  - {q: bosch professional, min_price: 150}
+  # Electronice
+  - {q: iphone 15, min_price: 1200, exclude: [husa, folie, display, ecran, carcasa]}
+  - {q: iphone 16, min_price: 1800, exclude: [husa, folie, display, ecran, carcasa]}
+  - {q: playstation 5, min_price: 900, exclude: [jocuri, joc, controller, maneta, husa]}
+  - {q: macbook, min_price: 1200, exclude: [incarcator, husa, tastatura, display]}
+  - {q: drona dji, min_price: 800, exclude: [baterie, elice, husa]}
+  - {q: nintendo switch, min_price: 500, exclude: [joc, jocuri, husa]}
+  # Artă & anticariat
+  - {q: moneda argint, min_price: 50, deal_pct: 35}
+  - {q: ceas vechi, min_price: 100, deal_pct: 40, exclude: [camera, smartwatch, smart, wifi, spion]}
+  - {q: tablou ulei, min_price: 150, deal_pct: 40, exclude: [canvas, printat, print, rama goala]}
+  - {q: icoana veche, min_price: 100, deal_pct: 40}
+  - {q: obiecte vechi, min_price: 100, deal_pct: 40}
+  - {q: discuri vinil, min_price: 100, deal_pct: 35}
+  - {q: mobilier vintage, min_price: 200, deal_pct: 35}
 
-  - name: Biciclete Specialized / Giant / Cube
-    url: https://www.olx.ro/oferte/q-bicicleta-specialized/?search%5Border%5D=created_at:desc
-    min_price: 400
+# ------------------------------------------------------------
+# SEMNALE: vânzări urgente din zona ta. Primești orice anunț nou
+# cu aceste cuvinte (fără comparație de preț), pentru că acolo apar
+# des chilipirurile.
+# ------------------------------------------------------------
+signals:
+  - {q: plec din tara, min_price: 200}
+  - {q: mostenire, min_price: 200}
+  - {q: lichidare stoc, min_price: 200}
+  - {q: vand tot, min_price: 300}
+  - {q: vand urgent, min_price: 300}
 
-  - name: ATV-uri
-    url: https://www.olx.ro/oferte/q-atv/?search%5Border%5D=created_at:desc
-    min_price: 2000
-    deal_pct: 30
-    exclude: [copii, electric pentru copii, jucarie, 110cc, 125cc, 125cm, 110cm, 50cc]
-
-  # ---------- Scule ----------
-  - name: Scule Makita
-    url: https://www.olx.ro/oferte/q-makita/?search%5Border%5D=created_at:desc
-    min_price: 150
-
-  - name: Scule Hilti
-    url: https://www.olx.ro/oferte/q-hilti/?search%5Border%5D=created_at:desc
-    min_price: 200
-
-  # ---------- Electronice ----------
-  - name: PlayStation 5
-    url: https://www.olx.ro/oferte/q-playstation-5/?search%5Border%5D=created_at:desc
-    min_price: 900
-    exclude: [jocuri, joc, controller, maneta, husa]
-
-  # ---------- Artă & anticariat ----------
-  - name: Tablouri ulei semnate
-    url: https://www.olx.ro/oferte/q-tablou-ulei-semnat/?search%5Border%5D=created_at:desc
-    min_price: 100
-    deal_pct: 40          # la artă prețurile variază mult, cerem o reducere mai mare
-
-  - name: Ceasuri vechi
-    url: https://www.olx.ro/oferte/q-ceas-vechi/?search%5Border%5D=created_at:desc
-    min_price: 100
-    deal_pct: 40
-    exclude: [camera, smartwatch, smart, inteligent, wi-fi, wifi, spion]
-
-  - name: Monede argint
-    url: https://www.olx.ro/oferte/q-moneda-argint/?search%5Border%5D=created_at:desc
-    min_price: 30
-    deal_pct: 35
-
-  # ---------- Mașini (Autovit) ----------
-  # Fă căutarea pe autovit.ro cu filtrele tale (marcă, an, km, preț),
-  # sortează după „cele mai noi” și pune linkul aici:
-  # - name: Dacia Logan 2015-2019
-  #   url: LIPEȘTE_AICI_LINKUL_DE_PE_AUTOVIT
-  #   deal_pct: 15
+# Căutări fixe, adăugate de mână (opțional). De obicei folosești /cauta în Telegram.
+# Poți pune și un link de pe Autovit sau OLX, făcut cu filtrele tale:
+searches: []
+#  - name: Dacia Logan 2016-2019
+#    url: LIPEȘTE_LINKUL_AICI
+#    deal_pct: 15

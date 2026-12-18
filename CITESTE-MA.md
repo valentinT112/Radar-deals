@@ -31,17 +31,25 @@ Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să st
 
 Prima rulare doar **învață prețurile** și nu trimite nimic. De la a doua rulare primești alerte pentru anunțurile noi care sunt chilipiruri.
 
-## Pasul 3: căutările tale
+## Pasul 3: controlul din Telegram
 
-Deschide `config.yaml` (pe GitHub, apasă creionul ca să-l editezi):
+Nu trebuie să cauți nimic. **Pilotul automat** verifică singur, pe rând, aproape 30 de produse care se revând bine (biciclete, ATV-uri, scule, electronice, artă și anticariat), în zona ta. În plus, prinde **vânzările urgente** („plec din țară”, „moștenire”, „lichidare”).
 
-- Fă căutarea pe olx.ro sau autovit.ro cu filtrele tale: oraș și rază (de exemplu Pitești + 50 km), preț, stare.
-- Sortează rezultatele după **„Cele mai noi”**.
-- Copiază linkul din bara de adrese și pune-l la `url:`.
-- `deal_pct` stabilește cât de sub piață trebuie să fie un anunț ca să primești alertă. Cu 25 primești mai multe alerte, cu 40 doar chilipirurile mari.
-- `exclude` elimină anunțurile care au în titlu cuvinte ca piese, defect, schimb.
+Comenzile se scriu în chatul cu botul:
 
-Cu cât rulează mai mult, cu atât mediana e mai precisă, pentru că scannerul ține minte prețurile văzute.
+| Comandă | Ce face |
+|---|---|
+| `/ajutor` | arată toate comenzile |
+| `/lista` | ce caută acum |
+| `/cauta bicicleta cube max 3000` | adaugă o căutare a ta (prețul maxim e opțional) |
+| `/sterge 2` | șterge căutarea nr. 2 |
+| `/prag 30` | alertă doar la 30%+ sub piață |
+| `/zona pitesti 50` sau `/zona tara` | zona de căutare |
+| `/pilot off` sau `/pilot on` | oprește sau pornește căutările automate |
+| `/pauza` sau `/porneste` | oprește sau pornește alertele |
+| `/status` | ultima scanare |
+
+Comenzile se aplică la următoarea scanare, în cel mult o oră. Lista pilotului automat se poate schimba în `config.yaml`, la `autopilot`.
 
 ## Opțional: verdict AI pe fiecare alertă
 
