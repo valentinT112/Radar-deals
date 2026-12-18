@@ -1,0 +1,80 @@
+# ============================================================
+#  RADAR DEAL-URI: căutările tale
+#  Cel mai simplu: fă căutarea pe olx.ro în browser, pune filtrele
+#  (oraș + rază, categorie, preț), sortează după „Cele mai noi”,
+#  apoi copiază linkul din bara de adrese aici, la „url”.
+# ============================================================
+
+defaults:
+  deal_pct: 25          # alertă când prețul e cu cel puțin 25% sub mediana căutării
+  skip_promoted: true   # ignoră anunțurile promovate (rar sunt chilipiruri)
+  eur_to_lei: 5.0       # curs aproximativ pentru anunțurile în euro
+  exclude:              # cuvinte din titlu care elimină anunțul
+    - piese
+    - dezmembrez
+    - defect
+    - cumpăr
+    - cumpar
+    - schimb
+    - închiriez
+    - inchiriez
+    - caut
+
+ai:
+  enabled: false        # pune true dacă adaugi cheia ANTHROPIC_API_KEY (verdict AI pe fiecare alertă)
+  model: claude-haiku-5-5
+
+searches:
+  # ---------- Biciclete & ATV ----------
+  - name: Biciclete MTB de marcă
+    url: https://www.olx.ro/oferte/q-bicicleta-trek/?search%5Border%5D=created_at:desc
+    min_price: 400
+    max_price: 8000
+
+  - name: Biciclete Specialized / Giant / Cube
+    url: https://www.olx.ro/oferte/q-bicicleta-specialized/?search%5Border%5D=created_at:desc
+    min_price: 400
+
+  - name: ATV-uri
+    url: https://www.olx.ro/oferte/q-atv/?search%5Border%5D=created_at:desc
+    min_price: 2000
+    deal_pct: 30
+    exclude: [copii, electric pentru copii, jucarie]
+
+  # ---------- Scule ----------
+  - name: Scule Makita
+    url: https://www.olx.ro/oferte/q-makita/?search%5Border%5D=created_at:desc
+    min_price: 150
+
+  - name: Scule Hilti
+    url: https://www.olx.ro/oferte/q-hilti/?search%5Border%5D=created_at:desc
+    min_price: 200
+
+  # ---------- Electronice ----------
+  - name: PlayStation 5
+    url: https://www.olx.ro/oferte/q-playstation-5/?search%5Border%5D=created_at:desc
+    min_price: 900
+    exclude: [jocuri, joc, controller, maneta, husa]
+
+  # ---------- Artă & anticariat ----------
+  - name: Tablouri ulei semnate
+    url: https://www.olx.ro/oferte/q-tablou-ulei-semnat/?search%5Border%5D=created_at:desc
+    min_price: 100
+    deal_pct: 40          # la artă prețurile variază mult, cerem o reducere mai mare
+
+  - name: Ceasuri vechi
+    url: https://www.olx.ro/oferte/q-ceas-vechi/?search%5Border%5D=created_at:desc
+    min_price: 100
+    deal_pct: 40
+
+  - name: Monede argint
+    url: https://www.olx.ro/oferte/q-moneda-argint/?search%5Border%5D=created_at:desc
+    min_price: 30
+    deal_pct: 35
+
+  # ---------- Mașini (Autovit) ----------
+  # Fă căutarea pe autovit.ro cu filtrele tale (marcă, an, km, preț),
+  # sortează după „cele mai noi” și pune linkul aici:
+  # - name: Dacia Logan 2015-2019
+  #   url: LIPEȘTE_AICI_LINKUL_DE_PE_AUTOVIT
+  #   deal_pct: 15
