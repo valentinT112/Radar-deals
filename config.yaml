@@ -12,6 +12,7 @@ defaults:
   min_profit: 200              # și cel puțin 200 lei profit posibil
   skip_promoted: true
   eur_to_lei: 5.0
+  max_alerte_pe_scanare: 15    # cele mai bune deal-uri dintr-o scanare (max 2 pe produs)
   canal_licitatii_pe_zi: 5      # câte licitații din insolvență se publică pe zi în canal
   max_cautari_pe_rulare: 80    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud]
@@ -89,6 +90,15 @@ autopilot:
   - {autovit: toyota/rav-4, name: Toyota RAV4, group_by_year: true, deal_pct: 20, min_profit: 3000, min_price: 20000, cerere: mare}
   - {autovit: renault/megane, name: Renault Megane, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: medie}
   - {autovit: hyundai/tucson, name: Hyundai Tucson, group_by_year: true, deal_pct: 20, min_profit: 3000, min_price: 20000, cerere: mare}
+  # ---- Mașini pe OLX (sortate după cele mai noi), comparate pe același an ----
+  - {q: dacia logan, name: OLX Dacia Logan, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: dacia duster, name: OLX Dacia Duster, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 10000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: volkswagen golf, name: OLX VW Golf, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: skoda octavia, name: OLX Skoda Octavia, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: atv cfmoto, name: ATV CFMoto, min_price: 8000, cerere: medie, variants: [1000, 850, 800, 625, 520, 450]}
+  - {q: atv can-am, name: ATV Can-Am, min_price: 15000, cerere: medie, variants: [outlander, renegade, maverick]}
+  - {q: atv polaris, name: ATV Polaris, min_price: 10000, cerere: medie, variants: [sportsman, scrambler, rzr]}
+  - {q: scuter, name: Scutere, min_price: 1500, max_price: 25000, cerere: mare, variants: [125, 50], exclude: [casca, copii, electric pentru copii]}
   # ---- Artă, anticariat, colecții (profit mare, se vinde mai greu) ----
   - {q: moneda argint, min_price: 50, deal_pct: 40, min_profit: 150, cerere: medie}
   - {q: moneda aur, min_price: 300, deal_pct: 30, min_profit: 300, cerere: mare}

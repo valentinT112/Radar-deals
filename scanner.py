@@ -199,10 +199,15 @@ def parse_autovit(html, eur_rate):
             except Exception:
                 continue
             params = {p.get("key"): p.get("value") for p in n.get("parameters") or []}
+            yr = params.get("first_registration_year") or params.get("year") or next(
+                (v for k, v in params.items() if k and "year" in k and v), "")
+            if not yr:
+                m_ = re.search(r"\b(19[89]\d|20[0-3]\d)\b", " ".join(str(n.get(k) or "") for k in ("title", "shortDescription")))
+                yr = m_.group(1) if m_ else ""
             loc = n.get("location") or {}
             city = ((loc.get("city") or {}).get("name") or "")
             out.append({"url": n.get("url", "").split("?")[0], "title": (n.get("title") or "")[:140], "price": round(price),
-                        "location": city, "year": str(params.get("first_registration_year") or ""),
+                        "location": city, "year": str(yr or ""),
                         "km": params.get("mileage"), "promoted": bool(n.get("isPremiumTopAd"))})
     return [a for a in out if a["url"]]
 
@@ -524,6 +529,7 @@ def scan_once(cfg, st):
     pct_global = float(s.get("deal_pct", defaults.get("deal_pct", 25)))
     alerts, checked = 0, 0
     channel_pool = []
+    deal_queue = []
     for search in plan_searches(cfg, st):
         name = search["name"]
         url = build_url(search, s)
@@ -562,7 +568,13 @@ def scan_once(cfg, st):
                 g = group_of(a)
                 if g and not is_junk(a, search, defaults, False) and a["url"] not in seen:
                     gh[g] = (gh.get(g, []) + [a["price"]])[-60:]
-            ymed = {g: robust_median(v) for g, v in gh.items() if len(v) >= 5}
+            cur = {}
+            for a in ads:
+                g = group_of(a)
+                if g and not is_junk(a, search, defaults, False) and a["url"] in seen:
+                    cur.setdefault(g, []).append(a["price"])  # anunțuri deja văzute, încă active
+            ymed = {g: robust_median(gh.get(g, []) + cur.get(g, []))
+                    for g in set(gh) | set(cur) if len(gh.get(g, []) + cur.get(g, [])) >= 5}
         dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
         min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
         pct = float(search.get("deal_pct", pct_global))
@@ -611,13 +623,21 @@ def scan_once(cfg, st):
             ai = ai_review(ad, name, cfg)
             if ai and ai.get("verdict") == "Evită":
                 continue
-            alerts += 1
             sup = "🔥🔥 SUPER DEAL" if below >= pct + 15 else "🔥 Deal"
-            send(st, f"{sup} · {name}{' · ' + grp if grp else ''}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · -{below:.0f}% față de piață ({fmt(median)} lei)\n"
+            deal_queue.append((profit * dem_w, name, f"{sup} · {name}{' · ' + grp if grp else ''}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · -{below:.0f}% față de piață ({fmt(median)} lei)\n"
                      f"📈 profit posibil ~{fmt(profit)} lei · {dem_icon} cerere {search.get('cerere', 'medie')}\n{loc}"
                      + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {ai.get('motiv', '')}\n" if ai else "")
-                     + ad["url"])
+                     + ad["url"]))
         time.sleep(random.uniform(2, 3.5))
+    # trimitem cele mai bune deal-uri ale scanării: max 2 per produs, ca să încapă toate categoriile (auto, ATV etc.)
+    per, sent = {}, 0
+    for score, nm, text in sorted(deal_queue, key=lambda x: -x[0]):
+        if sent >= int(cfg.get("defaults", {}).get("max_alerte_pe_scanare", 15)) or per.get(nm, 0) >= 2:
+            continue
+        per[nm] = per.get(nm, 0) + 1
+        sent += 1
+        send(st, text)
+    alerts += sent
     publish_auctions(st, cfg, channel_pool)
     st["last_status"] = (f"🕐 Ultima scanare: {time.strftime('%d.%m %H:%M')} UTC\n{checked} căutări verificate, {alerts} alerte trimise."
                          + ("\n⏸ Alertele sunt pe pauză." if s.get("pauza") else ""))
