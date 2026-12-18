@@ -32,7 +32,7 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
 AD_LINK = {
     "olx.ro": re.compile(r"/d/oferta/[^?#]+\.html"),
     "autovit.ro": re.compile(r"/(autoturisme|motociclete|autoutilitare)/anunt/[^?#]+\.html"),
-    "licitatii-insolventa.ro": re.compile(r"/[a-z-]+/[^/?#]+_\d+/[^?#]+_i\d+"),
+    "licitatii-insolventa.ro": re.compile(r"/[a-z-]+/[^/?#]+/[^/?#]+_i\d+"),
 }
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
