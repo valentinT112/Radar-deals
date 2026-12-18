@@ -289,6 +289,36 @@ def post_channel(st, text, daily_limit=None):
     return bool(r.get("ok"))
 
 
+def auction_priority(a):
+    """Întâi licitațiile cu reducere anunțată și vehiculele/IT-ul ușor de revândut, apoi cele mai ieftine."""
+    t = a["title"].lower()
+    score = 0
+    m = re.search(r"(\d{2})\s*%", t)
+    if m or "redus" in t:
+        score += 50 + (int(m.group(1)) if m else 0)
+    if any(w in t for w in ("dacia", "autoturism", "auto", "laptop", "calculator", "utilaj", "stivuitor", "scule", "duba", "autoutilitar")):
+        score += 30
+    return (-score, a["price"])
+
+
+def publish_auctions(st, cfg, pool):
+    limit = int(cfg.get("defaults", {}).get("canal_licitatii_pe_zi", 5))
+    if not st.get("channel") or not pool:
+        return
+    seen, uniq = set(), []
+    for a in sorted(pool, key=auction_priority):
+        if a["url"] not in seen:
+            seen.add(a["url"])
+            uniq.append(a)
+    # răspândim postările: cel mult una pe scanare, ca să nu apară toate odată
+    a = uniq[0]
+    ok = post_channel(st, f"🏛 Licitație din insolvență\n\n{a['title']}\n💰 Preț de pornire: {fmt(a['price'])} lei\n\n"
+                          f"Detalii și condiții de participare:\n{a['url']}", daily_limit=limit)
+    if ok:
+        st.setdefault("ch_posted", []).append(a["url"])
+        st["ch_posted"] = st["ch_posted"][-2000:]
+
+
 def handle_command(st, cfg, text):
     s = st["settings"]
     parts = text.strip().split()
@@ -493,6 +523,7 @@ def scan_once(cfg, st):
     eur = float(defaults.get("eur_to_lei", 5.0))
     pct_global = float(s.get("deal_pct", defaults.get("deal_pct", 25)))
     alerts, checked = 0, 0
+    channel_pool = []
     for search in plan_searches(cfg, st):
         name = search["name"]
         url = build_url(search, s)
@@ -537,6 +568,11 @@ def scan_once(cfg, st):
         pct = float(search.get("deal_pct", pct_global))
         log(f"[{name}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
         new_alerts = 0
+        if search["kind"] == "new":
+            posted = set(st.get("ch_posted", []))
+            for a in ads:
+                if a["url"] not in posted and not is_junk(a, search, defaults, False):
+                    channel_pool.append(a)
         for ad in fresh:
             st["seen"][key].append(ad["url"])
             if is_junk(ad, search, defaults):
@@ -553,9 +589,7 @@ def scan_once(cfg, st):
                 alerts += 1
                 send(st, f"🏛 {name} – anunț nou\n{ad['title']}\n💰 preț de pornire {fmt(ad['price'])} lei\n"
                          "Lipește-l în Radar Revânzare ca să vezi cât valorează.\n" + ad["url"])
-                post_channel(st, f"🏛 Licitație din insolvență\n\n{ad['title']}\n💰 Preț de pornire: {fmt(ad['price'])} lei\n\n"
-                                 f"Detalii și condiții de participare:\n{ad['url']}",
-                             daily_limit=int(cfg.get("defaults", {}).get("canal_licitatii_pe_zi", 5)))
+
                 continue
             if search["kind"] == "signal":
                 alerts += 1
@@ -584,6 +618,7 @@ def scan_once(cfg, st):
                      + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {ai.get('motiv', '')}\n" if ai else "")
                      + ad["url"])
         time.sleep(random.uniform(2, 3.5))
+    publish_auctions(st, cfg, channel_pool)
     st["last_status"] = (f"🕐 Ultima scanare: {time.strftime('%d.%m %H:%M')} UTC\n{checked} căutări verificate, {alerts} alerte trimise."
                          + ("\n⏸ Alertele sunt pe pauză." if s.get("pauza") else ""))
     return alerts
