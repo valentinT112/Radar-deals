@@ -410,7 +410,7 @@ def maybe_send_digest(st, cfg):
 # ---------------- logica de deal ----------------
 def is_junk(ad, search, defaults, check_promoted=True):
     t = ad["title"].lower()
-    if any(w.lower() in t for w in defaults.get("exclude", []) + search.get("exclude", [])):
+    if any(str(w).lower() in t for w in defaults.get("exclude", []) + search.get("exclude", [])):
         return True
     if search.get("min_price") and ad["price"] < search["min_price"]:
         return True
@@ -463,7 +463,7 @@ def scan_once(cfg, st):
         hist = st["prices"].setdefault(key, [])
         fresh = [a for a in ads if a["url"] not in seen]
         by_year = search.get("group_by_year")
-        variants = [v.lower() for v in search.get("variants", [])]
+        variants = [str(v).lower() for v in search.get("variants", [])]
         grouped = bool(by_year or variants)
 
         def group_of(a):
