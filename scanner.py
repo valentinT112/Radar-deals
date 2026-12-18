@@ -165,12 +165,14 @@ def parse_listings(html, page_url, eur_rate):
         title = title_el.get_text(" ", strip=True) or a.get_text(" ", strip=True)
         m = re.search(r"([A-ZĂÂÎȘȚ][\w\-ăâîșțĂÂÎȘȚ ,]+?)\s+-\s+(Azi|Ieri|Reactualizat|\d{1,2} \w+)", text)
         seen.add(url)
+        kmm = re.search(r"(\d{1,3}(?:[ .\u00a0]\d{3})+|\d{4,7})\s*km\b", text)
+        km = int(re.sub(r"\D", "", kmm.group(1))) if kmm else None
         # anul de fabricație: întâi forma „2018 - 150.000 km”, apoi orice an, dar nu din data anunțului
         y = re.search(r"\b(19[89]\d|20[0-3]\d)\s*-\s*[\d .]+\s*km", text) or re.search(
             r"\b(19[89]\d|20[0-3]\d)\b",
             re.sub(r"\d{1,2}\s+(ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie)\s+\d{4}", "", text, flags=re.I))
         out.append({"url": url, "title": title[:140], "price": price, "location": m.group(1).strip() if m else "",
-                    "year": y.group(1) if y else "",
+                    "year": y.group(1) if y else "", "km": km,
                     "promoted": bool(re.search(r"\b(promovat|top ad|evidențiat)\b", text, re.I))})
     return out
 
@@ -501,6 +503,13 @@ def is_junk(ad, search, defaults, check_promoted=True):
         return True
     if search.get("max_price") and ad["price"] > search["max_price"]:
         return True
+    km = ad.get("km")
+    try:
+        km = int(km) if km not in (None, "") else None
+    except (TypeError, ValueError):
+        km = None
+    if km and search.get("max_km") and km > search["max_km"]:
+        return True
     return check_promoted and defaults.get("skip_promoted", True) and ad["promoted"]
 
 
@@ -619,7 +628,7 @@ def scan_once(cfg, st):
             if below >= 20 and profit >= min_profit * 0.75 and below < 85:
                 add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(below), "profit": round(profit),
                                    "dem": dem_icon, "loc": ad["location"], "url": ad["url"], "score": profit * dem_w})
-            if below < pct or profit < min_profit or below >= 85:
+            if below < pct or profit < min_profit or below >= float(search.get("max_below", 85)):
                 continue  # sub 85%: altfel e de obicei eroare de preț, piese sau țeapă
             median = ref
             ad["median"] = round(median)

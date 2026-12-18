@@ -15,7 +15,7 @@ defaults:
   max_alerte_pe_scanare: 15    # cele mai bune deal-uri dintr-o scanare (max 2 pe produs)
   canal_licitatii_pe_zi: 5      # câte licitații din insolvență se publică pe zi în canal
   max_cautari_pe_rulare: 80    # repo public: verifică toate produsele la fiecare rulare
-  exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud]
+  exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
 ai:
   enabled: false               # true + secretul ANTHROPIC_API_KEY = verdict AI pe fiecare alertă
@@ -41,9 +41,9 @@ autopilot:
   - {q: playstation 5, min_price: 900, cerere: mare, variants: [pro, slim, digital], exclude: [jocuri, joc, controller, maneta, husa]}
   - {q: xbox series x, min_price: 800, cerere: medie, exclude: [joc, jocuri, controller, maneta]}
   - {q: nintendo switch, min_price: 500, cerere: medie, variants: [oled, lite], exclude: [joc, jocuri, husa]}
-  - {q: macbook, min_price: 1200, cerere: mare, variants: [pro m4, pro m3, pro m2, pro m1, air m4, air m3, air m2, air m1, pro, air], exclude: [incarcator, husa, tastatura, display]}
+  - {q: macbook, min_price: 1200, cerere: mare, variants: [pro m4, pro m3, pro m2, pro m1, air m4, air m3, air m2, air m1, intel, i5, i7, i9, 2015, 2016, 2017, 2018, 2019, pro, air], exclude: [incarcator, husa, tastatura, display]}
   - {q: laptop gaming, min_price: 1500, cerere: medie, exclude: [husa, rucsac, cooler]}
-  - {q: placa video rtx, min_price: 600, cerere: mare, variants: [5090, 5080, 5070, 4090, 4080, 4070, 4060, 3090, 3080, 3070, 3060]}
+  - {q: placa video rtx, min_price: 600, cerere: mare, variants: [5090, 5080, 5070 ti, 5070, 5060 ti, 5060, 4090, 4080, 4070 ti, 4070, 4060 ti, 4060, 3090, 3080, 3070 ti, 3070, 3060 ti, 3060, 3050]}
   - {q: drona dji, min_price: 800, cerere: medie, variants: [mini 4, mini 3, air 3, avata, mavic], exclude: [baterie, elice, husa]}
   - {q: gopro, min_price: 400, cerere: medie, exclude: [carcasa, suport, baterie]}
   - {q: sony alpha, min_price: 1500, cerere: medie, variants: [a7 iv, a7 iii, a6400, a6000], exclude: [obiectiv, baterie, geanta]}
@@ -64,7 +64,7 @@ autopilot:
   - {q: lego, min_price: 200, cerere: medie, exclude: [compatibil, similar, tip lego, duplo]}
   # ---- Sezon de iarnă ----
   - {q: anvelope iarna, min_price: 300, cerere: mare}
-  - {q: generator curent, min_price: 500, max_price: 8000, cerere: mare}
+  - {q: generator curent, min_price: 500, max_price: 8000, cerere: mare, exclude: [invertor, solar, panou, baterie, acumulator]}
   - {q: drujba stihl, min_price: 300, cerere: mare}
   - {q: semineu, min_price: 500, cerere: medie}
   # ---- Biciclete, trotinete, ATV, moto ----
@@ -73,28 +73,28 @@ autopilot:
   - {q: bicicleta cube, min_price: 600, cerere: medie}
   - {q: bicicleta scott, min_price: 600, cerere: medie}
   - {q: bicicleta canyon, min_price: 800, cerere: medie}
-  - {q: bicicleta electrica, min_price: 1500, cerere: medie}
+  - {q: bicicleta electrica, min_price: 1500, cerere: medie, exclude: [scuter, trotineta, copii]}
   - {q: trotineta electrica, min_price: 500, cerere: medie, variants: [xiaomi, segway, ninebot]}
   - {q: atv, min_price: 5000, cerere: medie, exclude: [copii, 110cc, 125cc, 125cm, 50cc, jucarie]}
   - {q: motocicleta, min_price: 5000, cerere: medie, exclude: [casca, geaca, cizme, manusi, copii]}
   # ---- Mașini (Autovit + OLX), comparate pe același an ----
-  - {autovit: dacia/logan, name: Dacia Logan, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: dacia/sandero, name: Dacia Sandero, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: dacia/duster, name: Dacia Duster, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: skoda/octavia, name: Skoda Octavia, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: volkswagen/golf, name: VW Golf, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: volkswagen/passat, name: VW Passat, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: ford/focus, name: Ford Focus, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: opel/astra, name: Opel Astra, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: bmw/seria-3, name: BMW Seria 3, group_by_year: true, deal_pct: 20, min_profit: 3000, min_price: 15000, cerere: medie}
-  - {autovit: toyota/rav-4, name: Toyota RAV4, group_by_year: true, deal_pct: 20, min_profit: 3000, min_price: 20000, cerere: mare}
-  - {autovit: renault/megane, name: Renault Megane, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: medie}
-  - {autovit: hyundai/tucson, name: Hyundai Tucson, group_by_year: true, deal_pct: 20, min_profit: 3000, min_price: 20000, cerere: mare}
+  - {autovit: dacia/logan, name: Dacia Logan, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
+  - {autovit: dacia/sandero, name: Dacia Sandero, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
+  - {autovit: dacia/duster, name: Dacia Duster, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
+  - {autovit: skoda/octavia, name: Skoda Octavia, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
+  - {autovit: volkswagen/golf, name: VW Golf, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
+  - {autovit: volkswagen/passat, name: VW Passat, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
+  - {autovit: ford/focus, name: Ford Focus, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
+  - {autovit: opel/astra, name: Opel Astra, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
+  - {autovit: bmw/seria-3, name: BMW Seria 3, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 15000, cerere: medie}
+  - {autovit: toyota/rav-4, name: Toyota RAV4, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 20000, cerere: mare}
+  - {autovit: renault/megane, name: Renault Megane, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: medie}
+  - {autovit: hyundai/tucson, name: Hyundai Tucson, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 20000, cerere: mare}
   # ---- Mașini pe OLX (sortate după cele mai noi), comparate pe același an ----
-  - {q: dacia logan, name: OLX Dacia Logan, group_by_year: true, deal_pct: 20, min_profit: 1500, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
-  - {q: dacia duster, name: OLX Dacia Duster, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 10000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
-  - {q: volkswagen golf, name: OLX VW Golf, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
-  - {q: skoda octavia, name: OLX Skoda Octavia, group_by_year: true, deal_pct: 20, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: dacia logan, name: OLX Dacia Logan, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: dacia duster, name: OLX Dacia Duster, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: volkswagen golf, name: OLX VW Golf, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: skoda octavia, name: OLX Skoda Octavia, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
   - {q: atv cfmoto, name: ATV CFMoto, min_price: 8000, cerere: medie, variants: [1000, 850, 800, 625, 520, 450]}
   - {q: atv can-am, name: ATV Can-Am, min_price: 15000, cerere: medie, variants: [outlander, renegade, maverick]}
   - {q: atv polaris, name: ATV Polaris, min_price: 10000, cerere: medie, variants: [sportsman, scrambler, rzr]}
