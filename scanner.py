@@ -339,6 +339,19 @@ def process_updates(st, cfg):
     owner = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     for u in r.get("result", []):
         st["tg_offset"] = u["update_id"] + 1
+        mcm = u.get("my_chat_member") or {}
+        ch = mcm.get("chat") or {}
+        if ch.get("type") == "channel":
+            status = (mcm.get("new_chat_member") or {}).get("status")
+            if status == "administrator":
+                st["channel"] = {"id": ch.get("id"), "username": ch.get("username"), "title": ch.get("title")}
+                link = f"t.me/{ch['username']}" if ch.get("username") else "(canal privat)"
+                if owner:
+                    tg("sendMessage", chat_id=owner, text=f"📢 Sunt admin în canalul „{ch.get('title')}” – {link}.\n"
+                       "Voi posta acolo doar oferte din surse care permit publicarea (feed-urile de afiliat), nu anunțuri copiate de pe OLX/Autovit.")
+            elif status in ("left", "kicked"):
+                st.pop("channel", None)
+            continue
         msg = u.get("message") or {}
         chat = str((msg.get("chat") or {}).get("id") or "")
         if not chat:
