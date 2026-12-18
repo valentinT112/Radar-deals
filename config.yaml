@@ -39,7 +39,7 @@ searches:
     url: https://www.olx.ro/oferte/q-atv/?search%5Border%5D=created_at:desc
     min_price: 2000
     deal_pct: 30
-    exclude: [copii, electric pentru copii, jucarie]
+    exclude: [copii, electric pentru copii, jucarie, 110cc, 125cc, 125cm, 110cm, 50cc]
 
   # ---------- Scule ----------
   - name: Scule Makita
@@ -66,6 +66,7 @@ searches:
     url: https://www.olx.ro/oferte/q-ceas-vechi/?search%5Border%5D=created_at:desc
     min_price: 100
     deal_pct: 40
+    exclude: [camera, smartwatch, smart, inteligent, wi-fi, wifi, spion]
 
   - name: Monede argint
     url: https://www.olx.ro/oferte/q-moneda-argint/?search%5Border%5D=created_at:desc
