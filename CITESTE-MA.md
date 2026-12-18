@@ -1,6 +1,6 @@
 # Radar Deal-uri: ghid de pornire
 
-Scannerul verifică singur, la fiecare 30 de minute, căutările tale de pe OLX și Autovit. Pe Telegram îți trimite **doar** anunțurile noi care sunt mult sub prețul obișnuit (implicit, cu 25% sub mediana căutării).
+Scannerul verifică singur, o dată pe oră, căutările tale de pe OLX și Autovit. Pe Telegram îți trimite **doar** anunțurile noi care sunt mult sub prețul obișnuit (implicit, cu 25% sub mediana căutării).
 
 Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să stea pornit.
 
@@ -20,7 +20,7 @@ Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să st
 ## Pasul 2: GitHub (10 minute)
 
 1. Fă-ți cont pe **github.com** și creează un repository nou (butonul **New**).
-   - Dacă îl faci **Private**, ai 2.000 de minute gratuite pe lună. Ajung pentru o scanare la 30 de minute.
+   - Dacă îl faci **Private**, ai 2.000 de minute gratuite pe lună. Ajung pentru o scanare pe oră (o rulare consumă cam 2 minute).
    - Dacă îl faci **Public**, minutele sunt nelimitate, dar căutările tale se văd. Tokenurile rămân secrete oricum.
 2. Încarcă toate fișierele din arhivă (**Add file → Upload files**), inclusiv folderul `.github`.
    Dacă folderul `.github` nu se încarcă (fiind ascuns), creează fișierul manual: **Add file → Create new file**, cu numele `.github/workflows/scan.yml`, și lipește în el conținutul fișierului `scan.yml`.

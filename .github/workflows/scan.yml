@@ -2,7 +2,7 @@ name: Radar Deal-uri
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # la fiecare 30 de minute
+    - cron: "7 * * * *"   # o dată pe oră (în limita gratuită pentru repo privat). Repo public: poți pune "*/20 * * * *"
   workflow_dispatch:          # buton „Run workflow” pentru rulare manuală
 
 permissions:
