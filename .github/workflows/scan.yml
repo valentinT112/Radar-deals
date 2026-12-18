@@ -1,12 +1,16 @@
 name: Radar Deal-uri
 
+# Rulează continuu (~5h45m), scanează la fiecare 20 de minute și răspunde la comenzi
+# din Telegram în ~20 de secunde. La final se repornește singur.
+# Programarea „schedule” e doar rezervă, dacă lanțul se oprește.
 on:
   schedule:
-    - cron: "*/20 * * * *"   # la fiecare 20 de minute (repo public = minute nelimitate)
-  workflow_dispatch:          # buton „Run workflow” pentru rulare manuală
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: radar
@@ -15,7 +19,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,16 +27,14 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Scanează
+      - name: Scanează continuu
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python scanner.py
-      - name: Salvează memoria (anunțuri văzute + prețuri)
-        run: |
-          git config user.name "radar-bot"
-          git config user.email "radar-bot@users.noreply.github.com"
-          git add state.json
-          git diff --cached --quiet || git commit -m "actualizare memorie radar"
-          git push
+        run: python scanner.py --daemon 340
+      - name: Repornește
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run scan.yml --ref main

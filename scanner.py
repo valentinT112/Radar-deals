@@ -247,7 +247,10 @@ def tg(method, **data):
     if not TOKEN:
         return {}
     try:
-        return requests.post(f"https://api.telegram.org/bot{TOKEN}/{method}", json=data, timeout=25).json()
+        r = requests.post(f"https://api.telegram.org/bot{TOKEN}/{method}", json=data, timeout=35).json()
+        if not r.get("ok"):
+            log(f"Telegram {method} a refuzat: {r.get('error_code')} {r.get('description')}")
+        return r
     except Exception as e:
         log("Eroare Telegram:", e)
         return {}
@@ -335,7 +338,7 @@ def handle_command(st, cfg, text):
 def process_updates(st, cfg):
     if not TOKEN:
         return
-    r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0)
+    r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0, allowed_updates=["message", "my_chat_member"])
     owner = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     for u in r.get("result", []):
         st["tg_offset"] = u["update_id"] + 1
@@ -557,9 +560,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", type=int)
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--daemon", type=int, help="rulează continuu N minute (GitHub Actions), cu scanare la fiecare 20 min")
     args = ap.parse_args()
     cfg = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8"))
     cfg.setdefault("defaults", {})
+    if args.daemon:
+        return daemon(cfg, args.daemon)
     while True:
         st = load_state()
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
@@ -583,6 +589,47 @@ def main():
         if not args.loop:
             break
         time.sleep(max(10, args.loop) * 60 + random.uniform(0, 60))
+
+
+def git_save(msg="actualizare memorie radar"):
+    """Salvează memoria în repo după fiecare scanare (doar în GitHub Actions)."""
+    import subprocess
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    cmds = [["git", "add", "state.json"],
+            ["git", "-c", "user.name=radar-bot", "-c", "user.email=radar-bot@users.noreply.github.com", "commit", "-qm", msg]]
+    for c in cmds:
+        subprocess.run(c, cwd=ROOT, capture_output=True)
+    for _ in range(3):
+        if subprocess.run(["git", "push", "-q"], cwd=ROOT, capture_output=True).returncode == 0:
+            return
+        subprocess.run(["git", "-c", "user.name=radar-bot", "-c", "user.email=radar-bot@users.noreply.github.com",
+                        "pull", "-q", "--rebase", "-X", "theirs"], cwd=ROOT, capture_output=True)
+    log("Nu am putut salva memoria în repo (o reîncerc la următoarea scanare).")
+
+
+def daemon(cfg, minutes):
+    """Rulează continuu: scanare la fiecare 20 de minute, iar între scanări răspunde la comenzi în ~20 de secunde."""
+    end = time.time() + minutes * 60
+    interval = int(cfg.get("defaults", {}).get("interval_minute", 20)) * 60
+    next_scan = 0
+    while time.time() < end:
+        st = load_state()
+        st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
+        st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
+        process_updates(st, cfg)
+        if time.time() >= next_scan:
+            next_scan = time.time() + interval
+            n = scan_once(cfg, st)
+            maybe_send_digest(st, cfg)
+            save_state(st)
+            git_save()
+            log(f"Gata: {n} alerte. Următoarea scanare în {interval // 60} minute.")
+        else:
+            save_state(st)
+            time.sleep(20)
+    save_state(st)
+    git_save()
 
 
 if __name__ == "__main__":
