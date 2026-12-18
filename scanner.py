@@ -52,10 +52,13 @@ Scannerul caută singur, o dată pe oră, în zona ta. Tu primești aici doar ch
 /zona tara – toată țara
 /pilot off – oprește căutările automate (pornești cu /pilot on)
 /pauza și /porneste – oprești sau pornești alertele
+/top – top 10 oferte de azi
 /status – ultima scanare
 
 ℹ️ Comenzile se aplică la următoarea scanare (max. o oră).
-🔥 = preț mult sub piață · ⚡ = vânzare urgentă (plecare din țară, moștenire, lichidare)."""
+🔥 = mult sub piață · 🔥🔥 = SUPER DEAL · ⚡ = vânzare urgentă
+🟢 se vinde repede · 🟡 normal · 🟠 mai greu
+În fiecare seară (~20:00) primești TOP 10 al zilei."""
 
 
 # ---------------- utilitare ----------------
@@ -152,7 +155,9 @@ def parse_listings(html, page_url, eur_rate):
         title = title_el.get_text(" ", strip=True) or a.get_text(" ", strip=True)
         m = re.search(r"([A-ZĂÂÎȘȚ][\w\-ăâîșțĂÂÎȘȚ ,]+?)\s+-\s+(Azi|Ieri|Reactualizat|\d{1,2} \w+)", text)
         seen.add(url)
+        y = re.search(r"\b(19[89]\d|20[0-3]\d)\b", text)
         out.append({"url": url, "title": title[:140], "price": price, "location": m.group(1).strip() if m else "",
+                    "year": y.group(1) if y else "",
                     "promoted": bool(re.search(r"\b(promovat|top ad|evidențiat)\b", text, re.I))})
     return out
 
@@ -166,6 +171,8 @@ def fetch(url):
 def build_url(search, settings):
     if search.get("url"):
         return search["url"]
+    if search.get("autovit"):
+        return "https://www.autovit.ro/autoturisme/" + search["autovit"].strip("/")
     zona = settings.get("zona", "")
     raza = int(settings.get("raza_km", 50))
     path = f"https://www.olx.ro/oferte/{slug(zona) + '/' if zona else ''}q-{slug(search['q'])}/"
@@ -265,6 +272,8 @@ def handle_command(st, cfg, text):
     if cmd == "/porneste":
         s["pauza"] = False
         return "▶️ Alerte pornite."
+    if cmd == "/top":
+        return top_text(st, cfg) or "Încă nu am oferte azi. Revin."
     if cmd == "/status":
         return st.get("last_status", "Încă nu am rulat.")
     return "Nu cunosc comanda. Scrie /ajutor."
@@ -313,6 +322,39 @@ def ai_review(ad, name, cfg):
         return None
 
 
+# ---------------- cerere, scor, top 10 ----------------
+DEMAND = {"mare": ("🟢", 1.0), "medie": ("🟡", 0.75), "mica": ("🟠", 0.5)}
+
+
+def today():
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 2 * 3600))  # ora României (aprox.)
+
+
+def add_candidate(st, item):
+    d = today()
+    if st.get("top_day") != d:
+        st["top_day"], st["top"], st["top_sent"] = d, [], False
+    st["top"].append(item)
+    st["top"] = sorted(st["top"], key=lambda x: -x["score"])[:30]
+
+
+def top_text(st, cfg):
+    if st.get("top_day") != today() or not st.get("top"):
+        return ""
+    lines = []
+    for i, x in enumerate(st["top"][:10], 1):
+        lines.append(f"{i}. {x['title'][:60]}\n   {fmt(x['price'])} lei · -{x['below']}% · profit ~{fmt(x['profit'])} lei {x['dem']}"
+                     + (f" · {x['loc']}" if x.get("loc") else "") + f"\n   {x['url']}")
+    return "🏆 TOP 10 oferte de azi\n(ordonate după profit estimat și cât de ușor se vând)\n\n" + "\n".join(lines)
+
+
+def maybe_send_digest(st, cfg):
+    hour_ro = (time.gmtime().tm_hour + 2) % 24
+    if hour_ro >= 20 and st.get("top_day") == today() and not st.get("top_sent") and st.get("top"):
+        send(st, top_text(st, cfg))
+        st["top_sent"] = True
+
+
 # ---------------- logica de deal ----------------
 def is_junk(ad, search, defaults, check_promoted=True):
     t = ad["title"].lower()
@@ -332,8 +374,9 @@ def plan_searches(cfg, st):
     mine += [{**x, "kind": "deal"} for x in cfg.get("searches", []) or []]
     pool = []
     if s.get("pilot", True):
-        pool += [{**x, "name": x.get("name", x["q"]), "kind": "deal"} for x in cfg.get("autopilot", [])]
-    pool += [{**x, "name": "Urgent: " + x["q"], "kind": "signal"} for x in cfg.get("signals", []) or []]
+        pool += [{**x, "name": x.get("name") or x.get("q") or x.get("autovit"), "kind": "deal"} for x in cfg.get("autopilot", [])]
+    if s.get("zona"):  # semnalele de urgență doar în zona ta (în toată țara ar fi prea multe)
+        pool += [{**x, "name": "Urgent: " + x["q"], "kind": "signal"} for x in cfg.get("signals", []) or []]
     room = max(0, int(cfg["defaults"].get("max_cautari_pe_rulare", 15)) - len(mine))
     if pool and room:
         c = st["cursor"] % len(pool)
@@ -367,8 +410,20 @@ def scan_once(cfg, st):
         seen = set(st["seen"].setdefault(key, []))
         hist = st["prices"].setdefault(key, [])
         fresh = [a for a in ads if a["url"] not in seen]
+        by_year = search.get("group_by_year")
         pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
         median = statistics.median(pool) if len(pool) >= 6 else None
+        ymed = {}
+        if by_year:
+            yh = st["prices"].setdefault(key + "|ani", {})
+            for a in ads:
+                if a["year"] and not is_junk(a, search, defaults, False):
+                    yh.setdefault(a["year"], [])
+                    if a["url"] not in seen:
+                        yh[a["year"]] = (yh[a["year"]] + [a["price"]])[-60:]
+            ymed = {y: statistics.median(v) for y, v in yh.items() if len(v) >= 5}
+        dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
+        min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
         pct = float(search.get("deal_pct", pct_global))
         log(f"[{name}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
         for ad in fresh:
@@ -384,17 +439,25 @@ def scan_once(cfg, st):
                 alerts += 1
                 send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}")
                 continue
-            if not median:
+            ref = ymed.get(ad["year"]) if by_year else median
+            if not ref:
                 continue
-            below = (median - ad["price"]) / median * 100
-            if below < pct:
-                continue
+            below = (ref - ad["price"]) / ref * 100
+            profit = ref - ad["price"]
+            if below >= 20 and profit >= min_profit * 0.75 and below < 85:
+                add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(below), "profit": round(profit),
+                                   "dem": dem_icon, "loc": ad["location"], "url": ad["url"], "score": profit * dem_w})
+            if below < pct or profit < min_profit or below >= 85:
+                continue  # sub 85%: altfel e de obicei eroare de preț, piese sau țeapă
+            median = ref
             ad["median"] = round(median)
             ai = ai_review(ad, name, cfg)
             if ai and ai.get("verdict") == "Evită":
                 continue
             alerts += 1
-            send(st, f"🔥 {name}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · cu {below:.0f}% sub piață ({fmt(median)} lei)\n{loc}"
+            sup = "🔥🔥 SUPER DEAL" if below >= pct + 15 else "🔥 Deal"
+            send(st, f"{sup} · {name}{' ' + ad['year'] if by_year and ad['year'] else ''}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · -{below:.0f}% față de piață ({fmt(median)} lei)\n"
+                     f"📈 profit posibil ~{fmt(profit)} lei · {dem_icon} cerere {search.get('cerere', 'medie')}\n{loc}"
                      + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {ai.get('motiv', '')}\n" if ai else "")
                      + ad["url"])
         time.sleep(random.uniform(3, 5))
@@ -422,7 +485,12 @@ def main():
         if TOKEN and (os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")) and st.get("intro_v2") is None:
             send(st, "🆕 Radar Deals v2: acum caut singur, pe pilot automat, în zona ta. Scrie /ajutor ca să vezi cum îl controlezi.")
             st["intro_v2"] = True
+        if TOKEN and (os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")) and not st.get("intro_v3"):
+            st["settings"]["zona"] = cfg.get("zona", "")
+            send(st, "🆕 Radar Deals v3: caut în toată România, pe OLX și Autovit. Primești doar SUPER DEAL-uri (min. 30% sub piață și min. 200 lei profit) și în fiecare seară TOP 10. Scrie /ajutor.")
+            st["intro_v3"] = True
         n = scan_once(cfg, st)
+        maybe_send_digest(st, cfg)
         save_state(st)
         log(f"Gata: {n} alerte.")
         if not args.loop:

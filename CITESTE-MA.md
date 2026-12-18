@@ -33,7 +33,7 @@ Prima rulare doar **învață prețurile** și nu trimite nimic. De la a doua ru
 
 ## Pasul 3: controlul din Telegram
 
-Nu trebuie să cauți nimic. **Pilotul automat** verifică singur, pe rând, aproape 30 de produse care se revând bine (biciclete, ATV-uri, scule, electronice, artă și anticariat), în zona ta. În plus, prinde **vânzările urgente** („plec din țară”, „moștenire”, „lichidare”).
+Nu trebuie să cauți nimic. **Pilotul automat** verifică singur, pe rând, peste 30 de produse care se revând ușor (telefoane, console, scule, anvelope, mașini de pe Autovit, biciclete, ATV-uri, artă și anticariat), **în toată România**. Primești doar **super deal-uri** (cel puțin 30% sub piață și 200 lei profit posibil), iar seara pe la 20:00 un **TOP 10** al zilei.
 
 Comenzile se scriu în chatul cu botul:
 
@@ -47,6 +47,7 @@ Comenzile se scriu în chatul cu botul:
 | `/zona pitesti 50` sau `/zona tara` | zona de căutare |
 | `/pilot off` sau `/pilot on` | oprește sau pornește căutările automate |
 | `/pauza` sau `/porneste` | oprește sau pornește alertele |
+| `/top` | top 10 oferte de azi |
 | `/status` | ultima scanare |
 
 Comenzile se aplică la următoarea scanare, în cel mult o oră. Lista pilotului automat se poate schimba în `config.yaml`, la `autopilot`.
