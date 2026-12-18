@@ -38,7 +38,7 @@ MAX_ALERTS_PER_RUN = 12
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
-Scannerul caută singur, o dată pe oră, în zona ta. Tu primești aici doar chilipirurile.
+Scannerul caută singur, la fiecare 20 de minute. Tu primești aici doar chilipirurile.
 
 🔍 CĂUTĂRI
 /lista – ce caută acum
@@ -55,7 +55,7 @@ Scannerul caută singur, o dată pe oră, în zona ta. Tu primești aici doar ch
 /top – top 10 oferte de azi
 /status – ultima scanare
 
-ℹ️ Comenzile se aplică la următoarea scanare (max. o oră).
+ℹ️ Comenzile se aplică la următoarea scanare (max. 20 de minute).
 🔥 = mult sub piață · 🔥🔥 = SUPER DEAL · ⚡ = vânzare urgentă
 🟢 se vinde repede · 🟡 normal · 🟠 mai greu
 În fiecare seară (~20:00) primești TOP 10 al zilei."""

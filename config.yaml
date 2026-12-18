@@ -12,7 +12,7 @@ defaults:
   min_profit: 200              # și cel puțin 200 lei profit posibil
   skip_promoted: true
   eur_to_lei: 5.0
-  max_cautari_pe_rulare: 15    # ține scanarea în limita gratuită GitHub (≈2 min/rulare)
+  max_cautari_pe_rulare: 80    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud]
 
 ai:

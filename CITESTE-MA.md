@@ -1,6 +1,6 @@
 # Radar Deal-uri: ghid de pornire
 
-Scannerul verifică singur, o dată pe oră, căutările tale de pe OLX și Autovit. Pe Telegram îți trimite **doar** anunțurile noi care sunt mult sub prețul obișnuit (implicit, cu 25% sub mediana căutării).
+Scannerul verifică singur, la fiecare 20 de minute, căutările tale de pe OLX și Autovit. Pe Telegram îți trimite **doar** anunțurile noi care sunt mult sub prețul obișnuit (implicit, cu 25% sub mediana căutării).
 
 Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să stea pornit.
 
@@ -50,7 +50,7 @@ Comenzile se scriu în chatul cu botul:
 | `/top` | top 10 oferte de azi |
 | `/status` | ultima scanare |
 
-Comenzile se aplică la următoarea scanare, în cel mult o oră. Lista pilotului automat se poate schimba în `config.yaml`, la `autopilot`.
+Comenzile se aplică la următoarea scanare, în cel mult 20 de minute. Lista pilotului automat se poate schimba în `config.yaml`, la `autopilot`.
 
 ## Opțional: verdict AI pe fiecare alertă
 
