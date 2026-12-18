@@ -63,7 +63,6 @@ autopilot:
   - {q: thermomix, min_price: 1500, cerere: mare, variants: [tm7, tm6, tm5]}
   - {q: lego, min_price: 200, cerere: medie, exclude: [compatibil, similar, tip lego, duplo]}
   # ---- Sezon de iarnă ----
-  - {q: anvelope iarna, min_price: 300, cerere: mare}
   - {q: generator curent, min_price: 500, max_price: 8000, cerere: mare, exclude: [invertor, solar, panou, baterie, acumulator]}
   - {q: drujba stihl, min_price: 300, cerere: mare}
   - {q: semineu, min_price: 500, cerere: medie}
@@ -78,23 +77,19 @@ autopilot:
   - {q: atv, min_price: 5000, cerere: medie, exclude: [copii, 110cc, 125cc, 125cm, 50cc, jucarie]}
   - {q: motocicleta, min_price: 5000, cerere: medie, exclude: [casca, geaca, cizme, manusi, copii]}
   # ---- Mașini (Autovit + OLX), comparate pe același an ----
-  - {autovit: dacia/logan, name: Dacia Logan, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: dacia/sandero, name: Dacia Sandero, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: dacia/duster, name: Dacia Duster, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: skoda/octavia, name: Skoda Octavia, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: volkswagen/golf, name: VW Golf, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: volkswagen/passat, name: VW Passat, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare}
-  - {autovit: ford/focus, name: Ford Focus, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: opel/astra, name: Opel Astra, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare}
-  - {autovit: bmw/seria-3, name: BMW Seria 3, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 15000, cerere: medie}
-  - {autovit: toyota/rav-4, name: Toyota RAV4, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 20000, cerere: mare}
-  - {autovit: renault/megane, name: Renault Megane, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: medie}
-  - {autovit: hyundai/tucson, name: Hyundai Tucson, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 20000, cerere: mare}
   # ---- Mașini pe OLX (sortate după cele mai noi), comparate pe același an ----
   - {q: dacia logan, name: OLX Dacia Logan, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
   - {q: dacia duster, name: OLX Dacia Duster, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 10000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
   - {q: volkswagen golf, name: OLX VW Golf, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
   - {q: skoda octavia, name: OLX Skoda Octavia, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: dacia sandero, name: OLX Dacia Sandero, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: volkswagen passat, name: OLX VW Passat, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 2000, min_price: 8000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: ford focus, name: OLX Ford Focus, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 6000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: opel astra, name: OLX Opel Astra, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 6000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: bmw seria 3, name: OLX BMW Seria 3, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 10000, cerere: medie, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: toyota rav4, name: OLX Toyota RAV4, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 20000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: hyundai tucson, name: OLX Hyundai Tucson, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 3000, min_price: 20000, cerere: mare, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
+  - {q: renault megane, name: OLX Renault Megane, group_by_year: true, deal_pct: 20, max_km: 300000, max_below: 50, min_profit: 1500, min_price: 6000, cerere: medie, exclude: [piese, dezmembrez, motor, cutie, far, bara, usa, jante, anvelope]}
   - {q: atv cfmoto, name: ATV CFMoto, min_price: 8000, cerere: medie, variants: [1000, 850, 800, 625, 520, 450]}
   - {q: atv can-am, name: ATV Can-Am, min_price: 15000, cerere: medie, variants: [outlander, renegade, maverick]}
   - {q: atv polaris, name: ATV Polaris, min_price: 10000, cerere: medie, variants: [sportsman, scrambler, rzr]}
