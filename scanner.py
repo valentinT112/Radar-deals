@@ -59,6 +59,9 @@ Scannerul caută singur, la fiecare 20 de minute. Tu primești aici doar chilipi
 /cumparat 2500 iPhone 15 Pro – notezi o cumpărare
 /vandut 1 3100 – notezi vânzarea produsului nr. 1
 /profit – cât ai câștigat
+
+🛒 MAGAZINE
+/feed LINK – adaugi un feed 2Performant (oferte automate în canal)
 👍/👎 sub alerte – scannerul învață ce e fals
 /status – ultima scanare
 
@@ -350,6 +353,21 @@ def affiliate_link(cfg, shop, url):
             f"&aff_code={aff['cod']}&unique={uniq}&redirect_to={quote(url, safe='')}")
 
 
+SHOP_PRICE = re.compile(r"(\d{1,3}(?:[.\s\u00a0]\d{3})*(?:,\d{2})|\d+\.\d{2}|\d{1,3}(?:[.\u00a0]\d{3})+|\d+)\s*(?=lei|ron)", re.I)
+
+
+def ro_price(x):
+    x = x.replace("\u00a0", "").replace(" ", "")
+    if "," in x:                       # 1.299,99
+        x = x.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", x):  # 1.299
+        x = x.replace(".", "")
+    try:
+        return float(x)
+    except ValueError:
+        return None
+
+
 def parse_shop(html, page_url, link_re):
     """Carduri de produs cu preț vechi și preț nou (ex. „45.00 38.25 lei”)."""
     soup = BeautifulSoup(html, "html.parser")
@@ -367,9 +385,14 @@ def parse_shop(html, page_url, link_re):
             if node is None:
                 break
             t = node.get_text(" ", strip=True)
-            m = re.search(r"(\d+(?:[.,]\d{2})?)\s+(\d+(?:[.,]\d{2})?)\s*lei", t, re.I)
-            if m:
-                old, new = (float(x.replace(",", ".")) for x in m.groups())
+            prices = [ro_price(x) for x in SHOP_PRICE.findall(t)]
+            prices = [x for x in prices if x]
+            if len(prices) < 2:
+                m2 = re.search(r"(\d+[.,]\d{2})\s+(\d+[.,]\d{2})\s*lei", t, re.I)
+                if m2:
+                    prices = [float(x.replace(",", ".")) for x in m2.groups()]
+            if len(prices) >= 2:
+                old, new = max(prices[:2]), min(prices[:2])
                 if 0 < new < old:
                     title = (a.get("title") or a.get_text(" ", strip=True) or "").strip()
                     if len(title) < 4:
@@ -380,6 +403,65 @@ def parse_shop(html, page_url, link_re):
                                 "disc": round((1 - new / old) * 100)})
                 break
     return out
+
+
+FEEDS_FILE = ROOT / "feeds_state.json"
+
+
+def scan_feeds(cfg, st):
+    """Feed-uri 2Performant (adăugate cu /feed LINK în bot): postează scăderile reale de preț."""
+    import csv, io
+    feeds = st.get("feeds", [])
+    if not feeds or not st.get("channel"):
+        return
+    try:
+        hist = json.loads(FEEDS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        hist = {}
+    posted = set(st.get("ch_posted", []))
+    min_drop = int(cfg.get("defaults", {}).get("feed_scadere_min", 20))
+    cands = []
+    for f in feeds:
+        try:
+            raw = requests.get(f, headers={"User-Agent": UA}, timeout=120).content.decode("utf-8", "replace")
+        except Exception as e:
+            log("Feed indisponibil:", e)
+            continue
+        rows = csv.DictReader(io.StringIO(raw))
+        def col(r, *names):
+            for k, v in r.items():
+                if k and any(n in k.lower() for n in names) and v:
+                    return v
+            return ""
+        n = 0
+        for r in rows:
+            n += 1
+            title = col(r, "title", "titlu", "nume", "name")
+            link = col(r, "aff_link", "affiliate", "url", "link")
+            pid = col(r, "product_id", "id") or link
+            price = ro_price(col(r, "price", "pret")) if col(r, "price", "pret") else None
+            old = col(r, "old_price", "pret_vechi", "full_price", "price_full")
+            old = ro_price(old) if old else None
+            if not title or not link or not price:
+                continue
+            h = hist.get(pid)
+            ref = max(old or 0, h[0] if h else 0)
+            if h:
+                h[0] = max(h[0] * 0.98, price)  # „preț obișnuit” care uită încet vârfurile vechi
+            else:
+                hist[pid] = [old or price]
+            if ref and price < ref:
+                drop = round((1 - price / ref) * 100)
+                if min_drop <= drop <= 80 and link not in posted:
+                    cands.append((drop, title, price, ref, link))
+        log(f"Feed: {n} produse citite")
+    if len(hist) > 60000:
+        hist = dict(list(hist.items())[-60000:])
+    FEEDS_FILE.write_text(json.dumps(hist), encoding="utf-8")
+    for drop, title, price, ref, link in sorted(cands, reverse=True)[:1]:
+        if post_channel(st, f"🔥 -{drop}% reducere reală\n\n{title[:150]}\n💰 {price:.2f} lei (de obicei {ref:.2f} lei)\n\n👉 {link}",
+                        daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8)), kind="feed"):
+            st.setdefault("ch_posted", []).append(link)
 
 
 def scan_shops(cfg, st):
@@ -531,6 +613,14 @@ def handle_command(st, cfg, text):
     if cmd == "/porneste":
         s["pauza"] = False
         return "▶️ Alerte pornite."
+    if cmd == "/feed":
+        if not args or not args[0].startswith("http"):
+            return ("Trimite linkul feed-ului de pe 2Performant așa:\n/feed https://...\n"
+                    "Îl găsești la Tools → Product feeds → feed-ul tău → Export/CSV. Poți adăuga oricâte.")
+        st.setdefault("feeds", [])
+        if args[0] not in st["feeds"]:
+            st["feeds"].append(args[0])
+        return f"✅ Feed adăugat ({len(st['feeds'])} în total). Încep să urmăresc prețurile; prima postare apare după ce văd o scădere reală."
     if cmd == "/cumparat":
         try:
             pret = int(re.sub(r"\D", "", args[0]))
@@ -884,6 +974,7 @@ def daemon(cfg, minutes):
             next_scan = time.time() + interval
             n = scan_once(cfg, st)
             scan_shops(cfg, st)
+            scan_feeds(cfg, st)
             maybe_send_digest(st, cfg)
             save_state(st)
             git_save()

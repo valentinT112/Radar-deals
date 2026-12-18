@@ -14,7 +14,9 @@ defaults:
   eur_to_lei: 5.0
   max_alerte_pe_scanare: 15    # cele mai bune deal-uri dintr-o scanare (max 2 pe produs)
   canal_licitatii_pe_zi: 5
-  canal_magazine_pe_zi: 6       # câte reduceri din magazinele partenere se publică pe zi în canal      # câte licitații din insolvență se publică pe zi în canal
+  canal_magazine_pe_zi: 6
+  canal_feed_pe_zi: 8           # reduceri din feed-urile 2Performant pe zi
+  feed_scadere_min: 20          # % minim de scădere reală a prețului       # câte reduceri din magazinele partenere se publică pe zi în canal      # câte licitații din insolvență se publică pe zi în canal
   max_cautari_pe_rulare: 80    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
@@ -144,4 +146,5 @@ afiliere:
 # Reducerile mari se publică în canal cu linkul tău de afiliat.
 # evoMAG blochează citirea automată (eroare 429), deci nu e aici.
 magazine:
+  - {name: Noriel, afiliere: noriel, url: "https://noriel.ro/promotii", link_re: "noriel\\.ro/[a-z0-9-]{12,}$", min_reducere: 30}
   - {name: librarie.net, afiliere: librarie, url: "https://www.librarie.net/cautare-rezultate.php?sort=top&promo=1", link_re: "/p/\\d+/", min_reducere: 30}
