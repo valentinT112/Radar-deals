@@ -1,5 +1,5 @@
 __pycache__/
 debug_*.html
-data/
+/data/
 *.db
 .pytest_cache/
