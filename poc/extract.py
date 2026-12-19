@@ -35,6 +35,11 @@ def locs(xml):
     return re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml)
 
 
+KW = re.compile(r"bormasina|masina-de-gaurit|surubelnita-electrica|autofiletanta|polizor|flex|fierastrau|drujba|motocoasa|"
+                r"compresor|generator|aspirator|telefon|smartphone|laptop|televizor|tableta|trotineta|bicicleta|cositoare|"
+                r"rotopercutor|ciocan-rotopercutor|masina-de-insurubat|acumulator-|statie-de-lipit|nivela-laser|consola|casti|boxa", re.I)
+
+
 def product_urls(cfg, rules, n=10):
     code, xml = get(cfg["sitemap"])
     urls, maps = [], locs(xml)
@@ -42,20 +47,22 @@ def product_urls(cfg, rules, n=10):
     pref = [u for u in subs if re.search(r"product|produs", u, re.I)] or subs
     if not subs:
         urls = maps
-    for sm in pref[:6]:
+    for sm in pref[:40]:
         try:
             c, x = get(sm)
             urls += [u for u in locs(x) if not u.endswith((".xml", ".xml.gz"))]
         except Exception as e:
             print("  sitemap ERR", sm, e)
         time.sleep(1.5)
-        if len(urls) > 2000:
+        if len([u for u in urls if KW.search(u)]) > 300:
             break
     from urllib.parse import urlparse
     ok = [u for u in urls if allowed(rules, urlparse(u).path + ("?" + urlparse(u).query if urlparse(u).query else ""))[0]]
     print(f"  sitemap: {len(subs)} sub-hărți, {len(urls)} URL-uri, {len(ok)} permise de robots.txt")
-    random.shuffle(ok)
-    return ok[: n * 3]
+    rel = [u for u in ok if KW.search(u)]
+    print(f"  din care relevante pentru revânzare (scule, electronice, biciclete): {len(rel)}")
+    random.shuffle(rel)
+    return rel[: n * 3]
 
 
 def walk(o):
@@ -107,14 +114,28 @@ def extract(html, url):
                     for p in ps:
                         if "Strikethrough" in str(p.get("priceType", "")) or "ListPrice" in str(p.get("priceType", "")):
                             put("old_price", p.get("price"), "jsonld:priceSpecification", 0.8)
+    # microdata schema.org (Dedeman / Magento): <meta itemprop="price" content="90.30">
+    for prop, key, conf in (("price", "price", 0.9), ("priceCurrency", "currency", 0.95), ("gtin13", "gtin", 0.95), ("gtin", "gtin", 0.95),
+                            ("mpn", "mpn", 0.9), ("sku", "sku", 0.85), ("availability", "availability", 0.85), ("name", "name", 0.85)):
+        m = re.search(rf'itemprop="{prop}"[^>]*?(?:content|href)="([^"]+)"', html)
+        if m:
+            v = m.group(1).split("/")[-1] if prop == "availability" else m.group(1)
+            put(key, v, "microdata:" + prop, conf)
+    m = re.search(r'data-price-amount="([\d.]+)"[^>]*data-price-type="finalPrice"', html)
+    if m:
+        put("price", m.group(1), "html:finalPrice", 0.85)
+    m = re.search(r'data-price-amount="([\d.]+)"[^>]*data-price-type="oldPrice"', html[:html.find("related") if "related" in html else len(html)])
+    if m:
+        put("old_price", m.group(1), "html:oldPrice", 0.8)
+    for label, key in (("Cod producator", "mpn"), ("Cod produs", "sku"), ("EAN", "gtin"), ("Model", "model"), ("Brand", "brand"), ("Marca", "brand")):
+        m = re.search(rf'<th[^>]*>\s*{label}\s*</th>\s*<td[^>]*>\s*([^<]{{1,60}})<', html, re.I)
+        if m:
+            put(key, m.group(1).strip(), "html:specificatii", 0.75)
     for prop, key in (("product:price:amount", "price"), ("product:price:currency", "currency"), ("og:title", "name"),
                       ("product:brand", "brand"), ("product:retailer_item_id", "sku")):
         m = re.search(rf'<meta[^>]+(?:property|name)="{re.escape(prop)}"[^>]+content="([^"]*)"', html, re.I)
         if m:
             put(key, m.group(1), "meta:" + prop, 0.7)
-    m = re.search(r'(?:old-price|price-old|pret-vechi|regular-price|was-price)[^>]*>[^0-9]{0,80}([\d.,]+)', html, re.I)
-    if m:
-        put("old_price", m.group(1), "html:old-price", 0.5)
     try:
         if "price" in f:
             f["price"]["v"] = float(str(f["price"]["v"]).replace(",", "."))
@@ -123,35 +144,54 @@ def extract(html, url):
     return f
 
 
-out = {}
-for shop, cfg in SHOPS.items():
-    print(f"\n===== {shop}")
-    code, rtxt = get(cfg["base"] + "/robots.txt")
-    rules = rules_for_ua(rtxt)
-    cands = product_urls(cfg, rules)
-    res = []
-    for u in cands:
-        if len(res) >= 10:
-            break
-        t0 = time.time()
-        try:
-            c, html = get(u)
-        except Exception as e:
-            res.append({"url": u, "error": str(e)[:120]})
-            continue
-        f = extract(html, u) if c == 200 else {}
-        if c == 200 and "price" not in f and "name" not in f:
-            print(f"  (nu e pagină de produs) {u[:100]}")
+def describe(rec):
+    f = rec.get("fields", {})
+    g = lambda k: (f.get(k) or {}).get("v")
+    return (f"HTTP {rec.get('http')} {rec.get('ms')}ms | {str(g('name'))[:60]} | preț={g('price')} {g('currency')} "
+            f"| vechi={g('old_price')} | gtin={g('gtin')} | mpn={g('mpn')} | sku={g('sku')} | stoc={g('availability')} "
+            f"| vânzător={g('seller')} | id={rec.get('identity')} | {rec['url']}")
+
+
+def identity_of(name):
+    sys.path.insert(0, ".")
+    from radar.identify import identify
+    idt = identify(str(name or ""))
+    return {"brand": idt.brand, "codes": sorted(idt.codes), "variants": sorted(idt.variants),
+            "storage": sorted(idt.storage), "volts": sorted(idt.volts), "identifiable": idt.identifiable}
+
+
+def main():
+    out = {}
+    for shop, cfg in SHOPS.items():
+        print(f"\n===== {shop}")
+        code, rtxt = get(cfg["base"] + "/robots.txt")
+        rules = rules_for_ua(rtxt)
+        cands = product_urls(cfg, rules)
+        res = []
+        for u in cands:
+            if len(res) >= 10:
+                break
+            t0 = time.time()
+            try:
+                c, html = get(u)
+            except Exception as e:
+                res.append({"url": u, "error": str(e)[:120]})
+                continue
+            f = extract(html, u) if c == 200 else {}
+            if c != 200 or ("price" not in f and "name" not in f):
+                print(f"  (sărit: HTTP {c}) {u[:100]}")
+                time.sleep(3)
+                continue
+            rec = {"url": u, "http": c, "ms": int((time.time() - t0) * 1000), "bytes": len(html),
+                   "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fields": f,
+                   "identity": identity_of((f.get("name") or {}).get("v"))}
+            res.append(rec)
+            print(f"  [{len(res)}] " + describe(rec))
             time.sleep(3)
-            continue
-        rec = {"url": u, "http": c, "ms": int((time.time() - t0) * 1000), "bytes": len(html),
-               "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fields": f}
-        res.append(rec)
-        g = lambda k: (f.get(k) or {}).get("v")
-        print(f"  [{len(res)}] HTTP {c} {rec['ms']}ms | {str(g('name'))[:60]} | preț={g('price')} {g('currency')} "
-              f"| vechi={g('old_price')} | gtin={g('gtin')} | mpn={g('mpn')} | sku={g('sku')} | stoc={g('availability')} "
-              f"| vânzător={g('seller')} | {u}")
-        time.sleep(3)
-    out[shop] = res
-print("\nJSON_START")
-print(json.dumps(out, ensure_ascii=False))
+        out[shop] = res
+    print("\nJSON_START")
+    print(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
