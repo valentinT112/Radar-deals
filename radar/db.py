@@ -1,0 +1,222 @@
+"""Istoric persistent în SQLite, criptat la salvare (repo-ul e public).
+
+Cheia derivă din TELEGRAM_TOKEN (singurul secret disponibil în GitHub Actions). Dacă tokenul se schimbă,
+istoricul vechi nu mai poate fi citit și se pornește unul nou (nu se pierde nimic critic).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import sqlite3
+import time
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS listings(
+  id TEXT PRIMARY KEY, source TEXT, url TEXT, title TEXT, search TEXT, location TEXT,
+  first_price REAL, last_price REAL, min_price REAL, currency TEXT DEFAULT 'RON',
+  fingerprint TEXT, first_seen INTEGER, last_seen INTEGER, active INTEGER DEFAULT 1,
+  brand TEXT, model TEXT, condition TEXT, alerted_price REAL);
+CREATE INDEX IF NOT EXISTS ix_listings_fp ON listings(fingerprint);
+CREATE INDEX IF NOT EXISTS ix_listings_url ON listings(url);
+CREATE INDEX IF NOT EXISTS ix_listings_search ON listings(search, last_seen);
+CREATE INDEX IF NOT EXISTS ix_listings_product ON listings(brand, model);
+CREATE TABLE IF NOT EXISTS listing_snapshots(listing_id TEXT, price REAL, ts INTEGER);
+CREATE INDEX IF NOT EXISTS ix_snap ON listing_snapshots(listing_id, ts);
+CREATE TABLE IF NOT EXISTS deal_analyses(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id TEXT, ts INTEGER, search TEXT, category TEXT,
+  price REAL, median REAL, conservative REAL, upper REAL, n_comparables INTEGER, confidence REAL,
+  evidence_type TEXT, profit_net REAL, roi REAL, score INTEGER, scoring_version INTEGER,
+  passed INTEGER, reasons TEXT, evidence TEXT, assumptions TEXT, alerted INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_da_score ON deal_analyses(score, ts);
+CREATE INDEX IF NOT EXISTS ix_da_listing ON deal_analyses(listing_id);
+CREATE TABLE IF NOT EXISTS deal_feedback(analysis_id INTEGER, listing_id TEXT, action TEXT, reason TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS ix_fb ON deal_feedback(action, ts);
+CREATE TABLE IF NOT EXISTS scan_runs(id INTEGER PRIMARY KEY AUTOINCREMENT, started INTEGER, finished INTEGER,
+  searches INTEGER, listings INTEGER, new_listings INTEGER, price_drops INTEGER, analyses INTEGER, alerts INTEGER, errors INTEGER);
+CREATE TABLE IF NOT EXISTS purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id TEXT, title TEXT, price REAL,
+  est_resale REAL, est_profit REAL, ts INTEGER);
+CREATE TABLE IF NOT EXISTS sales(purchase_id INTEGER, price REAL, ts INTEGER);
+"""
+
+
+def key_from_token(token: str) -> bytes:
+    return base64.urlsafe_b64encode(hashlib.sha256(("radar-deals-data-v1:" + token).encode()).digest())
+
+
+def encrypt(data: bytes, token: str) -> bytes:
+    from cryptography.fernet import Fernet
+    return Fernet(key_from_token(token)).encrypt(data)
+
+
+def decrypt(blob: bytes, token: str) -> bytes:
+    from cryptography.fernet import Fernet
+    return Fernet(key_from_token(token)).decrypt(blob)
+
+
+class DB:
+    def __init__(self, path: str | Path = ":memory:"):
+        self.path = str(path)
+        self.c = sqlite3.connect(self.path)
+        self.c.row_factory = sqlite3.Row
+        self.c.executescript(SCHEMA)
+
+    # ---------- persistență criptată ----------
+    @classmethod
+    def load_encrypted(cls, enc_path: Path, work_path: Path, token: str | None) -> "DB":
+        work_path = Path(work_path)
+        if token and Path(enc_path).exists():
+            try:
+                work_path.write_bytes(_unzip(decrypt(Path(enc_path).read_bytes(), token)))
+            except Exception:
+                work_path.unlink(missing_ok=True)   # cheie schimbată sau fișier stricat: pornim curat
+        return cls(work_path)
+
+    def to_bytes(self) -> bytes:
+        import os
+        import tempfile
+        self.c.commit()
+        fd, tmp = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        try:
+            bk = sqlite3.connect(tmp)
+            self.c.backup(bk)
+            bk.close()
+            return Path(tmp).read_bytes()
+        finally:
+            os.unlink(tmp)
+
+    def save_encrypted(self, enc_path: Path, token: str):
+        self.prune()
+        Path(enc_path).write_bytes(encrypt(_zip(self.to_bytes()), token))
+
+    def prune(self, keep_days=120):
+        cut = int(time.time() - keep_days * 86400)
+        self.c.execute("DELETE FROM listing_snapshots WHERE ts < ?", (cut,))
+        self.c.execute("DELETE FROM listings WHERE last_seen < ? AND alerted_price IS NULL", (cut,))
+        self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (cut,))
+        self.c.commit()
+
+    # ---------- anunțuri ----------
+    def upsert_listing(self, l, idt=None, now=None) -> dict:
+        """Întoarce {'new', 'dup_of', 'price_change', 'old_price'}. Duplicat = altă intrare cu aceeași amprentă."""
+        now = int(now or time.time())
+        row = self.c.execute("SELECT * FROM listings WHERE id=?", (l.id,)).fetchone()
+        res = {"new": row is None, "dup_of": None, "price_change": 0.0, "old_price": None}
+        if row is None:
+            dup = self.c.execute("SELECT id FROM listings WHERE fingerprint=? AND id<>? LIMIT 1",
+                                 (l.fingerprint, l.id)).fetchone()
+            res["dup_of"] = dup["id"] if dup else None
+            self.c.execute("""INSERT INTO listings(id, source, url, title, search, location, first_price, last_price, min_price,
+                              currency, fingerprint, first_seen, last_seen, brand, model, condition)
+                              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           (l.id, l.source, l.url, l.title, l.search, l.location, l.price, l.price, l.price, l.currency,
+                            l.fingerprint, now, now, idt and idt.brand, idt and idt.model, idt and idt.condition))
+            self.c.execute("INSERT INTO listing_snapshots VALUES(?,?,?)", (l.id, l.price, now))
+        else:
+            old = row["last_price"]
+            if old and abs(l.price - old) >= 1:
+                res["price_change"] = round((l.price - old) / old * 100, 1)
+                res["old_price"] = old
+                self.c.execute("INSERT INTO listing_snapshots VALUES(?,?,?)", (l.id, l.price, now))
+            self.c.execute("UPDATE listings SET last_price=?, min_price=MIN(min_price, ?), last_seen=?, active=1, title=? WHERE id=?",
+                           (l.price, l.price, now, l.title, l.id))
+        return res
+
+    def already_alerted(self, listing_id, price) -> bool:
+        r = self.c.execute("SELECT alerted_price FROM listings WHERE id=?", (listing_id,)).fetchone()
+        return bool(r and r["alerted_price"] is not None and price >= r["alerted_price"] * 0.97)
+
+    def mark_alerted(self, listing_id, price, analysis_id=None):
+        self.c.execute("UPDATE listings SET alerted_price=? WHERE id=?", (price, listing_id))
+        if analysis_id:
+            self.c.execute("UPDATE deal_analyses SET alerted=1 WHERE id=?", (analysis_id,))
+
+    def save_analysis(self, listing_id, search, category, price, est, pr, sc, scoring_version, now=None) -> int:
+        cur = self.c.execute(
+            """INSERT INTO deal_analyses(listing_id, ts, search, category, price, median, conservative, upper, n_comparables,
+               confidence, evidence_type, profit_net, roi, score, scoring_version, passed, reasons, evidence, assumptions)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (listing_id, int(now or time.time()), search, category, price, est.median, est.conservative, est.upper, est.used,
+             est.confidence, est.evidence_type, pr.profit_net if pr else None, pr.roi if pr else None,
+             sc.total if sc else None, scoring_version, int(bool(sc and sc.trece)),
+             json.dumps(sc.motive_respins if sc else [], ensure_ascii=False), json.dumps(est.evidence, ensure_ascii=False),
+             json.dumps(pr.ipoteze if pr else {}, ensure_ascii=False)))
+        return cur.lastrowid
+
+    def feedback(self, analysis_id, listing_id, action, reason="", now=None):
+        self.c.execute("INSERT INTO deal_feedback VALUES(?,?,?,?,?)",
+                       (analysis_id, listing_id, action, reason, int(now or time.time())))
+
+    def add_purchase(self, listing_id, title, price, est_resale=None, est_profit=None, now=None) -> int:
+        return self.c.execute("INSERT INTO purchases(listing_id, title, price, est_resale, est_profit, ts) VALUES(?,?,?,?,?,?)",
+                              (listing_id, title, price, est_resale, est_profit, int(now or time.time()))).lastrowid
+
+    def add_sale(self, purchase_id, price, now=None):
+        self.c.execute("INSERT INTO sales VALUES(?,?,?)", (purchase_id, price, int(now or time.time())))
+
+    def run_start(self, now=None) -> int:
+        return self.c.execute("INSERT INTO scan_runs(started) VALUES(?)", (int(now or time.time()),)).lastrowid
+
+    def run_end(self, rid, **kw):
+        cols = ", ".join(f"{k}=?" for k in kw)
+        self.c.execute(f"UPDATE scan_runs SET finished=?, {cols} WHERE id=?", (int(time.time()), *kw.values(), rid))
+        self.c.commit()
+
+    # ---------- statistici ----------
+    def stats(self, days=30) -> dict:
+        cut = int(time.time() - days * 86400)
+        q = lambda sql, *a: self.c.execute(sql, a).fetchone()[0] or 0
+        fb = {r["action"]: r["n"] for r in self.c.execute(
+            "SELECT action, COUNT(*) n FROM deal_feedback WHERE ts>=? GROUP BY action", (cut,))}
+        good, false = fb.get("good", 0), fb.get("false", 0)
+        realized = self.c.execute("""SELECT COUNT(*) n, SUM(s.price - p.price) profit, SUM(p.est_profit) est,
+                                     AVG((s.ts - p.ts)/86400.0) days FROM sales s JOIN purchases p ON p.id = s.purchase_id""").fetchone()
+        return {
+            "zile": days,
+            "listings": q("SELECT COUNT(*) FROM listings WHERE last_seen>=?", cut),
+            "listings_noi": q("SELECT COUNT(*) FROM listings WHERE first_seen>=?", cut),
+            "analize": q("SELECT COUNT(*) FROM deal_analyses WHERE ts>=?", cut),
+            "alerte": q("SELECT COUNT(*) FROM deal_analyses WHERE ts>=? AND alerted=1", cut),
+            "roi_mediu": round(q("SELECT AVG(roi) FROM deal_analyses WHERE ts>=? AND alerted=1", cut), 1),
+            "profit_potential": round(q("SELECT SUM(profit_net) FROM deal_analyses WHERE ts>=? AND alerted=1", cut)),
+            "feedback": fb,
+            "precizie": round(good / (good + false) * 100) if good + false else None,
+            "fals_pozitive": round(false / (good + false) * 100) if good + false else None,
+            "salvate": fb.get("save", 0), "cumparate": q("SELECT COUNT(*) FROM purchases"),
+            "vandute": realized["n"] or 0, "profit_realizat": round(realized["profit"] or 0),
+            "profit_estimat_vandute": round(realized["est"] or 0), "zile_vanzare": round(realized["days"] or 0, 1),
+            "scanari": q("SELECT COUNT(*) FROM scan_runs WHERE started>=?", cut),
+        }
+
+    def top_categories(self, days=30, n=8):
+        cut = int(time.time() - days * 86400)
+        return [dict(r) for r in self.c.execute(
+            """SELECT category, COUNT(*) alerte, ROUND(AVG(roi),1) roi, ROUND(SUM(profit_net)) profit
+               FROM deal_analyses WHERE ts>=? AND alerted=1 GROUP BY category ORDER BY profit DESC LIMIT ?""", (cut, n))]
+
+    def recent_alerts(self, n=30):
+        return [dict(r) for r in self.c.execute(
+            """SELECT a.id, a.ts, a.search, a.price, a.conservative, a.profit_net, a.roi, a.score, a.confidence,
+                      a.n_comparables, l.title, l.url, l.location,
+                      (SELECT action FROM deal_feedback f WHERE f.analysis_id=a.id ORDER BY ts DESC LIMIT 1) fb
+               FROM deal_analyses a LEFT JOIN listings l ON l.id=a.listing_id
+               WHERE a.alerted=1 ORDER BY a.ts DESC LIMIT ?""", (n,))]
+
+    def daily(self, days=30):
+        cut = int(time.time() - days * 86400)
+        return [dict(r) for r in self.c.execute(
+            """SELECT date(ts, 'unixepoch') d, COUNT(*) analize, SUM(alerted) alerte FROM deal_analyses
+               WHERE ts>=? GROUP BY d ORDER BY d""", (cut,))]
+
+
+def _zip(b: bytes) -> bytes:
+    import zlib
+    return zlib.compress(b, 6)
+
+
+def _unzip(b: bytes) -> bytes:
+    import zlib
+    return zlib.decompress(b)

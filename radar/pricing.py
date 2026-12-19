@@ -1,0 +1,100 @@
+"""Estimarea prețului de piață cu dovezi trasabile și încredere.
+
+Pe OLX/Autovit avem doar prețuri cerute (anunțuri active), nu vânzări încheiate. De aceea estimarea
+conservatoare aplică o reducere și e etichetată ca atare. Nu inventăm vânzări încheiate.
+"""
+from __future__ import annotations
+
+import statistics
+import time
+from dataclasses import dataclass, field
+
+ACTIVE, SOLD = "active_listing", "completed_sale"
+
+
+@dataclass
+class Observation:
+    price: float
+    url: str = ""
+    source: str = ""
+    currency: str = "RON"
+    condition: str = ""
+    observed_at: float = 0.0
+    evidence: str = ACTIVE
+    match_conf: float = 0.7
+
+
+@dataclass
+class MarketEstimate:
+    n: int = 0
+    used: int = 0
+    median: float | None = None
+    conservative: float | None = None
+    upper: float | None = None
+    confidence: float = 0.0
+    low_confidence: bool = True
+    dispersion: float | None = None
+    evidence_type: str = ACTIVE
+    evidence: list = field(default_factory=list)  # max 10 observații, pentru trasabilitate
+
+    def as_dict(self):
+        return {k: getattr(self, k) for k in ("n", "used", "median", "conservative", "upper", "confidence",
+                                              "low_confidence", "dispersion", "evidence_type")}
+
+
+def _quantile(sorted_vals, q):
+    if not sorted_vals:
+        return None
+    pos = (len(sorted_vals) - 1) * q
+    lo, hi = int(pos), min(int(pos) + 1, len(sorted_vals) - 1)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
+
+
+def remove_outliers(vals):
+    """Elimină valorile aberante cu regula IQR (1.5×), apoi tăiem 10% de la capete dacă sunt multe."""
+    v = sorted(x for x in vals if x and x > 0)
+    if len(v) < 4:
+        return v
+    q1, q3 = _quantile(v, 0.25), _quantile(v, 0.75)
+    iqr = q3 - q1
+    lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+    v = [x for x in v if lo <= x <= hi]
+    if len(v) >= 10:
+        k = len(v) // 10
+        v = v[k:len(v) - k]
+    return v
+
+
+def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
+             max_age_days=60, min_confidence=0.70) -> MarketEstimate:
+    now = now or time.time()
+    good = [o for o in obs if o.price > 0 and o.match_conf >= 0.3
+            and (not o.observed_at or now - o.observed_at <= max_age_days * 86400)]
+    est = MarketEstimate(n=len(good))
+    if not good:
+        return est
+    sold = [o for o in good if o.evidence == SOLD]
+    base = sold if len(sold) >= min_n else good  # preferăm vânzările încheiate, când există destule
+    est.evidence_type = SOLD if base is sold else ACTIVE
+    vals = remove_outliers([o.price for o in base])
+    est.used = len(vals)
+    if len(vals) < 3:
+        return est
+    est.median = round(statistics.median(vals), 2)
+    p25, p75 = _quantile(vals, 0.25), _quantile(vals, 0.75)
+    est.dispersion = round((p75 - p25) / est.median, 3) if est.median else None
+    disc = 0.0 if est.evidence_type == SOLD else active_discount
+    # conservator: între p25 și mediană, minus reducerea pentru prețuri cerute (nu vândute)
+    est.conservative = round(((p25 + est.median) / 2) * (1 - disc), 2)
+    est.upper = round(p75, 2)
+    # încredere: număr de comparabile, dispersie, potrivirea produsului, tipul dovezii
+    c_n = min(1.0, len(vals) / 12)
+    c_disp = max(0.0, 1 - (est.dispersion or 1) / 0.8)
+    c_match = sum(o.match_conf for o in base) / len(base)
+    c_type = 1.0 if est.evidence_type == SOLD else 0.85
+    est.confidence = round(max(0.0, min(1.0, (0.4 * c_n + 0.35 * c_disp + 0.25 * c_match) * c_type)), 2)
+    est.low_confidence = len(vals) < min_n or est.confidence < min_confidence
+    est.evidence = [{"url": o.url, "price": o.price, "source": o.source, "evidence": o.evidence,
+                     "observed_at": int(o.observed_at), "match": o.match_conf}
+                    for o in sorted(base, key=lambda o: abs(o.price - est.median))[:10]]
+    return est

@@ -24,8 +24,22 @@ import requests
 import yaml
 from bs4 import BeautifulSoup
 
+from radar import analyze as ranalyze
+from radar import dashboard as rdash
+from radar import identify as rident
+from radar import scoring as rscoring
+from radar.db import DB, encrypt, decrypt
+from radar.models import normalize
+from radar.sources import Health, by_host
+
 ROOT = Path(__file__).resolve().parent
-STATE_FILE = ROOT / "state.json"
+DATA_DIR = ROOT / "data"          # copie de lucru, ignorată de git; se salvează criptat pe ramura „data”
+DATA_DIR.mkdir(exist_ok=True)
+STATE_FILE = DATA_DIR / "state.json"
+LEGACY_STATE = ROOT / "state.json"   # format vechi, în clar (migrat automat)
+DB_FILE = DATA_DIR / "radar.db"
+DATA_BRANCH = "data"
+DBX = None   # conexiunea SQLite, deschisă în main()/daemon()
 CONFIG_FILE = ROOT / "config.yaml"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/131.0 Safari/537.36 RadarDeals/2.0 (uz personal)")
@@ -39,41 +53,42 @@ MAX_ALERTS_PER_RUN = 12
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
-Scannerul caută singur, la fiecare 20 de minute. Tu primești aici doar chilipirurile.
+Caut singur, la fiecare 20 de minute. Fiecare anunț primește un Deal Score (0–100) calculat din profitul net, ROI, încrederea în preț, cerere, reducere și stare. Primești doar ce trece toate filtrele din /setari.
 
 🔍 CĂUTĂRI
 /lista – ce caută acum
-/cauta bicicleta cube – adaugă o căutare a ta
+/cauta bicicleta cube – adaugă o căutare
 /cauta iphone 15 max 2500 – cu preț maxim (lei)
-/sterge 3 – șterge căutarea nr. 3 din /lista
+/sterge 3 – șterge căutarea nr. 3
 
 ⚙️ SETĂRI
-/prag 30 – alertă doar la 30%+ sub piață (acum: {pct}%)
-/zona pitesti 50 – oraș + rază în km (acum: {zona})
-/zona tara – toată țara
-/pilot off – oprește căutările automate (pornești cu /pilot on)
-/pauza și /porneste – oprești sau pornești alertele
-/top – top 10 oferte de azi
+/setari – pragurile alertelor (profit, ROI, scor, încredere, transport)
+/prag 30 – reducere minimă față de mediană (acum: {pct}%)
+/zona pitesti 50 · /zona tara – zona (acum: {zona})
+/pilot off|on – căutările automate
+/pauza · /porneste – oprești sau pornești alertele
 
-📒 JURNAL DE PROFIT
-/cumparat 2500 iPhone 15 Pro – notezi o cumpărare
-/vandut 1 3100 – notezi vânzarea produsului nr. 1
-/profit – cât ai câștigat
+📊 REZULTATE
+/top – top 10 al zilei
+/stats – precizie, alerte, profit estimat vs. realizat
+/dashboard – raport complet (fișier HTML)
+/surse – starea fiecărei surse
+/salvate – ofertele marcate cu ⭐
 
-🧮 CALCULATOR (paleți, resigilate, licitații)
+📥 ANALIZĂ MANUALĂ
+/import LINK – analizez un anunț OLX/Autovit
+/import 2500 iPhone 14 Pro – orice produs (Facebook, Vinted, licitații)
 /pret bormasina bosch gsr 18v – cât se vinde pe OLX
-/palet 5200 + lista de produse (un produs pe rând) – profitul estimat al unui palet
-  sau atașezi fișierul CSV/TXT cu legenda „/palet 5200”
+/palet 5200 + lista de produse (sau fișier CSV cu legenda „/palet 5200”)
+
+📒 JURNAL
+/cumparat 2500 iPhone 15 Pro · /vandut 1 3100 · /profit
+
+🔘 Sub fiecare alertă: 👍 Bun · 👎 Fals (cu motiv) · ⭐ Salvez · 🛒 Cumpărat · 🙈 Ignor
 
 🛒 MAGAZINE
-/feed LINK – adaugi un feed 2Performant (oferte automate în canal)
-👍/👎 sub alerte – scannerul învață ce e fals
-/status – ultima scanare
-
-ℹ️ Comenzile se aplică la următoarea scanare (max. 20 de minute).
-🔥 = mult sub piață · 🔥🔥 = SUPER DEAL · ⚡ = vânzare urgentă
-🟢 se vinde repede · 🟡 normal · 🟠 mai greu
-În fiecare seară (~20:00) primești TOP 10 al zilei."""
+/feed LINK – feed 2Performant (oferte automate în canal)
+/status – ultima scanare"""
 
 
 # ---------------- utilitare ----------------
@@ -87,10 +102,13 @@ def slug(text):
 
 
 def load_state():
-    try:
-        st = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        st = {}
+    st = {}
+    for f in (STATE_FILE, LEGACY_STATE):
+        try:
+            st = json.loads(f.read_text(encoding="utf-8"))
+            break
+        except Exception:
+            continue
     for k, v in {"seen": {}, "prices": {}, "custom": [], "settings": {}, "cursor": 0}.items():
         st.setdefault(k, v)
     return st
@@ -291,6 +309,27 @@ def send(st, text, buttons=None):
     tg("sendMessage", **data)
 
 
+def send_document(chat, filename, content: bytes, caption=""):
+    if not TOKEN or not chat:
+        return {}
+    try:
+        return requests.post(f"https://api.telegram.org/bot{TOKEN}/sendDocument", timeout=60,
+                             data={"chat_id": chat, "caption": caption[:1000]},
+                             files={"document": (filename, content, "text/html")}).json()
+    except Exception as e:
+        log("Eroare Telegram document:", e)
+        return {}
+
+
+def eff_cfg(cfg, st):
+    """Configul efectiv: config.yaml + setările schimbate din Telegram cu /setari."""
+    us = st.get("settings", {})
+    sc = dict(cfg.get("scor") or {})
+    sc["praguri"] = {**(sc.get("praguri") or {}), **us.get("praguri", {})}
+    pr = {**(cfg.get("profit") or {}), **us.get("profit", {})}
+    return {**cfg, "scor": sc, "profit": pr}
+
+
 WELCOME = """👋 Bun venit pe Oferte Radar România!
 
 Aici primești cele mai bune oferte și reduceri reale din România: electronice, scule, casă, sport, auto și bunuri din licitații.
@@ -410,7 +449,7 @@ def parse_shop(html, page_url, link_re):
     return out
 
 
-FEEDS_FILE = ROOT / "feeds_state.json"
+FEEDS_FILE = DATA_DIR / "feeds_state.json"
 
 
 def scan_feeds(cfg, st):
@@ -619,41 +658,84 @@ def palet_text(st, cfg, text):
 
 
 # ---------------- feedback 👍/👎 și jurnal de profit ----------------
-def deal_buttons(st, name):
+FB_ACTIONS = {"g": ("good", "👍 Bun"), "f": ("false", "👎 Fals"), "s": ("save", "⭐ Salvez"),
+              "b": ("bought", "🛒 Cumpărat"), "i": ("ignore", "🙈 Ignor")}
+REASONS = {"pret": "Preț estimat greșit", "fals": "Fals / suspect", "cerere": "Cerere slabă", "defect": "Produs deteriorat",
+           "dublu": "Anunț duplicat", "profit": "Profit prea mic", "produs": "Produs identificat greșit", "altul": "Alt motiv"}
+
+
+def deal_buttons(st, meta):
+    """meta: dict cu numele căutării, id anunț, id analiză, titlu, preț, url (sau doar numele căutării)."""
     fid = str(st.get("fb_seq", 0) + 1)
     st["fb_seq"] = int(fid)
     ctx = st.setdefault("fb_ctx", {})
-    ctx[fid] = name
-    if len(ctx) > 500:
-        for k in list(ctx)[:-500]:
+    ctx[fid] = meta if isinstance(meta, dict) else {"n": meta}
+    if len(ctx) > 600:
+        for k in list(ctx)[:-600]:
             ctx.pop(k, None)
-    return {"inline_keyboard": [[{"text": "👍 Bun", "callback_data": f"fb|1|{fid}"},
-                                 {"text": "👎 Fals", "callback_data": f"fb|0|{fid}"}]]}
+    b = lambda k: {"text": FB_ACTIONS[k][1], "callback_data": f"fb|{k}|{fid}"}
+    return {"inline_keyboard": [[b("g"), b("f"), b("s")], [b("b"), b("i")]]}
+
+
+def _edit_markup(cq, rows):
+    m = cq.get("message") or {}
+    if m.get("chat", {}).get("id") and m.get("message_id"):
+        tg("editMessageReplyMarkup", chat_id=m["chat"]["id"], message_id=m["message_id"], reply_markup={"inline_keyboard": rows})
 
 
 def handle_feedback(st, cq):
-    try:
-        _, good, fid = cq.get("data", "").split("|")
-    except ValueError:
+    parts = cq.get("data", "").split("|")
+    if len(parts) != 3 or parts[0] not in ("fb", "fr"):
+        tg("answerCallbackQuery", callback_query_id=cq["id"])
         return
-    name = st.get("fb_ctx", {}).get(fid)
-    if not name:
+    kind, code, fid = parts
+    code = {"1": "g", "0": "f"}.get(code, code)          # butoanele vechi 👍/👎
+    meta = st.get("fb_ctx", {}).get(fid)
+    if isinstance(meta, str):
+        meta = {"n": meta}
+    if not meta:
         tg("answerCallbackQuery", callback_query_id=cq["id"], text="Mulțumesc!")
         return
-    fb = st.setdefault("fb", {}).setdefault(name, {"up": 0, "down": 0})
-    fb["up" if good == "1" else "down"] += 1
-    adj = st["settings"].setdefault("pct_adj", {})
-    msg = "Notat 👍. Caut mai multe ca asta." if good == "1" else "Notat 👎."
-    tot = fb["up"] + fb["down"]
-    if fb["down"] >= 3 and fb["down"] / tot >= 0.6 and adj.get(name, 0) < 20:
-        adj[name] = adj.get(name, 0) + 5
-        fb["up"], fb["down"] = 0, 0
-        msg += f" Prea multe alerte false la „{name}”: cer de acum +{adj[name]}% reducere în plus."
+    name = meta.get("n", "")
+    if kind == "fr":
+        if DBX:
+            DBX.feedback(meta.get("a"), meta.get("l"), "false_reason", REASONS.get(code, code))
+        tg("answerCallbackQuery", callback_query_id=cq["id"], text="Notat motivul. Mulțumesc!")
+        _edit_markup(cq, [[{"text": f"👎 {REASONS.get(code, code)}", "callback_data": "noop"}]])
+        return
+    action = FB_ACTIONS.get(code, ("good",))[0]
+    if DBX:
+        DBX.feedback(meta.get("a"), meta.get("l"), action)
+    msg = {"good": "Notat 👍. Caut mai multe ca asta.", "save": "⭐ Salvat. Vezi lista cu /salvate.",
+           "ignore": "🙈 Ignorat."}.get(action, "Notat.")
+    if action in ("good", "false"):
+        fb = st.setdefault("fb", {}).setdefault(name, {"up": 0, "down": 0})
+        fb["up" if action == "good" else "down"] += 1
+        adj = st["settings"].setdefault("pct_adj", {})
+        tot = fb["up"] + fb["down"]
+        # ajustare doar după un tipar repetat (min. 3 voturi 👎 și 60%), nu după un singur vot
+        if fb["down"] >= 3 and fb["down"] / tot >= 0.6 and adj.get(name, 0) < 20:
+            adj[name] = adj.get(name, 0) + 5
+            fb["up"], fb["down"] = 0, 0
+            msg = f"Prea multe alerte false la „{name}”: cer de acum +{adj[name]}% reducere în plus."
+    if action == "false":
+        tg("answerCallbackQuery", callback_query_id=cq["id"], text=(msg if msg != "Notat." else "Notat 👎. De ce? (opțional)")[:190])
+        keys = list(REASONS)
+        _edit_markup(cq, [[{"text": REASONS[k], "callback_data": f"fr|{k}|{fid}"} for k in keys[i:i + 2]] for i in range(0, len(keys), 2)])
+        return
+    if action == "save":
+        wl = st.setdefault("watchlist", [])
+        if not any(w.get("u") == meta.get("u") for w in wl):
+            wl.append({**meta, "ts": int(time.time())})
+            st["watchlist"] = wl[-50:]
+    if action == "bought":
+        price = meta.get("p") or 0
+        pid = DBX.add_purchase(meta.get("l"), meta.get("t"), price, meta.get("r"), meta.get("pr")) if DBX else None
+        st.setdefault("jurnal", []).append({"ce": (meta.get("t") or name)[:60], "cumparat": int(price), "t_cumparat": time.time(),
+                                            "pid": pid, "estimat": meta.get("pr")})
+        msg = f"🛒 Notat #{len(st['jurnal'])} cu {fmt(price)} lei. Dacă ai plătit altceva: /cumparat. La vânzare: /vandut {len(st['jurnal'])} PREȚ"
     tg("answerCallbackQuery", callback_query_id=cq["id"], text=msg[:190])
-    msgobj = cq.get("message") or {}
-    if msgobj.get("chat", {}).get("id") and msgobj.get("message_id"):
-        tg("editMessageReplyMarkup", chat_id=msgobj["chat"]["id"], message_id=msgobj["message_id"],
-           reply_markup={"inline_keyboard": [[{"text": "👍 notat" if good == "1" else "👎 notat", "callback_data": "noop"}]]})
+    _edit_markup(cq, [[{"text": FB_ACTIONS[code][1] + " ✓", "callback_data": "noop"}]])
 
 
 def profit_text(st):
@@ -666,11 +748,151 @@ def profit_text(st):
             p = x["vandut"] - x["cumparat"]
             total += p
             zile = max(0, round((x["t_vandut"] - x["t_cumparat"]) / 86400))
-            lines.append(f"{i}. ✅ {x['ce'][:30]}: {fmt(x['cumparat'])} → {fmt(x['vandut'])} lei = {'+' if p >= 0 else ''}{fmt(p)} lei în {zile} zile")
+            est = f" (estimat {fmt(x['estimat'])})" if x.get("estimat") else ""
+            lines.append(f"{i}. ✅ {x['ce'][:30]}: {fmt(x['cumparat'])} → {fmt(x['vandut'])} lei = {'+' if p >= 0 else ''}{fmt(p)} lei{est} în {zile} zile")
         else:
             stoc += x["cumparat"]
             lines.append(f"{i}. 📦 {x['ce'][:30]}: cumpărat cu {fmt(x['cumparat'])} lei (în stoc)")
     return ("📒 JURNAL\n" + "\n".join(lines[-20:]) + f"\n\n💰 Profit realizat: {fmt(total)} lei\n📦 Bani în stoc: {fmt(stoc)} lei")
+
+
+SETTING_KEYS = {"profit": ("praguri", "profit_net_min", 1, "Profit net minim (lei)"),
+                "roi": ("praguri", "roi_min", 1, "ROI minim (%)"),
+                "scor": ("praguri", "scor_min", 1, "Deal Score minim"),
+                "incredere": ("praguri", "incredere_min", 0.01, "Încredere minimă (%)"),
+                "transport": ("profit", "transport", 1, "Transport inclus în cost (lei)"),
+                "risc": ("profit", "rezerva_risc_pct", 0.01, "Rezervă de risc (%)"),
+                "ora": (None, "max_pe_ora", 1, "Alerte maxime pe oră")}
+
+
+def settings_cmd(st, cfg, args):
+    s = st["settings"]
+    ec = eff_cfg(cfg, st)
+    th = rscoring.merge(ec.get("scor"))["praguri"]
+    pr = ec.get("profit", {})
+    if len(args) >= 2 and args[0].lower() in SETTING_KEYS:
+        grp, key, mult, label = SETTING_KEYS[args[0].lower()]
+        try:
+            v = float(args[1].replace(",", ".").rstrip("%")) * mult
+        except ValueError:
+            return "Scrie un număr, de ex: /setari roi 30"
+        if grp:
+            s.setdefault(grp, {})[key] = v
+        else:
+            s[key] = int(v)
+        return f"✅ {label}: {args[1]}. Se aplică la următoarea scanare."
+    cur = {"profit": th["profit_net_min"], "roi": th["roi_min"], "scor": th["scor_min"],
+           "incredere": round(th["incredere_min"] * 100), "transport": pr.get("transport", 50),
+           "risc": round(float(pr.get("rezerva_risc_pct", 0.05)) * 100),
+           "ora": s.get("max_pe_ora", cfg.get("defaults", {}).get("max_alerte_pe_ora", 20))}
+    return ("⚙️ SETĂRI ALERTE (o alertă trebuie să le treacă pe toate)\n"
+            + "\n".join(f"• {SETTING_KEYS[k][3]}: {v:g}" if isinstance(v, (int, float)) else f"• {SETTING_KEYS[k][3]}: {v}"
+                        for k, v in cur.items())
+            + f"\n• Reducere minimă față de mediană (/prag): {s.get('deal_pct', cfg['defaults'].get('deal_pct', 25))}%"
+            + "\n\nSchimbi cu: /setari profit 150 · /setari roi 30 · /setari scor 75 · /setari incredere 60 · "
+              "/setari transport 80 · /setari risc 5 · /setari ora 10")
+
+
+def stats_text(st):
+    if not DBX:
+        return "Statisticile apar după prima scanare cu noul istoric."
+    x = DBX.stats(30)
+    fb = x["feedback"]
+    return ("📊 STATISTICI (30 de zile)\n"
+            f"Anunțuri procesate: {fmt(x['listings'])} (noi: {fmt(x['listings_noi'])}) · scanări: {x['scanari']}\n"
+            f"Analize: {fmt(x['analize'])} · alerte trimise: {x['alerte']}\n"
+            f"ROI mediu al alertelor: {x['roi_mediu']}% · profit potențial estimat: {fmt(x['profit_potential'])} lei\n"
+            f"Feedback: 👍 {fb.get('good', 0)} · 👎 {fb.get('false', 0)} · ⭐ {fb.get('save', 0)} · 🙈 {fb.get('ignore', 0)}\n"
+            f"Precizie: {x['precizie'] if x['precizie'] is not None else '—'}% · fals pozitive: {x['fals_pozitive'] if x['fals_pozitive'] is not None else '—'}%\n"
+            f"Cumpărate: {x['cumparate']} · vândute: {x['vandute']}\n"
+            f"Profit realizat: {fmt(x['profit_realizat'])} lei (estimat pentru ele: {fmt(x['profit_estimat_vandute'])} lei)\n"
+            "\n/dashboard – raportul complet, ca fișier")
+
+
+def olx_comparables(cfg, q):
+    url = build_url({"q": q}, {"zona": ""})
+    if not allowed_by_robots(url):
+        return [], url
+    ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
+    return [{"url": a["url"], "title": a["title"], "price": a["price"], "source": "olx.ro"} for a in ads
+            if not is_junk(a, {}, cfg["defaults"], check_promoted=False) and a["price"] >= 10], url
+
+
+def read_single_listing(url, eur):
+    """Citește titlul și prețul unui anunț (JSON-LD / OpenGraph), doar dacă robots.txt permite."""
+    soup = BeautifulSoup(fetch(url), "html.parser")
+    title, price = "", None
+    for sc in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(sc.string or "{}")
+        except Exception:
+            continue
+        for d in (data if isinstance(data, list) else [data]):
+            if isinstance(d, dict) and d.get("offers"):
+                title = title or d.get("name", "")
+                off = d["offers"] if isinstance(d["offers"], dict) else (d["offers"] or [{}])[0]
+                try:
+                    price = float(off.get("price") or off.get("lowPrice"))
+                    if str(off.get("priceCurrency", "RON")).upper() == "EUR":
+                        price *= eur
+                except (TypeError, ValueError):
+                    pass
+    if not title:
+        og = soup.find("meta", property="og:title")
+        title = og["content"] if og and og.get("content") else (soup.title.string if soup.title else "")
+    if price is None:
+        m = soup.find("meta", property="product:price:amount")
+        if m and m.get("content"):
+            price = float(m["content"])
+    return " ".join((title or "").split()), price
+
+
+def import_cmd(st, cfg, args):
+    """Import manual: /import LINK sau /import PREȚ titlul produsului (pentru surse fără integrare automată)."""
+    if not args:
+        return ("📥 IMPORT MANUAL\n/import https://www.olx.ro/d/oferta/... – analizez anunțul\n"
+                "/import 2500 iPhone 14 Pro 128GB – pentru Facebook, Vinted, paleți, licitații")
+    eur = float(cfg["defaults"].get("eur_to_lei", 5.0))
+    url = args[0] if args[0].startswith("http") else ""
+    if url:
+        src = by_host(urlparse(url).netloc)
+        if src and src.status not in ("ACTIVE",):
+            return f"Nu citesc automat linkuri de pe {src.name} ({src.access}). Scrie: /import PREȚ titlul produsului"
+        if not allowed_by_robots(url):
+            return "Site-ul nu permite citirea automată. Scrie: /import PREȚ titlul produsului"
+        try:
+            title, price = read_single_listing(url, eur)
+        except Exception as e:
+            return f"Nu am putut citi anunțul ({e}). Scrie: /import PREȚ titlul produsului"
+        if not title or not price:
+            return "Nu am găsit titlul sau prețul în pagină. Scrie: /import PREȚ titlul produsului"
+    else:
+        try:
+            price = float(re.sub(r"[^\d.]", "", args[0].replace(",", ".")))
+        except ValueError:
+            return "Scrie așa: /import 2500 iPhone 14 Pro 128GB"
+        title = " ".join(args[1:])
+        if len(title) < 3:
+            return "Adaugă și numele produsului: /import 2500 iPhone 14 Pro 128GB"
+    q = clean_query(title)
+    comps, search_url = olx_comparables(cfg, q)
+    lst = normalize({"url": url or search_url, "title": title, "price": price}, "import manual")
+    if not lst:
+        return "Date invalide."
+    ec = eff_cfg(cfg, st)
+    an = ranalyze.analyze(lst, comps, category="import manual", cfg=ec)
+    if not an.profit:
+        return (f"🔎 {title}\n💰 {fmt(price)} lei\nPrea puține anunțuri comparabile pe OLX ({an.estimate.used}) "
+                f"pentru o estimare. Caută manual: {search_url}")
+    if DBX:
+        DBX.upsert_listing(lst)
+        aid = DBX.save_analysis(lst.id, "import manual", "import manual", lst.price, an.estimate, an.profit, an.score,
+                                rscoring.merge(ec.get("scor"))["versiune"])
+        st["_last_import"] = {"n": "import manual", "l": lst.id, "a": aid, "t": title[:60], "p": price, "u": lst.url,
+                              "r": an.estimate.conservative, "pr": an.profit.profit_net}
+    verdict = "✅ Trece filtrele de alertă" if an.passed else "❌ Nu trece: " + ", ".join(an.score.motive_respins)
+    return (ranalyze.alert_text(lst, an, search_name="import manual", marketplace="import", fmt=fmt)
+            + f"\n\n{verdict}\nComparabile: {search_url}")
 
 
 def handle_command(st, cfg, text):
@@ -731,6 +953,27 @@ def handle_command(st, cfg, text):
         on = not (args and args[0].lower() in ("off", "stop", "oprit"))
         s["pilot"] = on
         return "🤖 Pilot automat " + ("pornit." if on else "oprit. Caut doar ce adaugi tu cu /cauta.")
+    if cmd in ("/surse", "/sources"):
+        return Health(st).report()
+    if cmd in ("/stats", "/statistici"):
+        return stats_text(st)
+    if cmd in ("/salvate", "/watchlist"):
+        wl = st.get("watchlist", [])
+        if args and args[0].lower() in ("sterge", "goleste"):
+            st["watchlist"] = []
+            return "🗑 Lista de salvate a fost golită."
+        if not wl:
+            return "⭐ Nu ai nimic salvat. Apasă ⭐ Salvez sub o alertă."
+        return "⭐ SALVATE\n" + "\n".join(f"{i}. {w.get('t', '')} · {fmt(w.get('p') or 0)} lei · profit ~{fmt(w.get('pr') or 0)} lei\n   {w.get('u', '')}"
+                                           for i, w in enumerate(wl[-15:], 1)) + "\n\n/salvate sterge – golește lista"
+    if cmd in ("/setari", "/settings"):
+        return settings_cmd(st, cfg, args)
+    if cmd == "/import":
+        return import_cmd(st, cfg, args)
+    if cmd == "/pause":
+        cmd = "/pauza"
+    if cmd == "/resume":
+        cmd = "/porneste"
     if cmd == "/pauza":
         s["pauza"] = True
         return "⏸ Alerte oprite. Scrie /porneste ca să le reiei."
@@ -751,7 +994,8 @@ def handle_command(st, cfg, text):
             ce = " ".join(args[1:]) or "produs"
         except Exception:
             return "Scrie așa: /cumparat 2500 iPhone 15 Pro"
-        st.setdefault("jurnal", []).append({"ce": ce[:60], "cumparat": pret, "t_cumparat": time.time()})
+        pid = DBX.add_purchase(None, ce[:60], pret) if DBX else None
+        st.setdefault("jurnal", []).append({"ce": ce[:60], "cumparat": pret, "t_cumparat": time.time(), "pid": pid})
         return f"📦 Notat #{len(st['jurnal'])}: {ce} cu {fmt(pret)} lei. Când îl vinzi: /vandut {len(st['jurnal'])} PREȚ"
     if cmd == "/vandut":
         try:
@@ -760,6 +1004,8 @@ def handle_command(st, cfg, text):
         except Exception:
             return "Scrie așa: /vandut 1 3100 (numărul din /profit și prețul de vânzare)"
         x["vandut"], x["t_vandut"] = pret, time.time()
+        if DBX and x.get("pid"):
+            DBX.add_sale(x["pid"], pret)
         p = pret - x["cumparat"]
         return f"✅ {x['ce']}: profit {'+' if p >= 0 else ''}{fmt(p)} lei. Vezi totul cu /profit"
     if cmd == "/profit":
@@ -827,8 +1073,20 @@ def process_updates(st, cfg):
         if text.startswith("/"):
             if text.lower().startswith(("/palet", "/pret")) and len(text.split()) > 1:
                 tg("sendMessage", chat_id=owner, text="⏳ Verific prețurile pe OLX, durează 1–2 minute...")
+            if text.lower().split()[0].split("@")[0] in ("/dashboard", "/raport"):
+                if not DBX:
+                    tg("sendMessage", chat_id=owner, text="Dashboard-ul apare după prima scanare.")
+                    continue
+                html_doc = rdash.render(DBX, st.get("source_health", {}))
+                send_document(owner, f"radar-dashboard-{time.strftime('%Y%m%d-%H%M')}.html", html_doc.encode("utf-8"),
+                              "📊 Dashboard Radar Deals. Deschide fișierul în browser.")
+                continue
+            if text.lower().startswith("/import") and len(text.split()) > 1:
+                tg("sendMessage", chat_id=owner, text="⏳ Analizez și caut comparabile pe OLX...")
+            st.pop("_last_import", None)
             reply = handle_command(st, cfg, text)
-            tg("sendMessage", chat_id=owner, text=reply)
+            imp = st.pop("_last_import", None)
+            tg("sendMessage", chat_id=owner, text=reply[:4000], **({"reply_markup": deal_buttons(st, imp)} if imp else {}))
     if st.get("channel") and not st.get("welcome_posted"):
         if post_channel(st, WELCOME):
             st["welcome_posted"] = True
@@ -878,9 +1136,10 @@ def top_text(st, cfg):
         return ""
     lines = []
     for i, x in enumerate(st["top"][:10], 1):
-        lines.append(f"{i}. {x['title'][:60]}\n   {fmt(x['price'])} lei · -{x['below']}% · profit ~{fmt(x['profit'])} lei {x['dem']}"
+        lines.append(f"{i}. {x['title'][:60]}\n   {fmt(x['price'])} lei · -{x['below']}% · profit net ~{fmt(x['profit'])} lei"
+                     + (f" · ROI {x['roi']}% · scor {x['score']}" if 'roi' in x else "") + f" {x['dem']}"
                      + (f" · {x['loc']}" if x.get("loc") else "") + f"\n   {x['url']}")
-    return "🏆 TOP 10 oferte de azi\n(ordonate după profit estimat și cât de ușor se vând)\n\n" + "\n".join(lines)
+    return "🏆 TOP 10 oferte de azi\n(ordonate după Deal Score)\n\n" + "\n".join(lines)
 
 
 def maybe_send_digest(st, cfg):
@@ -931,6 +1190,7 @@ def plan_searches(cfg, st):
 
 
 def scan_once(cfg, st):
+    cfg = eff_cfg(cfg, st)
     defaults = cfg.get("defaults", {})
     s = st["settings"]
     eur = float(defaults.get("eur_to_lei", 5.0))
@@ -938,23 +1198,50 @@ def scan_once(cfg, st):
     alerts, checked = 0, 0
     channel_pool = []
     deal_queue = []
+    health = Health(st)
+    run = {"listings": 0, "new_listings": 0, "price_drops": 0, "analyses": 0, "errors": 0}
+    rid = DBX.run_start() if DBX else None
     for search in plan_searches(cfg, st):
         name = search["name"]
         url = build_url(search, s)
         key = name + "|" + (s.get("zona") or "ro")
+        src = by_host(urlparse(url).netloc)
+        sid = src.id if src else (site_of(url) or "necunoscut")
         if not site_of(url) or not allowed_by_robots(url):
             log(f"[{name}] sar peste (site nesuportat sau interzis de robots.txt)")
             continue
+        if not health.allowed(sid):
+            continue   # circuit breaker: sursa are erori repetate, celelalte continuă
         try:
             ads = get_listings(fetch(url), url, eur)
         except Exception as e:
             log(f"[{name}] nu am putut citi pagina:", e)
+            health.failure(sid, e)
+            run["errors"] += 1
             continue
+        health.success(sid, len(ads))
         checked += 1
+        run["listings"] += len(ads)
+        # normalizare + istoric: anunțuri noi, duplicate, scăderi de preț
+        drops = {}
+        if DBX:
+            for a in ads:
+                lst = normalize(a, name)
+                if not lst:
+                    continue
+                r = DBX.upsert_listing(lst)
+                run["new_listings"] += r["new"]
+                if r["dup_of"]:
+                    a["dup_of"] = r["dup_of"]
+                if r["price_change"] <= -5 and a["url"] in set(st["seen"].get(key, [])):
+                    drops[a["url"]] = r["old_price"]
+                    run["price_drops"] += 1
         first_time = key not in st["seen"]
         seen = set(st["seen"].setdefault(key, []))
         hist = st["prices"].setdefault(key, [])
         fresh = [a for a in ads if a["url"] not in seen]
+        if search["kind"] == "deal":
+            fresh += [a for a in ads if a["url"] in drops]   # reevaluăm anunțurile cu preț scăzut
         by_year = search.get("group_by_year")
         variants = [str(v).lower() for v in search.get("variants", [])]
         grouped = bool(by_year or variants)
@@ -994,7 +1281,8 @@ def scan_once(cfg, st):
                 if a["url"] not in posted and not is_junk(a, search, defaults, False):
                     channel_pool.append(a)
         for ad in fresh:
-            st["seen"][key].append(ad["url"])
+            if ad["url"] not in seen:
+                st["seen"][key].append(ad["url"])
             if is_junk(ad, search, defaults):
                 continue
             if search["kind"] == "deal":
@@ -1020,32 +1308,65 @@ def scan_once(cfg, st):
             if not ref:
                 continue
             below = (ref - ad["price"]) / ref * 100
-            profit = ref - ad["price"]
-            if below >= 20 and profit >= min_profit * 0.75 and below < 85:
-                add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(below), "profit": round(profit),
-                                   "dem": dem_icon, "loc": ad["location"], "url": ad["url"], "score": profit * dem_w})
-            if below < pct or profit < min_profit or below >= float(search.get("max_below", 85)):
-                continue  # sub 85%: altfel e de obicei eroare de preț, piese sau țeapă
-            median = ref
-            ad["median"] = round(median)
+            if below < min(pct, 50) or below >= float(search.get("max_below", 85)):
+                continue  # peste 85% sub piață e de obicei eroare de preț, piese sau țeapă
+            lst = normalize(ad, name)
+            if not lst or (DBX and DBX.already_alerted(lst.id, lst.price)):
+                continue
+            if ad.get("dup_of") and DBX and DBX.already_alerted(ad["dup_of"], lst.price):
+                continue   # același produs repostat cu alt link
+            comps = [{"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source}
+                     for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
+            hist_prices = (st["prices"].get(key + "|grupe", {}).get(grp, []) if grouped else hist)[-60:]
+            acfg = cfg
+            if search.get("min_profit"):   # prag de profit propriu căutării (ex. mașini)
+                sc_c = dict(cfg.get("scor") or {})
+                sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: {"profit_net_min": float(search["min_profit"])}}
+                acfg = {**cfg, "scor": sc_c}
+            an = ranalyze.analyze(lst, comps, liquidity=search.get("cerere", "medie"), category=name, cfg=acfg,
+                                  history_prices=hist_prices)
+            run["analyses"] += 1
+            if not an.profit:
+                continue
+            aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score,
+                                    rscoring.merge(cfg.get("scor"))["versiune"]) if DBX else None
+            if an.profit.profit_net > 0 and an.score.total >= 60 and not an.identity.high_risk:
+                add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(an.below_pct),
+                                   "profit": round(an.profit.profit_net), "roi": round(an.profit.roi), "dem": dem_icon,
+                                   "loc": ad["location"], "url": ad["url"], "score": an.score.total})
+            if not an.passed:
+                continue
+            ad["median"] = round(an.estimate.median)
             ai = ai_review(ad, name, cfg)
             if ai and ai.get("verdict") == "Evită":
                 continue
-            sup = "🔥🔥 SUPER DEAL" if below >= pct + 15 else "🔥 Deal"
-            deal_queue.append((profit * dem_w, name, f"{sup} · {name}{' · ' + grp if grp else ''}\n{ad['title']}\n💰 {fmt(ad['price'])} lei · -{below:.0f}% față de piață ({fmt(median)} lei)\n"
-                     f"📈 profit posibil ~{fmt(profit)} lei · {dem_icon} cerere {search.get('cerere', 'medie')}\n{loc}"
-                     + (f"🤖 {ai.get('verdict')} · revinzi ~{ai.get('revanzare')} lei · scor {ai.get('scor')} · {ai.get('motiv', '')}\n" if ai else "")
-                     + ad["url"]))
+            text = ranalyze.alert_text(lst, an, search_name=name + (f" · {grp}" if grp else ""),
+                                       marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source),
+                                       price_drop=drops.get(ad["url"]), fmt=fmt)
+            if ai:
+                text = text.replace(lst.url, f"🤖 {ai.get('verdict')} · {ai.get('motiv', '')}\n{lst.url}")
+            meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url,
+                    "r": an.estimate.conservative, "pr": an.profit.profit_net}
+            deal_queue.append((an.score.total * 100 + an.profit.profit_net / 100, name, text, meta))
         time.sleep(random.uniform(2, 3.5))
     # trimitem cele mai bune deal-uri ale scanării: max 2 per produs, ca să încapă toate categoriile (auto, ATV etc.)
     per, sent = {}, 0
-    for score, nm, text in sorted(deal_queue, key=lambda x: -x[0]):
-        if sent >= int(cfg.get("defaults", {}).get("max_alerte_pe_scanare", 15)) or per.get(nm, 0) >= 2:
+    limit = int(cfg.get("defaults", {}).get("max_alerte_pe_scanare", 15))
+    hourly = st.setdefault("alert_times", [])
+    hourly[:] = [t for t in hourly if t > time.time() - 3600]
+    max_hour = int(st["settings"].get("max_pe_ora", cfg.get("defaults", {}).get("max_alerte_pe_ora", 20)))
+    for score, nm, text, meta in sorted(deal_queue, key=lambda x: -x[0]):
+        if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
             continue
         per[nm] = per.get(nm, 0) + 1
         sent += 1
-        send(st, text, deal_buttons(st, nm))
+        hourly.append(time.time())
+        send(st, text, deal_buttons(st, meta))
+        if DBX:
+            DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
     alerts += sent
+    if DBX and rid:
+        DBX.run_end(rid, searches=checked, alerts=alerts, **run)
     publish_auctions(st, cfg, channel_pool)
     st["last_status"] = (f"🕐 Ultima scanare: {time.strftime('%d.%m %H:%M')} UTC\n{checked} căutări verificate, {alerts} alerte trimise."
                          + ("\n⏸ Alertele sunt pe pauză." if s.get("pauza") else ""))
@@ -1062,6 +1383,7 @@ def main():
     cfg.setdefault("defaults", {})
     if args.daemon:
         return daemon(cfg, args.daemon)
+    data_pull()
     while True:
         st = load_state()
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
@@ -1087,26 +1409,97 @@ def main():
         time.sleep(max(10, args.loop) * 60 + random.uniform(0, 60))
 
 
-def git_save(msg="actualizare memorie radar"):
-    """Salvează memoria în repo după fiecare scanare (doar în GitHub Actions)."""
+ENC_FILES = {"state.json.enc": STATE_FILE, "feeds_state.json.enc": FEEDS_FILE, "radar.db.enc": None}
+
+
+def _git(*args, check=False, inp=None):
     import subprocess
-    if not os.environ.get("GITHUB_ACTIONS"):
+    r = subprocess.run(["git", "-c", "user.name=radar-bot", "-c", "user.email=radar-bot@users.noreply.github.com", *args],
+                       cwd=ROOT, capture_output=True, input=inp)
+    if check and r.returncode:
+        raise RuntimeError(r.stderr.decode(errors="ignore")[:300])
+    return r
+
+
+def data_pull():
+    """La pornire: aduce memoria criptată de pe ramura „data” și o decriptează în data/."""
+    global DBX
+    if os.environ.get("GITHUB_ACTIONS") and TOKEN:
+        if _git("fetch", "-q", "--depth", "1", "origin", DATA_BRANCH).returncode == 0:
+            for name, dest in ENC_FILES.items():
+                r = _git("show", f"FETCH_HEAD:{name}")
+                if r.returncode or not r.stdout:
+                    continue
+                target = DATA_DIR / name
+                target.write_bytes(r.stdout)
+                if dest is not None:
+                    try:
+                        dest.write_bytes(decrypt(r.stdout, TOKEN))
+                    except Exception as e:
+                        log(f"Nu pot decripta {name} (token schimbat?): {e}")
+            log("Memoria criptată a fost adusă de pe ramura data.")
+        else:
+            log("Ramura data nu există încă: pornesc din state.json (migrare).")
+    DBX = DB.load_encrypted(DATA_DIR / "radar.db.enc", DB_FILE, TOKEN)
+
+
+def git_save(msg="memorie radar (criptată)"):
+    """Salvează memoria CRIPTATĂ pe ramura „data”, ca un singur commit suprascris (istoricul nu crește).
+    Repo-ul e public, deci nimic din anunțurile colectate nu apare în clar."""
+    if not os.environ.get("GITHUB_ACTIONS") or not TOKEN:
+        if DBX:
+            DBX.c.commit()
         return
-    cmds = [["git", "add", "state.json"],
-            ["git", "-c", "user.name=radar-bot", "-c", "user.email=radar-bot@users.noreply.github.com", "commit", "-qm", msg]]
-    for c in cmds:
-        subprocess.run(c, cwd=ROOT, capture_output=True)
-    for _ in range(3):
-        if subprocess.run(["git", "push", "-q"], cwd=ROOT, capture_output=True).returncode == 0:
+    try:
+        entries = []
+        for name, src in ENC_FILES.items():
+            if src is None:
+                if not DBX:
+                    continue
+                DBX.save_encrypted(DATA_DIR / name, TOKEN)
+                blob = (DATA_DIR / name).read_bytes()
+            elif src.exists():
+                blob = encrypt(src.read_bytes(), TOKEN)
+            else:
+                continue
+            sha = _git("hash-object", "-w", "--stdin", check=True, inp=blob).stdout.decode().strip()
+            entries.append(f"100644 blob {sha}\t{name}")
+        readme = b"Memoria botului, criptata (Fernet). Nu contine date in clar.\n"
+        sha = _git("hash-object", "-w", "--stdin", check=True, inp=readme).stdout.decode().strip()
+        entries.append(f"100644 blob {sha}\tREADME.md")
+        tree = _git("mktree", check=True, inp=("\n".join(entries) + "\n").encode()).stdout.decode().strip()
+        commit = _git("commit-tree", tree, "-m", msg, check=True).stdout.decode().strip()
+        for _ in range(3):
+            if _git("push", "-q", "-f", "origin", f"{commit}:refs/heads/{DATA_BRANCH}").returncode == 0:
+                break
+            time.sleep(5)
+        else:
+            log("Nu am putut salva memoria (reîncerc la următoarea scanare).")
             return
-        subprocess.run(["git", "-c", "user.name=radar-bot", "-c", "user.email=radar-bot@users.noreply.github.com",
-                        "pull", "-q", "--rebase", "-X", "theirs"], cwd=ROOT, capture_output=True)
-    log("Nu am putut salva memoria în repo (o reîncerc la următoarea scanare).")
+        migrate_plain_state()
+    except Exception as e:
+        log("Salvarea memoriei a eșuat:", e)
+
+
+def migrate_plain_state():
+    """După prima salvare criptată reușită, scoate state.json (în clar) din ramura principală."""
+    if not LEGACY_STATE.exists():
+        return
+    if _git("ls-files", "--error-unmatch", "state.json").returncode:
+        return
+    _git("rm", "-q", "--cached", "state.json")
+    _git("commit", "-qm", "Memoria se păstrează criptat pe ramura data; scot state.json în clar")
+    for _ in range(3):
+        if _git("push", "-q").returncode == 0:
+            log("state.json (în clar) a fost scos din repo.")
+            return
+        _git("pull", "-q", "--rebase", "-X", "ours")
 
 
 def daemon(cfg, minutes):
     """Rulează continuu: scanare la fiecare 20 de minute, iar între scanări răspunde la comenzi în ~20 de secunde."""
     end = time.time() + minutes * 60
+    data_pull()
     interval = int(cfg.get("defaults", {}).get("interval_minute", 20)) * 60
     next_scan = 0
     while time.time() < end:
