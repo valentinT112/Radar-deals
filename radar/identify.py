@@ -39,7 +39,30 @@ ACCESSORIES = {"cutie": r"\b(cutie|ambalaj)\b", "factură": r"\bfactur\w*\b", "g
                "încărcător": r"\b(incarcator|incarcatoare)\b", "acumulator": r"\b(acumulator\w*|baterii?)\b"}
 MISSING = r"\bfara (incarcator|acumulator\w*|baterie|cutie|telecomanda|cablu)\b"
 MODEL_RE = re.compile(r"\b(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*\b|\b\d{2,5}\b")
-VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "neo", "turbo", "sport", "xl"}
+# variante care schimbă produsul (Pro ≠ Pro Max ≠ standard; OLED ≠ Lite; Digital ≠ Disc)
+VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "neo", "turbo", "xl", "oled", "slim",
+            "digital", "disc", "fold", "flip", "nano", "classic", "premium", "compact", "brushless"}
+# accesorii/piese: un anunț cu ele ca produs principal nu e comparabil cu produsul întreg
+ACC_WORDS = {"husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarcatoare", "cablu", "adaptor", "controller",
+             "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
+             "bratara", "dock", "stand", "suport", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
+             "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
+             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "jocuri", "joc", "manual"}
+CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
+QTY_AFTER = {"buc", "bucati", "bucata", "acumulatori", "acumulator", "baterii", "controllere", "controller", "jocuri",
+             "persoane", "locuri", "ani", "luni", "km", "zile", "ore", "lei", "ron", "euro", "eur", "set", "seturi", "piese"}
+NO_JOIN = {"cu", "si", "de", "la", "in", "pt", "din", "nr", "set", "buc", "pe", "si", "x", "ani", "an", "sau"}
+UNIT_TOKEN = re.compile(r"^\d+(?:\.\d+)?(?:mm|cm|m|w|kw|ah|mah|kg|g|l|cc|cp|hp|nm|rpm|bar|inch|x|pcs|ml|hz|mp|k)$")
+STORAGE = re.compile(r"^\d+(?:gb|tb)$")
+VOLTS = re.compile(r"^\d+v$")
+BODY_RE = re.compile(r"\b(doar corp|corp|solo|body only|tool only|bare tool|fara acumulator\w*|fara baterie|fara baterii)\b")
+KIT_RE = re.compile(r"\b(kit|(?<!fara )acumulator\w*|(?<!fara )baterii?|(?<!fara )incarcator)\b")
+FILLER = {"vand", "vind", "vanzare", "de", "cu", "si", "la", "in", "pt", "pentru", "nou", "noua", "folosit", "folosita",
+          "impecabil", "impecabila", "stare", "buna", "perfecta", "original", "originala", "urgent", "pret", "negociabil",
+          "consola", "telefon", "drona", "bormasina", "masina", "aspirator", "ceas", "laptop", "tableta", "bicicleta",
+          "aparat", "set", "kit", "gaurit", "insurubat", "negru", "neagra", "alb", "alba", "albastru", "gri", "rosu",
+          "verde", "argintiu", "auriu", "sigilat", "sigilata", "garantie", "factura", "cutie", "full", "complet",
+          "completa", "pachet", "edition", "editie", "professional", "and"}
 STOP_MODEL = {"2023", "2024", "2025", "2026", "1", "2", "3", "4"}
 
 
@@ -53,10 +76,29 @@ class Identity:
     missing: list = field(default_factory=list)
     risks: list = field(default_factory=list)
     ean: str = ""
+    # semnătura produsului (pentru potrivire strictă)
+    codes: set = field(default_factory=set)      # coduri și numere de model: dhp484, ms251, 14, s23, mini3
+    variants: set = field(default_factory=set)
+    storage: set = field(default_factory=set)
+    sizes: set = field(default_factory=set)      # 41mm, 45mm, 55inch
+    gen: set = field(default_factory=set)        # Mark II, gen 2
+    volts: set = field(default_factory=set)
+    line: str = ""                               # primul cuvânt de linie după marcă (switch, fenix, marlin)
+    accessory: str = ""                          # cuvântul de accesoriu, dacă anunțul E un accesoriu
+    bundle: str = ""                             # corp | kit | ""
+    query: str = ""                              # interogare scurtă pentru o căutare dedicată
 
     @property
     def high_risk(self) -> bool:
         return bool(HIGH_RISK & set(self.risks))
+
+    @property
+    def broken(self) -> bool:
+        return self.condition == "defect"
+
+    @property
+    def identifiable(self) -> bool:
+        return bool(self.brand and (self.codes or self.variants))
 
     def label(self) -> str:
         return " ".join(x for x in (self.brand, self.model) if x) or "neidentificat"
@@ -65,11 +107,95 @@ class Identity:
 ALIAS = {"iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
          "playstation": "sony", "ps5": "sony", "ps4": "sony", "vw": "volkswagen", "rtx": "nvidia", "ryzen": "amd",
          "pixel": "google", "switch": "nintendo"}
-UNIT_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s+(gb|tb|cc|cp|hp|w|v|mah|mm|inch|kg|l)\b")
+UNIT_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s+(gb|tb|cc|cp|hp|w|v|mah|mm|inch|kg|ah)\b")
+GEN_RE = re.compile(r"\b(?:mark|mk)\s*(ii|iii|iv|v|vi|\d)\b|\bgen(?:eratia|eration)?\s*(\d)\b")
+PHRASES = [(re.compile(r"\bseries\s+([a-z0-9]{1,2})\b"), r"series\1"), (re.compile(r"\bplaystation\s*(\d)\b"), r"ps\1"), (re.compile(r"\bps\s+(\d)\b"), r"ps\1"),
+           (re.compile(r"\bsony\s+ps(\d)\b"), r"ps\1")]
+# defecte descrise fără cuvântul „defect” (audit C2)
+BROKEN_RE = r"\b(defect\w*|nu (porneste|functioneaza|merge|incarca|aprinde|se aprinde)|pentru piese|piese|dezmembr\w*|blocat\w*|icloud|spart\w*|sparta|crapat\w*|fisurat\w*|ars\w*|inundat\w*|udat\w*|lovit\w*|tamper|imagine|pixeli morti|dead pixel|bootloop|resetat|nu citeste|ecran negru|display spart|baterie umflata|umflat\w*|cu probleme|problema|probleme|necesita reparatie|de reparat|reparatie)\b"
+
+
+def _signature(idt: Identity, t: str):
+    for m in GEN_RE.finditer(t):
+        idt.gen.add("gen" + (m.group(1) or m.group(2)))
+    t = GEN_RE.sub(" ", t)
+    t = re.sub(r"\b(ii|iii|iv)\b", lambda m: (idt.gen.add("gen" + m.group(1)), " ")[1], t)
+    for rx, rep in PHRASES:
+        t = rx.sub(rep, t)
+    words = t.split()
+    bi = next((i for i, w in enumerate(words) if w in BRANDS or w in ALIAS), None)
+    # accesoriu = cuvânt de accesoriu care NU e precedat de „cu/și/plus/2 …” (adică nu e inclus în pachet)
+    for i, w in enumerate(words):
+        if w in ACC_WORDS:
+            prev = words[max(0, i - 2):i]
+            if any(p in CONJ for p in prev) or (i > 0 and words[i - 1].isdigit() and i > 1):
+                continue
+            if i > 0 and words[i - 1] == "fara":
+                continue
+            idt.accessory = w
+            break
+    if BODY_RE.search(t):
+        idt.bundle = "corp"
+    elif KIT_RE.search(t):
+        idt.bundle = "kit"
+    # lipim „ms 251” → ms251, „gsr 18v” → gsr18v, „mini 3” → mini3, „note 13” → note13
+    joined, i = [], 0
+    while i < len(words):
+        w = words[i]
+        if (i + 1 < len(words) and w.isalpha() and len(w) <= 4 and w not in NO_JOIN and w not in BRANDS
+                and words[i + 1][:1].isdigit() and not UNIT_TOKEN.match(words[i + 1]) and not STORAGE.match(words[i + 1])
+                and len(words[i + 1]) <= 5):
+            joined.append(w + words[i + 1])
+            i += 2
+            continue
+        joined.append(w)
+        i += 1
+    for j, w in enumerate(joined):
+        prev = joined[j - 1] if j else ""
+        nxt = joined[j + 1] if j + 1 < len(joined) else ""
+        if STORAGE.match(w):
+            idt.storage.add(w)
+        elif VOLTS.match(w):
+            idt.volts.add(w)
+        elif re.match(r"^\d+(?:\.\d+)?(?:mm|inch)$", w):
+            idt.sizes.add(w)
+        elif UNIT_TOKEN.match(w) or w in ACC_WORDS:
+            continue
+        elif w.isdigit():
+            n = int(w)
+            if len(w) >= 6 or 1990 <= n <= 2035 or prev in CONJ or nxt in QTY_AFTER or nxt in ACC_WORDS:
+                continue
+            idt.codes.add(w)
+        elif any(c.isdigit() for c in w) and any(c.isalpha() for c in w):
+            m = re.match(r"^(\d+)(gb|tb)?$", w)
+            if not m:
+                idt.codes.add(w)
+        elif w.startswith("series") and len(w) > 6:
+            idt.codes.add(w)                       # Series X ≠ Series S, Series 8 ≠ Series 7
+        elif w in VARIANTS:
+            idt.variants.add(w)
+    if bi is not None:
+        after = [w for w in words[bi + 1:] if w.isalpha() and w not in FILLER and w not in VARIANTS
+                 and w not in BRANDS and w not in ACC_WORDS and len(w) > 2]
+        idt.line = after[0] if after else ""
+        # interogarea: marca + cuvintele de model în ordinea din titlu (fără stocare și filler)
+        keep = [words[bi]]
+        for w in words[bi + 1:]:
+            if len(keep) >= 6:
+                break
+            if w in VARIANTS or (w.isalnum() and any(c.isdigit() for c in w) and not STORAGE.match(w)
+                                 and not UNIT_TOKEN.match(w) and not (w.isdigit() and (len(w) >= 6 or 1990 <= int(w) <= 2035))):
+                keep.append(w)
+            elif w == idt.line or (w.isalpha() and len(w) <= 4 and w not in NO_JOIN and w not in FILLER and w not in ACC_WORDS):
+                keep.append(w)
+        idt.query = " ".join(dict.fromkeys(keep)) if len(keep) > 1 else ""
+    parts = sorted(idt.codes) + sorted(idt.variants) + sorted(idt.storage)
+    idt.model = " ".join(parts[:5])
 
 
 def identify(title: str, description: str = "") -> Identity:
-    t = UNIT_RE.sub(r"\1\2", norm_text(f"{title} {description}"))
+    raw = f"{title} {description}".replace("+", " plus ")
+    t = UNIT_RE.sub(r"\1\2", norm_text(raw))
     idt = Identity()
     for k, v in MULTI.items():
         if re.search(rf"\b{k}\b", t):
@@ -78,42 +204,60 @@ def identify(title: str, description: str = "") -> Identity:
     if not idt.brand:
         idt.brand = next((w for w in t.split() if w in BRANDS), "")
     idt.brand = ALIAS.get(idt.brand, idt.brand)
-    models = [m for m in MODEL_RE.findall(t) if m not in STOP_MODEL and not re.fullmatch(r"\d{6,}", m)]
-    words = t.split()
-    var = [w for w in words if w in VARIANTS]
-    idt.model = " ".join(models[:2] + [v for v in var if v not in models][:2])
     ean = re.search(r"\b\d{8}(\d{4,5})?\b", t)
-    idt.ean = ean.group(0) if ean else ""
+    idt.ean = ean.group(0) if ean and len(ean.group(0)) in (8, 12, 13) else ""
     idt.tokens = sorted(set(t.split()) - {"de", "si", "cu", "la", "in", "pt", "pentru", "vand", "vanzare"})
-    for name, rx in CONDITION:
-        if re.search(rx, t):
-            idt.condition = name
-            break
+    if re.search(BROKEN_RE, t) and not re.search(r"\bfara (probleme|defecte|zgarieturi|fisuri)\b", t):
+        idt.condition = "defect"
+    else:
+        for name, rx in CONDITION[1:]:
+            if re.search(rx, t):
+                idt.condition = name
+                break
     idt.risks = [k for k, rx in RISKS.items() if re.search(rx, t)]
+    if idt.condition == "defect" and "piese/defect" not in idt.risks:
+        idt.risks.append("piese/defect")
     idt.accessories = [k for k, rx in ACCESSORIES.items() if re.search(rx, t)]
     idt.missing = [m.group(1) for m in re.finditer(MISSING, t)]
     miss_map = {"incarcator": "încărcător", "cutie": "cutie", "baterie": "acumulator"}
     gone = {miss_map.get(m, "acumulator" if m.startswith("acumulator") else m) for m in idt.missing}
     idt.accessories = [a for a in idt.accessories if a not in gone]
+    _signature(idt, t)
     return idt
 
 
 def match(a: Identity, b: Identity) -> tuple[str, float]:
-    """Compară două produse: exact / similar / different, cu încredere 0..1. Similar ≠ identic."""
+    """Potrivire STRICTĂ (audit C1): „exact” doar dacă nimic din semnătură nu se contrazice.
+    Doar „exact” intră în calculul prețului; „similar” = informativ, „different” = altceva."""
     if a.ean and a.ean == b.ean:
         return "exact", 0.98
     if a.brand and b.brand and a.brand != b.brand:
-        return "different", 0.05
-    ma, mb = set(a.model.split()), set(b.model.split())
-    if ma and mb and ma != mb and not (ma & mb):
-        return "different", 0.15
-    va, vb = ma & VARIANTS, mb & VARIANTS
-    if ma and mb and (ma - VARIANTS) == (mb - VARIANTS) and va != vb:
-        return "similar", 0.35          # aceeași generație, altă configurație (ex. 14 vs 14 Pro)
-    if ma and mb and (ma - VARIANTS) != (mb - VARIANTS) and (ma & mb):
-        return "similar", 0.4           # altă memorie/generație parțial diferită
+        return "different", 0.0
+    if a.broken != b.broken:
+        return "different", 0.05              # stricat ≠ funcțional
+    if bool(a.accessory) != bool(b.accessory):
+        return "different", 0.05              # accesoriu ≠ produsul întreg
+    if {a.bundle, b.bundle} == {"corp", "kit"}:
+        return "different", 0.1               # doar corp ≠ kit cu acumulatori
+    if a.variants != b.variants:
+        return "different", 0.15              # Pro ≠ Pro Max ≠ standard
+    if a.storage and b.storage and a.storage != b.storage:
+        return "different", 0.2               # 128GB ≠ 512GB
+    if a.volts and b.volts and a.volts != b.volts:
+        return "different", 0.2
+    if a.sizes and b.sizes and a.sizes != b.sizes:
+        return "different", 0.2               # 41mm ≠ 45mm
+    if a.gen != b.gen:
+        return "different", 0.15              # R6 ≠ R6 Mark II
+    ca, cb = a.codes, b.codes
+    if ca and cb:
+        if ca == cb:
+            return "exact", 0.95
+        if ca <= cb or cb <= ca:
+            return "exact", 0.85              # una are un detaliu în plus (ex. „Daytona SP3”)
+        return "different", 0.1               # Mini 3 ≠ Mini 4, GSR ≠ GSB, DHP484 ≠ DHP482
     ta, tb = set(a.tokens), set(b.tokens)
     j = len(ta & tb) / max(1, len(ta | tb))
-    if ma and ma == mb and (not a.brand or a.brand == b.brand):
-        return "exact", round(min(0.95, 0.75 + j / 2), 2)
+    if not ca and not cb and a.variants and a.brand and a.brand == b.brand and j >= 0.5:
+        return "exact", 0.75                  # Switch OLED = Switch OLED (fără coduri, variantă identică)
     return ("similar" if j >= 0.45 else "different"), round(j, 2)

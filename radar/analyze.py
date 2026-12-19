@@ -15,6 +15,7 @@ class Analysis:
     profit: profit.ProfitResult | None
     score: scoring.Score | None
     below_pct: float = 0.0
+    blockers: list = None
 
     @property
     def passed(self):
@@ -22,49 +23,70 @@ class Analysis:
 
 
 def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict | None = None,
-            history_prices=(), query: str = "", now=None) -> Analysis:
-    """comparables: listă de dict {url, title, price, source}. history_prices: prețuri anterioare fără URL."""
+            history_prices=(), query: str = "", now=None, max_below: float = 85.0) -> Analysis:
+    """comparables: listă de dict {url, title, price, source}.
+    La preț intră DOAR produsele identice (potrivire „exact”), separat pe stare (nou / folosit) când sunt destule.
+    history_prices e ignorat: prețurile fără titlu nu pot fi verificate ca fiind același produs (audit C1)."""
     cfg = cfg or {}
     pcfg = cfg.get("profit", {})
     now = now or time.time()
     me = ident.identify(listing.title)
-    obs = []
-    exact = 0
+    blockers = []
+    if me.broken:
+        blockers.append("produs stricat sau pentru piese")
+    if not me.identifiable:
+        blockers.append("produs neidentificabil (fără marcă și model)")
+    exact, seen = [], set()
     for c in comparables:
-        if c.get("url") == listing.url:
+        if c.get("url") == listing.url or c.get("url") in seen:
             continue
-        kind, conf = ident.match(me, ident.identify(c.get("title", "")))
-        if kind == "different":
+        other = ident.identify(c.get("title", ""))
+        kind, conf = ident.match(me, other)
+        if kind != "exact":
             continue
-        exact += kind == "exact"
-        obs.append(pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""),
-                                       observed_at=now, match_conf=conf if kind == "similar" else max(conf, 0.8)))
-    # istoricul căutării (prețuri fără titlu) se folosește DOAR dacă anunțul e chiar produsul căutat;
-    # altfel un accesoriu (ex. PS Portal în căutarea „playstation 5”) ar primi prețul consolei
-    if history_prices and query_coverage(me, query) >= 0.67:
-        obs += [pricing.Observation(price=float(p), observed_at=now, match_conf=0.5) for p in history_prices]
+        seen.add(c.get("url"))
+        exact.append(pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""),
+                                         observed_at=now, match_conf=conf,
+                                         condition="nou" if other.condition == "nou" else "folosit"))
+    group = "nou" if me.condition == "nou" else "folosit"
+    same = [o for o in exact if o.condition == group]
+    obs = same if len(same) >= 5 else exact           # aceeași stare când avem destule (audit H2)
     est = pricing.estimate(obs, active_discount=float(pcfg.get("reducere_preturi_cerute", 0.10)),
                            min_confidence=float(scoring.merge(cfg.get("scor"))["praguri"]["incredere_min"]))
+    if obs is exact and len(same) < len(exact) and est.confidence:
+        est.confidence = round(est.confidence * 0.8, 2)   # comparabile în altă stare: încredere mai mică
+        est.low_confidence = est.low_confidence or est.confidence < scoring.merge(cfg.get("scor"))["praguri"]["incredere_min"]
     if not est.conservative:
-        return Analysis(me, est, None, None)
+        why = blockers or [f"prea puține produse identice pe piață ({len(obs)})"]
+        return Analysis(me, est, None, None, 0.0, why)
     sc_cfg = scoring.merge(cfg.get("scor"))
     th = dict(sc_cfg["praguri"])
     th.update(sc_cfg["categorii"].get(category, {}))
-    costs = profit.Costs(transport=float(pcfg.get("transport", 50)), reparatii=float(pcfg.get("reparatii", 0)))
-    pr = profit.compute(listing.price, est.conservative, costs=costs, canal=pcfg.get("canal", "olx"),
-                        channels=pcfg.get("canale"), risk_pct=float(pcfg.get("rezerva_risc_pct", 0.05)),
-                        confidence=est.confidence, target_roi=float(th["roi_min"]),
-                        min_profit=float(th["profit_net_min"]))
+    pr = profit.compute(listing.price, est.conservative, costs=costs_for(listing, me, est, pcfg),
+                        canal=pcfg.get("canal", "olx"), channels=pcfg.get("canale"),
+                        risk_pct=float(pcfg.get("rezerva_risc_pct", 0.05)), confidence=est.confidence,
+                        target_roi=float(th["roi_min"]), min_profit=float(th["profit_net_min"]))
     below = (est.median - listing.price) / est.median * 100 if est.median else 0.0
-    # reducere foarte mare + puține produse identice = de obicei alt produs (accesoriu, variantă), nu o ocazie
-    suspicious = below >= 50 and exact < 3
+    if below >= max_below:
+        blockers.append(f"preț anormal ({below:.0f}% sub piață: eroare, țeapă sau alt produs)")
+    if below >= 50 and len(obs) < 5:
+        blockers.append("prea puține produse identice pentru o reducere atât de mare (posibil alt produs)")
     sc = scoring.score(profit_net=pr.profit_net, roi=pr.roi, confidence=est.confidence, liquidity=liquidity,
                        below_pct=below, condition=me.condition, risks=me.risks, high_risk=me.high_risk,
                        category=category, cfg=cfg.get("scor"), low_confidence=est.low_confidence)
-    if suspicious:
+    if blockers:
         sc.trece = False
-        sc.motive_respins.append("prea puține produse identice pentru o reducere atât de mare (posibil alt produs)")
-    return Analysis(me, est, pr, sc, round(below, 1))
+        sc.motive_respins = blockers + sc.motive_respins
+    return Analysis(me, est, pr, sc, round(below, 1), blockers)
+
+
+def costs_for(listing, me, est, pcfg) -> profit.Costs:
+    """Costuri realiste (audit H5): transport după distanță, recondiționare după stare."""
+    from . import geo
+    transport = geo.transport_cost(listing.location, pcfg)
+    recond_pct = {"nou": 0.0, "ca_nou": 0.0, "folosit": 0.03, "necunoscut": 0.05}.get(me.condition, 0.05)
+    recond = float(pcfg.get("reparatii", 0)) + recond_pct * (est.conservative or 0)
+    return profit.Costs(transport=transport, reparatii=round(recond, 2))
 
 
 STOP_Q = {"de", "si", "cu", "la", "in", "pt", "pentru", "standard", "original", "nou", "noua", "folosit"}
@@ -98,10 +120,14 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
     if listing.location:
         lines.append(f"📍 {listing.location}")
     ip = pr.ipoteze
-    lines.append(f"🧾 Costuri incluse: transport {fmt(ip['transport'])} lei, rezervă risc {round(ip['rezerva_risc_pct'] * 100)}%, "
-                 f"{ip['canal']}. Prețuri cerute, nu vânzări încheiate (−10%).")
+    lines.append(f"🧾 Costuri incluse: transport {fmt(ip['transport'])} lei, recondiționare {fmt(ip['reparatii'])} lei, "
+                 f"rezervă risc {round(ip['rezerva_risc_pct'] * 100)}%, {ip['canal']}. Prețuri cerute, nu vânzări încheiate (−10%).")
     risks = me.risks + (["prea ieftin – verifică să nu fie țeapă"] if a.below_pct >= 60 else [])
     if risks:
         lines.append("⚠️ Riscuri: " + ", ".join(risks))
     lines.append(listing.url)
+    ev = sorted([e for e in est.evidence if e.get("url")], key=lambda e: abs(e["price"] - (est.median or 0)))[:3]
+    if ev:   # după linkul anunțului, ca previzualizarea Telegram să rămână a anunțului
+        lines.append("🔗 Produse identice folosite la preț:")
+        lines += [f"• {fmt(e['price'])} lei – {e['url']}" for e in ev]
     return "\n".join(lines)

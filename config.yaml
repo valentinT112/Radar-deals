@@ -41,7 +41,9 @@ scor:
   categorii: {}
 profit:
   canal: olx                      # unde revinzi: olx, olx_livrare, facebook, vinted, emag_marketplace
-  transport: 50                   # lei, drumul până la vânzător
+  transport: 50                   # lei, când orașul vânzătorului nu e cunoscut
+  lei_pe_km: 0.8                  # dus-întors cu mașina (combustibil + uzură)
+  curier: 35                      # obiectele mici vin prin curier/OLX Livrare; 0 = mereu cu mașina
   reparatii: 0
   rezerva_risc_pct: 0.05          # 5% din revânzare, pentru surprize
   reducere_preturi_cerute: 0.10   # prețurile din anunțuri nu sunt vânzări încheiate
@@ -176,4 +178,4 @@ afiliere:
 # evoMAG blochează citirea automată (eroare 429), deci nu e aici.
 magazine:
   - {name: Noriel, afiliere: noriel, url: "https://noriel.ro/promotii", link_re: "noriel\\.ro/[a-z0-9-]{12,}$", min_reducere: 30}
-  - {name: librarie.net, afiliere: librarie, url: "https://www.librarie.net/cautare-rezultate.php?sort=top&promo=1", link_re: "/p/\\d+/", min_reducere: 30}
+  - {name: librarie.net, afiliere: librarie, url: "https://www.librarie.net/cautare-rezultate.php?sort=top&promo=1", link_re: "/p/\\d+/", min_reducere: 15}   # la 30% nu exista niciodata produse eligibile (audit L4)

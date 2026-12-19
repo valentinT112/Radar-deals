@@ -75,6 +75,30 @@ def render(db, health_state: dict, *, demo=False, now=None) -> str:
                        f"<td>{fbmap.get(r['fb'], '')}</td></tr>" for r in rec) + "</table></div>")
     else:
         out.append("<p class=mut>Încă nu sunt oportunități înregistrate în noul istoric.</p>")
+    perf = db.source_performance(30)
+    if perf:
+        out.append("<h2>Performanța pe surse (30 z)</h2><table><tr><th>Sursă</th><th class=num>Analize</th><th class=num>Alerte</th>"
+                   "<th class=num>👍</th><th class=num>👎</th><th class=num>Profit estimat</th></tr>" + "".join(
+                       f"<tr><td>{e(p['source'] or '—')}</td><td class=num>{_f(p['analize'])}</td><td class=num>{_f(p['alerte'])}</td>"
+                       f"<td class=num>{_f(p['bune'])}</td><td class=num>{_f(p['false_'])}</td><td class=num>{_f(p['profit'], ' lei')}</td></tr>"
+                       for p in perf) + "</table>")
+    ch = db.channel_stats(1)
+    out.append("<h2>Canal public (24 h)</h2>" + ("<table><tr><th>Tip</th><th class=num>Publicate</th><th class=num>Eșuate</th></tr>" + "".join(
+        f"<tr><td>{e(c['kind'])}</td><td class=num>{_f(c['ok'])}</td><td class='num{' bad' if c['erori'] else ''}'>{_f(c['erori'])}</td></tr>"
+        for c in ch) + "</table>" if ch else "<p class=mut>Nicio postare în ultimele 24 de ore.</p>"))
+    reasons = db.rejection_reasons(1)
+    out.append("<h2>Respinse în ultimele 24 h, după motiv</h2>")
+    if reasons:
+        tot = sum(n for _, n in reasons) or 1
+        out.append("<table><tr><th>Motiv</th><th class=num>Anunțuri</th></tr>" + "".join(
+            f"<tr><td>{e(r)}</td><td class=num>{_f(n)} <span class=mut>({n * 100 // tot}%)</span></td></tr>" for r, n in reasons) + "</table>")
+        rej = db.recent_rejections(20)
+        out.append("<div class=scroll><table><tr><th>Anunț respins</th><th class=num>Preț</th><th>Motiv</th></tr>" + "".join(
+            f"<tr><td><a href='{e(r['url'] or '#')}'>{e((r['title'] or '')[:60])}</a><div class=mut>{e(r['search'] or '')}</div></td>"
+            f"<td class=num>{_f(r['price'])}</td><td class=mut>{e('; '.join(json.loads(r['reasons'] or '[]'))[:120])}</td></tr>"
+            for r in rej) + "</table></div>")
+    else:
+        out.append("<p class=mut>Niciun anunț respins în ultimele 24 de ore.</p>")
     out.append("<h2>Performanța recomandărilor</h2><table>"
                f"<tr><td>Rata de fals pozitive</td><td class=num>{_f(s['fals_pozitive'], '%')}</td></tr>"
                f"<tr><td>Feedback total</td><td class=num>{sum(s['feedback'].values())}</td></tr>"

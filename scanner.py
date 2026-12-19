@@ -336,13 +336,30 @@ def send_document(chat, filename, content: bytes, caption=""):
         return {}
 
 
+def update_eur_rate(st):
+    """Cursul EUR de la BNR, o dată pe zi (audit L3). La eroare rămâne cel din config."""
+    if st.get("eur_rate", {}).get("day") == today():
+        return
+    try:
+        xml = requests.get("https://www.bnr.ro/nbrfxrates.xml", headers={"User-Agent": UA}, timeout=20).text
+        m = re.search(r'currency="EUR">([\d.]+)<', xml)
+        if m and 4 < float(m.group(1)) < 7:
+            st["eur_rate"] = {"day": today(), "value": float(m.group(1))}
+            log(f"Curs BNR: 1 EUR = {m.group(1)} lei")
+    except Exception as e:
+        log("Cursul BNR nu e disponibil:", e)
+
+
 def eff_cfg(cfg, st):
-    """Configul efectiv: config.yaml + setările schimbate din Telegram cu /setari."""
+    """Configul efectiv: config.yaml + setările schimbate din Telegram cu /setari + cursul BNR."""
     us = st.get("settings", {})
     sc = dict(cfg.get("scor") or {})
     sc["praguri"] = {**(sc.get("praguri") or {}), **us.get("praguri", {})}
     pr = {**(cfg.get("profit") or {}), **us.get("profit", {})}
-    return {**cfg, "scor": sc, "profit": pr}
+    out = {**cfg, "scor": sc, "profit": pr}
+    if st.get("eur_rate", {}).get("value"):
+        out["defaults"] = {**cfg.get("defaults", {}), "eur_to_lei": st["eur_rate"]["value"]}
+    return out
 
 
 WELCOME = """👋 Bun venit pe Oferte Radar România!
@@ -354,34 +371,37 @@ Aici primești cele mai bune oferte și reduceri reale din România: electronice
 🔔 Activează notificările ca să prinzi ofertele înainte să dispară."""
 
 
-def post_channel(st, text, daily_limit=None, kind="licitatii"):
-    """Publică în canalul public, dacă botul e admin. Respectă o limită pe zi."""
+def post_channel(st, text, daily_limit=None, kind="licitatii", ref=""):
+    """Publică în canalul public, dacă botul e admin.
+    Limita zilnică se consumă doar la o postare REUȘITĂ, postările sunt răspândite între 08 și 22 (ora României),
+    la cel puțin `min_gap` minute pe tip, și fiecare încercare se înregistrează (audit M1, M2)."""
     ch = st.get("channel") or {}
     if not TOKEN or not ch.get("id"):
         return False
-    if daily_limit is not None:
-        d = today()
-        if st.get("ch_day") != d:
-            st["ch_day"], st["ch_count"], st["ch_counts"] = d, 0, {}
-        cnt = st.setdefault("ch_counts", {})
-        if cnt.get(kind, 0) >= daily_limit:
-            return False
+    hour_ro = (time.gmtime().tm_hour + 2) % 24
+    if not 8 <= hour_ro < 22:
+        return False
+    last = st.setdefault("ch_last", {})
+    if time.time() - last.get(kind, 0) < int(st.get("settings", {}).get("canal_pauza_min", 90)) * 60:
+        return False
+    d = today()
+    if st.get("ch_day") != d:
+        st["ch_day"], st["ch_count"], st["ch_counts"] = d, 0, {}
+    cnt = st.setdefault("ch_counts", {})
+    if daily_limit is not None and cnt.get(kind, 0) >= daily_limit:
+        return False
+    r = tg("sendMessage", chat_id=ch["id"], text=text[:4000], disable_web_page_preview=False)
+    ok = bool(r.get("ok"))
+    if DBX:
+        DBX.log_channel(kind, ok, ref, "" if ok else str(r.get("description") or "fără răspuns"))
+    if ok:
         cnt[kind] = cnt.get(kind, 0) + 1
         st["ch_count"] = sum(cnt.values())
-    r = tg("sendMessage", chat_id=ch["id"], text=text[:4000], disable_web_page_preview=False)
-    return bool(r.get("ok"))
-
-
-def auction_priority(a):
-    """Întâi licitațiile cu reducere anunțată și vehiculele/IT-ul ușor de revândut, apoi cele mai ieftine."""
-    t = a["title"].lower()
-    score = 0
-    m = re.search(r"(\d{2})\s*%", t)
-    if m or "redus" in t:
-        score += 50 + (int(m.group(1)) if m else 0)
-    if any(w in t for w in ("dacia", "autoturism", "auto", "laptop", "calculator", "utilaj", "stivuitor", "scule", "duba", "autoutilitar")):
-        score += 30
-    return (-score, a["price"])
+        last[kind] = time.time()
+        log(f"Canal: postare {kind} publicată ({cnt[kind]}/{daily_limit or '∞'} azi)")
+    else:
+        log(f"Canal: postare {kind} eșuată: {r.get('description') or 'fără răspuns'}")
+    return ok
 
 
 def publish_auctions(st, cfg, pool):
@@ -395,7 +415,7 @@ def publish_auctions(st, cfg, pool):
             uniq.append(a)
     # răspândim postările: cel mult una pe scanare, ca să nu apară toate odată
     a = uniq[0]
-    ok = post_channel(st, f"🏛 Licitație din insolvență\n\n{a['title']}\n💰 Preț de pornire: {fmt(a['price'])} lei\n\n"
+    ok = post_channel(st, ref=a["url"], text=f"🏛 Licitație din insolvență\n\n{a['title']}\n💰 Preț de pornire: {fmt(a['price'])} lei\n\n"
                           f"Detalii și condiții de participare:\n{a['url']}", daily_limit=limit)
     if ok:
         st.setdefault("ch_posted", []).append(a["url"])
@@ -522,7 +542,7 @@ def scan_feeds(cfg, st):
     FEEDS_FILE.write_text(json.dumps(hist), encoding="utf-8")
     for drop, title, price, ref, link in sorted(cands, reverse=True)[:1]:
         if post_channel(st, f"🔥 -{drop}% reducere reală\n\n{title[:150]}\n💰 {price:.2f} lei (de obicei {ref:.2f} lei)\n\n👉 {link}",
-                        daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8)), kind="feed"):
+                        daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8)), kind="feed", ref=link):
             st.setdefault("ch_posted", []).append(link)
 
 
@@ -549,7 +569,7 @@ def scan_shops(cfg, st):
             text = (f"🔥 -{i['disc']}% la {shop['name']}\n\n{i['title']}\n"
                     f"💰 {i['price']:.2f} lei (în loc de {i['old']:.2f} lei)\n\n"
                     f"👉 {affiliate_link(cfg, shop['afiliere'], i['url'])}")
-            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6)), kind="magazine"):
+            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6)), kind="magazine", ref=i["url"]):
                 st.setdefault("ch_posted", []).append(i["url"])
                 sent += 1
         time.sleep(3)
@@ -894,7 +914,9 @@ def stats_text(st):
             f"Precizie: {x['precizie'] if x['precizie'] is not None else '—'}% · fals pozitive: {x['fals_pozitive'] if x['fals_pozitive'] is not None else '—'}%\n"
             f"Cumpărate: {x['cumparate']} · vândute: {x['vandute']}\n"
             f"Profit realizat: {fmt(x['profit_realizat'])} lei (estimat pentru ele: {fmt(x['profit_estimat_vandute'])} lei)\n"
-            "\n/dashboard – raportul complet, ca fișier")
+            + ("\n\nRespinse azi, după motiv:\n" + "\n".join(f"• {r}: {n}" for r, n in DBX.rejection_reasons(1)[:5])
+               if DBX.rejection_reasons(1) else "")
+            + "\n/dashboard – raportul complet, ca fișier")
 
 
 def olx_comparables(cfg, q):
@@ -991,7 +1013,7 @@ def scan_eu_auctions(cfg, st, now=None):
         return 0
     st["eu_last"] = now
     ec = eff_cfg(cfg, st)
-    eur = float(cfg["defaults"].get("eur_to_lei", 5.0))
+    eur = float(ec["defaults"].get("eur_to_lei", 5.0))
     health = Health(st)
     if not health.allowed("tbauctions", now):
         return 0
@@ -1074,6 +1096,37 @@ def scan_eu_auctions(cfg, st, now=None):
         sent += 1
     log(f"Licitații UE: {len(lots)} loturi, {len(cands)} se închid curând, {checked} verificate pe OLX, {sent} alerte.")
     return sent
+
+
+PICKUP_RE = re.compile(r"\b(olx |autovit|auto|masina|atv|moto|motocicleta|scuter|semineu|mobilier|canapea|pick-up|"
+                       r"generator|tractor|remorca|barca|rulota|frigider|masina de spalat|dulap)", re.I)
+
+
+def needs_pickup(search, name):
+    if "ridicare" in search:
+        return bool(search["ridicare"])
+    return bool(search.get("autovit")) or bool(PICKUP_RE.search(name or ""))
+
+
+def model_comparables(cfg, q, budget):
+    """Anunțuri OLX pentru exact modelul identificat; cache 3 zile în baza de date (audit H1)."""
+    if DBX:
+        hit = DBX.cache_get(q)
+        if hit is not None:
+            return hit
+    if budget["left"] <= 0:
+        return []
+    budget["left"] -= 1
+    try:
+        comps, _ = olx_comparables(cfg, q)
+    except Exception as e:
+        log(f"[model {q}] nu am putut citi:", e)
+        return []
+    comps = [{"url": c["url"], "title": c["title"][:120], "price": c["price"], "source": "olx.ro"} for c in comps][:40]
+    if DBX:
+        DBX.cache_put(q, comps)
+    time.sleep(random.uniform(1.5, 2.5))
+    return comps
 
 
 def handle_command(st, cfg, text):
@@ -1271,7 +1324,7 @@ def process_updates(st, cfg):
             imp = st.pop("_last_import", None)
             tg("sendMessage", chat_id=owner, text=reply[:4000], **({"reply_markup": deal_buttons(st, imp)} if imp else {}))
     if st.get("channel") and not st.get("welcome_posted"):
-        if post_channel(st, WELCOME):
+        if post_channel(st, WELCOME, kind="welcome"):
             st["welcome_posted"] = True
             if owner:
                 tg("sendMessage", chat_id=owner, text="📢 Am publicat mesajul de bun venit în canal. De acum postez acolo licitațiile din insolvență (max. 5 pe zi), iar după aprobarea la magazine și ofertele cu linkul tău de afiliat.")
@@ -1382,6 +1435,7 @@ def scan_once(cfg, st):
     channel_pool = []
     deal_queue = []
     health = Health(st)
+    dedicated = {"left": int(defaults.get("cautari_dedicate_pe_scanare", 30))}
     run = {"listings": 0, "new_listings": 0, "price_drops": 0, "analyses": 0, "errors": 0}
     rid = DBX.run_start() if DBX else None
     for search in plan_searches(cfg, st):
@@ -1500,20 +1554,35 @@ def scan_once(cfg, st):
                 continue   # același produs repostat cu alt link
             comps = [{"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source}
                      for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
-            hist_prices = (st["prices"].get(key + "|grupe", {}).get(grp, []) if grouped else hist)[-60:]
+            idt = rident.identify(lst.title)
+            if idt.broken or not idt.identifiable:
+                if DBX:   # respins înainte de preț, cu motiv vizibil în /dashboard (audit M3)
+                    DBX.save_analysis(lst.id, name, name, lst.price, ranalyze.pricing.MarketEstimate(), None, None,
+                                      rscoring.merge(cfg.get("scor"))["versiune"],
+                                      reasons=["produs stricat sau pentru piese" if idt.broken else "produs neidentificabil (fără marcă și model)"])
+                continue
+            # comparabile dintr-o căutare dedicată modelului (audit H1), cache 3 zile
+            if idt.query and dedicated["left"] > 0:
+                comps += model_comparables(cfg, idt.query, dedicated)
             acfg = cfg
             if search.get("min_profit"):   # prag de profit propriu căutării (ex. mașini)
                 sc_c = dict(cfg.get("scor") or {})
                 sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: {"profit_net_min": float(search["min_profit"])}}
-                acfg = {**cfg, "scor": sc_c}
+                acfg = {**acfg, "scor": sc_c}
+            if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
+                acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}
             an = ranalyze.analyze(lst, comps, liquidity=search.get("cerere", "medie"), category=name, cfg=acfg,
-                                  history_prices=hist_prices, query=search.get("q") or name)
+                                  query=search.get("q") or name)
             run["analyses"] += 1
             if not an.profit:
+                if DBX:
+                    DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, None, None,
+                                      rscoring.merge(cfg.get("scor"))["versiune"], reasons=an.blockers or [])
                 continue
             aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score,
                                     rscoring.merge(cfg.get("scor"))["versiune"]) if DBX else None
-            if an.profit.profit_net > 0 and an.score.total >= 60 and not an.identity.high_risk:
+            if (an.profit.profit_net > 0 and an.score.total >= 60 and not an.identity.high_risk and not an.blockers
+                    and not an.estimate.low_confidence):   # /top doar cu estimări sigure (audit M4)
                 add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(an.below_pct),
                                    "profit": round(an.profit.profit_net), "roi": round(an.profit.roi), "dem": dem_icon,
                                    "loc": ad["location"], "url": ad["url"], "score": an.score.total})
@@ -1692,6 +1761,7 @@ def daemon(cfg, minutes):
         process_updates(st, cfg)
         if time.time() >= next_scan:
             next_scan = time.time() + interval
+            update_eur_rate(st)
             n = scan_once(cfg, st)
             scan_shops(cfg, st)
             scan_feeds(cfg, st)

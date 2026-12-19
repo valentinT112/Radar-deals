@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS scan_runs(id INTEGER PRIMARY KEY AUTOINCREMENT, start
 CREATE TABLE IF NOT EXISTS purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id TEXT, title TEXT, price REAL,
   est_resale REAL, est_profit REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS sales(purchase_id INTEGER, price REAL, ts INTEGER);
+CREATE TABLE IF NOT EXISTS comp_cache(q TEXT PRIMARY KEY, ts INTEGER, data TEXT);
+CREATE TABLE IF NOT EXISTS channel_posts(ts INTEGER, kind TEXT, ok INTEGER, ref TEXT, error TEXT);
 """
 
 
@@ -134,7 +136,51 @@ class DB:
         if analysis_id:
             self.c.execute("UPDATE deal_analyses SET alerted=1 WHERE id=?", (analysis_id,))
 
-    def save_analysis(self, listing_id, search, category, price, est, pr, sc, scoring_version, now=None) -> int:
+    def cache_get(self, q, max_age_s=3 * 86400, now=None):
+        r = self.c.execute("SELECT ts, data FROM comp_cache WHERE q=?", (q,)).fetchone()
+        if r and (now or time.time()) - r["ts"] <= max_age_s:
+            return json.loads(r["data"])
+        return None
+
+    def cache_put(self, q, data, now=None):
+        self.c.execute("INSERT OR REPLACE INTO comp_cache VALUES(?,?,?)", (q, int(now or time.time()), json.dumps(data, ensure_ascii=False)))
+        self.c.execute("DELETE FROM comp_cache WHERE ts < ?", (int(time.time() - 7 * 86400),))
+
+    def log_channel(self, kind, ok, ref="", error="", now=None):
+        self.c.execute("INSERT INTO channel_posts VALUES(?,?,?,?,?)", (int(now or time.time()), kind, int(bool(ok)), ref[:300], error[:200]))
+
+    def rejection_reasons(self, days=1, n=10):
+        cut = int(time.time() - days * 86400)
+        cnt = {}
+        for r in self.c.execute("SELECT reasons FROM deal_analyses WHERE ts>=? AND passed=0", (cut,)):
+            for m in json.loads(r["reasons"] or "[]"):
+                k = m.split("(")[0].strip()
+                cnt[k] = cnt.get(k, 0) + 1
+        return sorted(cnt.items(), key=lambda x: -x[1])[:n]
+
+    def recent_rejections(self, n=25):
+        return [dict(r) for r in self.c.execute(
+            """SELECT a.ts, a.search, a.price, a.median, a.n_comparables, a.reasons, l.title, l.url
+               FROM deal_analyses a LEFT JOIN listings l ON l.id=a.listing_id
+               WHERE a.passed=0 AND a.reasons<>'[]' ORDER BY a.ts DESC LIMIT ?""", (n,))]
+
+    def source_performance(self, days=30):
+        cut = int(time.time() - days * 86400)
+        return [dict(r) for r in self.c.execute(
+            """SELECT l.source source, COUNT(*) analize, SUM(a.alerted) alerte,
+                      SUM(CASE WHEN f.action='good' THEN 1 ELSE 0 END) bune,
+                      SUM(CASE WHEN f.action='false' THEN 1 ELSE 0 END) false_,
+                      ROUND(SUM(CASE WHEN a.alerted=1 THEN a.profit_net ELSE 0 END)) profit
+               FROM deal_analyses a LEFT JOIN listings l ON l.id=a.listing_id
+               LEFT JOIN deal_feedback f ON f.analysis_id=a.id AND f.action IN ('good','false')
+               WHERE a.ts>=? GROUP BY l.source ORDER BY alerte DESC""", (cut,))]
+
+    def channel_stats(self, days=1):
+        cut = int(time.time() - days * 86400)
+        return [dict(r) for r in self.c.execute(
+            "SELECT kind, SUM(ok) ok, SUM(1-ok) erori FROM channel_posts WHERE ts>=? GROUP BY kind", (cut,))]
+
+    def save_analysis(self, listing_id, search, category, price, est, pr, sc, scoring_version, now=None, reasons=None) -> int:
         cur = self.c.execute(
             """INSERT INTO deal_analyses(listing_id, ts, search, category, price, median, conservative, upper, n_comparables,
                confidence, evidence_type, profit_net, roi, score, scoring_version, passed, reasons, evidence, assumptions)
@@ -142,7 +188,7 @@ class DB:
             (listing_id, int(now or time.time()), search, category, price, est.median, est.conservative, est.upper, est.used,
              est.confidence, est.evidence_type, pr.profit_net if pr else None, pr.roi if pr else None,
              sc.total if sc else None, scoring_version, int(bool(sc and sc.trece)),
-             json.dumps(sc.motive_respins if sc else [], ensure_ascii=False), json.dumps(est.evidence, ensure_ascii=False),
+             json.dumps(reasons if reasons is not None else (sc.motive_respins if sc else []), ensure_ascii=False), json.dumps(est.evidence, ensure_ascii=False),
              json.dumps(pr.ipoteze if pr else {}, ensure_ascii=False)))
         return cur.lastrowid
 

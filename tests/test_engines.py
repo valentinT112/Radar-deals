@@ -46,7 +46,7 @@ def test_match_distinguishes_configuration_and_brand():
     a = identify.identify("iPhone 14 Pro 128GB")
     assert identify.match(a, identify.identify("Apple iPhone 14 Pro 128 GB"))[0] == "exact"
     kind, conf = identify.match(a, identify.identify("iPhone 14 128GB"))
-    assert kind == "similar" and conf < 0.5           # altă configurație ≠ identic
+    assert kind != "exact"                            # altă configurație ≠ identic
     assert identify.match(a, identify.identify("Samsung Galaxy S23"))[0] == "different"
 
 
@@ -175,4 +175,4 @@ def test_huge_discount_needs_identical_products():
     comps = [{"url": f"https://www.olx.ro/d/oferta/c-ID{i}.html", "title": "Bicicleta Cube Aim Race", "price": p}
              for i, p in enumerate(range(2600, 3200, 50))]
     a = analyze(l, comps, query="bicicleta cube")
-    assert not a.passed and any("posibil alt produs" in m for m in a.score.motive_respins)
+    assert not a.passed and a.score is None and any("prea puține produse identice" in m for m in a.blockers)
