@@ -37,6 +37,8 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 | /feed | adaugi un feed 2Performant |
 | /status | ultima scanare |
 
+**Licitații UE:** alertă 🇪🇺 cu oferta curentă, ora de închidere, costul total estimat (comision + TVA + transport), revânzarea pe OLX și oferta maximă recomandată.
+
 **Limite:**
 - max. 15 alerte pe scanare, 2 pe același produs și 20 pe oră (`/setari ora 10`);
 - canalul public primește doar surse care permit publicarea (insolvență, magazine, feed-uri), niciodată OLX/Autovit.

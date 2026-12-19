@@ -9,6 +9,7 @@ Nu se ocolesc CAPTCHA, autentificări, Cloudflare sau limite de acces.
 | Autovit | ACTIVE | pagini publice permise de robots.txt | nu | idem |
 | licitatii-insolventa.ro | ACTIVE | pagini publice | da | vânzări publice prin lege |
 | Promoții magazine (Noriel, librarie.net) | ACTIVE | pagini publice de promoții | da | linkuri de afiliat 2Performant |
+| Licitații UE: Vavato / Troostwijk / Surplex | ACTIVE | pagini publice de categorii (robots.txt permite /en/c/ și /en/l/) | nu | la 2 ore, loturi care se închid în 30 h, doar cu livrare în RO; comision și TVA estimate; test real 19.12.2026: 274 loturi, 0 erori |
 | Feed-uri 2Performant (9 magazine, ~68k produse) | FEED_AVAILABLE | CSV oficial de afiliat | da | se activează cu `/feed <link>` în bot |
 | eMAG | DISABLED | – | – | colectarea e interzisă; fără feed aprobat |
 | Facebook Marketplace | AUTHORIZATION_REQUIRED | import manual | – | fără API public pentru Marketplace |

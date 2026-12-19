@@ -54,7 +54,7 @@ MAX_ALERTS_PER_RUN = 12
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
-Caut singur, la fiecare 20 de minute. Fiecare anunț primește un Deal Score (0–100) calculat din profitul net, ROI, încrederea în preț, cerere, reducere și stare. Primești doar ce trece toate filtrele din /setari.
+Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și la 2 ore în licitațiile UE (Vavato/Troostwijk). Fiecare anunț primește un Deal Score (0–100) calculat din profitul net, ROI, încrederea în preț, cerere, reducere și stare. Primești doar ce trece toate filtrele din /setari.
 
 🔍 CĂUTĂRI
 /lista – ce caută acum
@@ -943,17 +943,20 @@ def scan_eu_auctions(cfg, st, now=None):
         alerted.pop(k)
     cands = [l for l in reu.ending_soon(lots, es["ore_ramase_max"], now) if l["id"] not in alerted]
     sent = checked = 0
+    memo = {}
     for l in cands:
         if checked >= es["max_verificari_olx"]:
             break
         q = reu.market_query(l["title"])
         if not q:
             continue   # fără marcă + model nu putem compara corect cu OLX
-        checked += 1
-        try:
-            comps, _ = olx_comparables(cfg, q)
-        except Exception:
-            continue
+        if q not in memo:
+            checked += 1
+            try:
+                memo[q] = olx_comparables(cfg, q)[0]
+            except Exception:
+                memo[q] = []
+        comps = memo[q]
         qty = l["qty"]
         landed_eur = reu.landed_cost_eur(l["bid_eur"], es)
         lst = normalize({"url": l["url"], "title": l["title"], "price": landed_eur * eur, "location": f"{l['city']}, {l['country']}"}, "licitatii UE")

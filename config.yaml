@@ -47,6 +47,17 @@ profit:
   reducere_preturi_cerute: 0.10   # prețurile din anunțuri nu sunt vânzări încheiate
   canale: {}                      # suprascrieri de comisioane pe canal
 
+# ---------------- Licitații UE (Vavato / Troostwijk / Surplex) – vezi docs/SOURCE_CAPABILITIES.md ----------------
+# Comisionul și TVA-ul reale apar doar la plasarea ofertei: valorile de mai jos sunt ESTIMĂRI.
+licitatii_ue:
+  activ: true
+  interval_minute: 120
+  ore_ramase_max: 30
+  comision_cumparator_pct: 0.18
+  tva_pct: 0.21
+  transport_eur: 80
+  doar_livrare_ro: true
+
 autopilot:
   # ---- Telefoane & tablete (cerere mare tot anul) ----
   - {q: iphone 16, min_price: 1800, cerere: mare, variants: [pro max, pro, plus, e], exclude: [husa, folie, display, ecran, carcasa]}
