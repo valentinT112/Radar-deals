@@ -1519,6 +1519,10 @@ def scan_once(cfg, st):
                     cur.setdefault(g, []).append(a["price"])  # anunțuri deja văzute, încă active
             ymed = {g: robust_median(gh.get(g, []) + cur.get(g, []))
                     for g in set(gh) | set(cur) if len(gh.get(g, []) + cur.get(g, [])) >= 5}
+        if search.get("ref"):
+            # căutare-țintă cu preț plafonat (E2): pagina are doar prețuri mici, deci referința e mediana pieței
+            # măsurată separat, iar comparabilele vin doar din căutarea dedicată modelului (necapată)
+            median, grouped, ymed = float(search["ref"]), False, {}
         dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
         min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
         pct = float(search.get("deal_pct", pct_global)) + float(s.get("pct_adj", {}).get(name, 0))
@@ -1564,8 +1568,9 @@ def scan_once(cfg, st):
                 continue
             if ad.get("dup_of") and DBX and DBX.already_alerted(ad["dup_of"], lst.price):
                 continue   # același produs repostat cu alt link
-            comps = [{"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source}
-                     for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
+            comps = [] if search.get("ref") else [
+                {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source}
+                for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
             idt = rident.identify(lst.title)
             if idt.broken or not idt.identifiable:
                 if DBX:   # respins înainte de preț, cu motiv vizibil în /dashboard (audit M3)

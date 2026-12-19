@@ -178,3 +178,28 @@ def test_anunt_generates_ad_with_price_and_profit(bot):
     assert "Cumpărat cu 600 lei" in out2 and "profit" in out2
     assert "Nu am produsul" in scanner.handle_command(st, CFG, "/anunt 99")
     assert "ANUNȚ OLX" in scanner.handle_command(st, CFG, "/anunt")
+
+
+TARGET = {"name": "Țintă Bosch GSR", "q": "bosch gsr 18v-55", "ref": 1000, "min_price": 300, "max_price": 750,
+          "cerere": "mare"}
+
+
+def _cheap(i, p):
+    return {"url": f"https://www.olx.ro/d/oferta/t-IDt{i}.html", "title": "Bormasina Bosch GSR 18V-55 2 acumulatori",
+            "price": p, "location": "Pitesti", "promoted": False, "year": "", "km": ""}
+
+
+@pytest.mark.parametrize("with_ref,expected", [(True, 1), (False, 0)])
+def test_target_search_uses_market_reference(bot, monkeypatch, with_ref, expected):
+    """O căutare plafonată la preț vede doar anunțuri ieftine: fără „ref”, mediana paginii e prea mică și nu
+    se găsește nimic; cu „ref”, comparabilele vin din căutarea dedicată (piața întreagă)."""
+    st, page, sent = bot
+    monkeypatch.setattr(scanner, "olx_comparables", lambda cfg, q: (market(), None))
+    t = dict(TARGET) if with_ref else {k: v for k, v in TARGET.items() if k != "ref"}
+    cfg = {**CFG, "searches": [t]}
+    page["ads"] = [_cheap(i, p) for i, p in enumerate([700, 720, 690, 710, 740, 730])]
+    scanner.scan_once(cfg, st)                       # prima trecere: învață
+    page["ads"] = page["ads"] + [_cheap(99, 600)]
+    scanner.scan_once(cfg, st)
+    assert len(alerts(sent)) == expected
+    assert "max_price" in t and "filter_float_price:to%5D=750" in scanner.build_url(t, st["settings"])
