@@ -21,7 +21,8 @@ pct = int(cfg["defaults"].get("deal_pct", 20))
 stats = collections.Counter()
 reasons = collections.Counter()
 exact_counts, scores = [], []
-budget = {"left": 60}
+budget = {"left": 250}
+with_ded, page_only = [], []
 for sr in pick:
     name = sr.get("name") or sr.get("q")
     url = s.build_url(sr, {"zona": ""})
@@ -49,12 +50,15 @@ for sr in pick:
         if not l or idt.broken or not idt.identifiable:
             reasons["stricat" if idt.broken else "neidentificabil"] += 1
             continue
-        comps = page + (s.model_comparables(cfg, idt.query, budget) if idt.query else [])
+        ded = s.model_comparables(cfg, idt.query, budget) if idt.query else []
+        comps = page + ded
+        page_only.append(ra.analyze(l, page, category=name, cfg=cfg).estimate.used)
         acfg = cfg
         if s.needs_pickup(sr, name):
             acfg = {**cfg, "profit": {**cfg["profit"], "curier": 0}}
         an = ra.analyze(l, comps, liquidity=sr.get("cerere", "medie"), category=name, cfg=acfg)
         exact_counts.append(an.estimate.used)
+        with_ded.append(an.estimate.used)
         if not an.profit:
             reasons["prea puține identice"] += 1
             continue
@@ -73,4 +77,7 @@ if exact_counts:
 if scores:
     sc = sorted(scores)
     print("SCOR candidați p50/p90/max:", sc[len(sc) // 2], sc[int(len(sc) * .9) - 1 if len(sc) > 1 else 0], sc[-1])
-print("căutări dedicate folosite:", 60 - budget["left"])
+print("căutări dedicate folosite:", 250 - budget["left"])
+if page_only:
+    print(f"IDENTICE: doar din pagina largă mediană {statistics.median(page_only)} (≥5: {sum(x >= 5 for x in page_only)}/{len(page_only)}); "
+          f"cu căutare dedicată mediană {statistics.median(with_ded)} (≥5: {sum(x >= 5 for x in with_ded)}/{len(with_ded)})")
