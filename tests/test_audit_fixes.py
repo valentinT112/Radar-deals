@@ -119,3 +119,21 @@ def test_bnr_rate(monkeypatch):
     scanner.update_eur_rate(st)
     assert st["eur_rate"]["value"] == 4.9765
     assert scanner.eff_cfg({"defaults": {"eur_to_lei": 5}}, st)["defaults"]["eur_to_lei"] == 4.9765
+
+
+def test_publish_auctions_runs(monkeypatch):
+    """Regresie 19.12.2026: auction_priority fusese șters din greșeală și daemonul cădea la prima scanare."""
+    posted = []
+    monkeypatch.setattr(scanner, "post_channel", lambda st, **k: posted.append(k) or True)
+    st = {"channel": {"id": -1}}
+    scanner.publish_auctions(st, {"defaults": {}}, [{"url": "u1", "title": "Autoturism Dacia redus 30%", "price": 100},
+                                                    {"url": "u2", "title": "Birou", "price": 50}])
+    assert posted and posted[0]["ref"] == "u1"
+
+
+def test_no_undefined_names():
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-m", "pyflakes", "scanner.py", "radar"], capture_output=True, text=True)
+    bad = [l for l in r.stdout.splitlines() if "undefined name" in l]
+    assert not bad, bad

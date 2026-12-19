@@ -404,6 +404,18 @@ def post_channel(st, text, daily_limit=None, kind="licitatii", ref=""):
     return ok
 
 
+def auction_priority(a):
+    """Întâi licitațiile cu reducere anunțată și vehiculele/IT-ul ușor de revândut, apoi cele mai ieftine."""
+    t = a["title"].lower()
+    score = 0
+    m = re.search(r"(\d{2})\s*%", t)
+    if m or "redus" in t:
+        score += 50 + (int(m.group(1)) if m else 0)
+    if any(w in t for w in ("dacia", "autoturism", "auto", "laptop", "calculator", "utilaj", "stivuitor", "scule", "duba", "autoutilitar")):
+        score += 30
+    return (-score, a["price"])
+
+
 def publish_auctions(st, cfg, pool):
     limit = int(cfg.get("defaults", {}).get("canal_licitatii_pe_zi", 5))
     if not st.get("channel") or not pool:
