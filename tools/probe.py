@@ -4,7 +4,11 @@ for host in ("www.vavato.com", "www.troostwijkauctions.com"):
     h = requests.get(f"https://{host}/en", headers=UA, timeout=30).text
     nd = json.loads(re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', h, re.S).group(1))
     legal = nd["props"]["pageProps"]["appSettings"]["appData"].get("footerLegalLinks", [])
-    links = [(l.get("title"), (l.get("link") or {}).get("url") if isinstance(l.get("link"), dict) else l.get("link")) for l in legal]
+    print(" structura:", json.dumps(legal[0])[:400])
+    links = []
+    for l in legal:
+        found = re.findall(r'"(?:url|href|path|slug)"\s*:\s*"([^"]+)"', json.dumps(l))
+        links.append((l.get("title"), found[0] if found else None))
     print(host, "linkuri legale:", links)
     for title, url in links:
         if not url: continue
