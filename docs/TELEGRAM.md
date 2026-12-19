@@ -1,0 +1,42 @@
+# Telegram
+
+Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul răspunde doar proprietarului.
+
+**Alertă:**
+- clasa și scorul; titlul; sursa și căutarea;
+- prețul (și cel vechi, la scăderi);
+- revânzarea prudentă, mediana și pragul de sus;
+- profitul net, ROI și prețul maxim de plătit;
+- încrederea și numărul de comparabile; produsul identificat, starea și accesoriile;
+- locația, costurile incluse, riscurile și linkul.
+
+**Butoane:**
+- 👍 Bun;
+- 👎 Fals, apoi motivul: preț greșit, fals/suspect, cerere slabă, deteriorat, duplicat, profit mic, identificare greșită, altul;
+- ⭐ Salvez (`/salvate`);
+- 🛒 Cumpărat: intră în jurnal cu profitul estimat; `/vandut N PREȚ` înregistrează profitul realizat;
+- 🙈 Ignor.
+
+**Comenzi:**
+
+| Comandă | Ce face |
+|---|---|
+| /start, /ajutor, /help | ajutor |
+| /top | top 10 al zilei |
+| /stats | statistici |
+| /surse, /sources | starea surselor |
+| /salvate, /watchlist | ofertele salvate |
+| /pauza, /pause · /porneste, /resume | oprești sau pornești alertele |
+| /setari, /settings | pragurile alertelor |
+| /dashboard | raportul HTML, trimis ca fișier |
+| /import | analiză manuală |
+| /pret, /palet | calculatorul de prețuri și paleți |
+| /cauta, /lista, /sterge | căutările tale |
+| /prag, /zona, /pilot | reducere minimă, zonă, pilot automat |
+| /cumparat, /vandut, /profit | jurnalul de profit |
+| /feed | adaugi un feed 2Performant |
+| /status | ultima scanare |
+
+**Limite:**
+- max. 15 alerte pe scanare, 2 pe același produs și 20 pe oră (`/setari ora 10`);
+- canalul public primește doar surse care permit publicarea (insolvență, magazine, feed-uri), niciodată OLX/Autovit.

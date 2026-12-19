@@ -8,7 +8,7 @@ zona: ""               # "" = toată România. Din Telegram: /zona pitesti 50 sa
 raza_km: 50
 
 defaults:
-  deal_pct: 30                 # SUPER deal = cel puțin 30% sub prețul obișnuit (/prag 35)
+  deal_pct: 20                 # SUPER deal = cel puțin 30% sub prețul obișnuit (/prag 35)
   min_profit: 200              # și cel puțin 200 lei profit posibil
   skip_promoted: true
   eur_to_lei: 5.0
@@ -17,7 +17,8 @@ defaults:
   canal_magazine_pe_zi: 6
   canal_feed_pe_zi: 8           # reduceri din feed-urile 2Performant pe zi
   feed_scadere_min: 20          # % minim de scădere reală a prețului       # câte reduceri din magazinele partenere se publică pe zi în canal      # câte licitații din insolvență se publică pe zi în canal
-  max_cautari_pe_rulare: 80    # repo public: verifică toate produsele la fiecare rulare
+  max_cautari_pe_rulare: 80
+  max_alerte_pe_ora: 20    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
 ai:
@@ -29,6 +30,23 @@ ai:
 # cerere: mare 🟢 (se vinde în zile) · medie 🟡 · mica 🟠 (durează)
 # Top 10 zilnic e ordonat după profit × cerere.
 # ------------------------------------------------------------
+# ---------------- Deal Score și profit (vezi docs/SCORING_ENGINE.md) ----------------
+# Praguri calibrate pe 447 de anunțuri reale (19.12.2026): cu scor 80 + încredere 70% nu trecea niciun anunț,
+# fiindcă OLX are doar prețuri cerute și ~8 comparabile potrivite pe căutare. Se schimbă și din Telegram: /setari
+scor:
+  versiune: 1
+  ponderi: {profit: 30, roi: 20, incredere: 15, lichiditate: 15, avantaj: 10, stare: 10}
+  saturatie: {profit_lei: 1500, roi_pct: 100, avantaj_pct: 50}
+  praguri: {profit_net_min: 100, roi_min: 25, incredere_min: 0.5, scor_min: 70}
+  categorii: {}
+profit:
+  canal: olx                      # unde revinzi: olx, olx_livrare, facebook, vinted, emag_marketplace
+  transport: 50                   # lei, drumul până la vânzător
+  reparatii: 0
+  rezerva_risc_pct: 0.05          # 5% din revânzare, pentru surprize
+  reducere_preturi_cerute: 0.10   # prețurile din anunțuri nu sunt vânzări încheiate
+  canale: {}                      # suprascrieri de comisioane pe canal
+
 autopilot:
   # ---- Telefoane & tablete (cerere mare tot anul) ----
   - {q: iphone 16, min_price: 1800, cerere: mare, variants: [pro max, pro, plus, e], exclude: [husa, folie, display, ecran, carcasa]}
