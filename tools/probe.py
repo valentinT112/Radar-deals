@@ -1,23 +1,24 @@
-import re, json, requests
-UA = {"User-Agent": "Mozilla/5.0 (compatible; RadarDeals/1.0; uz personal)"}
-def nd(u):
-    t = requests.get(u, headers=UA, timeout=30).text
-    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', t, re.S)
-    return json.loads(m.group(1)) if m else None
-d = nd("https://www.vavato.com/en/c/household-equipment/c18fad6d-7f6c-4785-bc21-f7f2d894b53f")
-cats = d["props"]["pageProps"]["menuCategories"]
-for c in cats:
-    print("CAT", c.get("title"), c.get("slug") or c.get("id"), "| copii:", [ (x.get("title"), x.get("slug")) for x in (c.get("children") or [])][:12])
-lots = d["props"]["pageProps"]["lotsData"]
-print("lotsData chei:", list(lots.keys()))
-r0 = lots["results"][0]
-print("exemplu structură lot (fără titlu):", json.dumps({k: (v if k not in ("title", "description", "image") else "…") for k, v in r0.items()})[:900])
-slug = r0["urlSlug"]
-L = nd(f"https://www.vavato.com/en/l/{slug}")
-pp = L["props"]["pageProps"] if L else {}
-s = json.dumps(pp)
-for kw in ("premium", "Premium", "vat", "VAT", "fee", "Fee", "additionalCost", "costs", "handling", "transport", "shipping", "delivery"):
-    idx = [m.start() for m in re.finditer(kw, s)][:3]
-    for i in idx:
-        print(f"  [{kw}]", s[max(0, i - 150): i + 200].replace("\n", " "))
-print("lot pageProps chei:", list(pp.keys())[:40])
+import time, yaml, collections
+import scanner as s
+from radar import eu_auctions as reu
+cfg = yaml.safe_load(open("config.yaml"))
+s.TOKEN = None
+out = []
+s.send = lambda st, text, buttons=None: out.append(text)
+orig = reu.parse_lot_delivery
+dl = collections.Counter()
+def spy(nd):
+    r = orig(nd); dl["RO" if "RO" in r["delivery"] else ("ridicare" if r["pickup_only"] else "alte țări")] += 1; return r
+reu.parse_lot_delivery = spy
+scores = []
+orig_an = s.ranalyze.analyze
+def an_spy(*a, **k):
+    r = orig_an(*a, **k)
+    if r.score: scores.append((r.score.total, round(r.estimate.confidence, 2), round(r.profit.profit_net), r.passed))
+    return r
+s.ranalyze.analyze = an_spy
+st = {"settings": {}}
+t = time.time(); n = s.scan_eu_auctions(cfg, st); print(f"durată {time.time()-t:.0f}s, alerte {n}")
+print("livrare la loturile care au trecut filtrele:", dict(dl))
+print("analize (scor, încredere, profit, trece):", sorted(scores, reverse=True)[:15])
+print("sănătate:", st.get("source_health", {}).get("tbauctions"))

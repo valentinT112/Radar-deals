@@ -26,6 +26,7 @@ from bs4 import BeautifulSoup
 
 from radar import analyze as ranalyze
 from radar import dashboard as rdash
+from radar import eu_auctions as reu
 from radar import identify as rident
 from radar import scoring as rscoring
 from radar.db import DB, encrypt, decrypt
@@ -907,6 +908,96 @@ def import_cmd(st, cfg, args):
             + f"\n\n{verdict}\nComparabile: {search_url}")
 
 
+def scan_eu_auctions(cfg, st, now=None):
+    """Licitații UE (Vavato/Troostwijk): loturi care se închid curând, cost total estimat vs. prețul de pe OLX."""
+    es = reu.settings(cfg)
+    now = now or time.time()
+    if not es["activ"] or now - st.get("eu_last", 0) < es["interval_minute"] * 60:
+        return 0
+    st["eu_last"] = now
+    ec = eff_cfg(cfg, st)
+    eur = float(cfg["defaults"].get("eur_to_lei", 5.0))
+    health = Health(st)
+    if not health.allowed("tbauctions", now):
+        return 0
+    lots, seen_ids = [], set()
+    for c in es["categorii"]:
+        url = reu.category_url(c["slug"])
+        if not allowed_by_robots(url):
+            continue
+        try:
+            got = reu.parse_category(reu.next_data(fetch(url)) or {})
+        except Exception as e:
+            log(f"[UE {c['nume']}] eroare:", e)
+            health.failure("tbauctions", e)
+            continue
+        health.success("tbauctions", len(got))
+        for l in got:
+            if l["id"] not in seen_ids:
+                seen_ids.add(l["id"])
+                l["cat"] = c["nume"]
+                lots.append(l)
+        time.sleep(random.uniform(2.5, 4))
+    alerted = st.setdefault("eu_alerted", {})
+    for k in [k for k, v in alerted.items() if v.get("end", 0) < now]:
+        alerted.pop(k)
+    cands = [l for l in reu.ending_soon(lots, es["ore_ramase_max"], now) if l["id"] not in alerted]
+    sent = checked = 0
+    for l in cands:
+        if checked >= es["max_verificari_olx"]:
+            break
+        q = clean_query(re.sub(r"\(\d+\s*x\)", " ", l["title"], flags=re.I))
+        if len(q) < 4:
+            continue
+        checked += 1
+        try:
+            comps, _ = olx_comparables(cfg, q)
+        except Exception:
+            continue
+        qty = l["qty"]
+        landed_eur = reu.landed_cost_eur(l["bid_eur"], es)
+        lst = normalize({"url": l["url"], "title": l["title"], "price": landed_eur * eur, "location": f"{l['city']}, {l['country']}"}, "licitatii UE")
+        if not lst:
+            continue
+        scomps = [{**x, "price": x["price"] * qty} for x in comps]   # lot cu mai multe bucăți: valoarea pe lot
+        an = ranalyze.analyze(lst, scomps, liquidity="medie" if qty == 1 else "mica", category="Licitații UE", cfg=ec)
+        time.sleep(random.uniform(1.5, 2.5))
+        if not an.profit or not an.passed:
+            continue
+        try:
+            det = reu.parse_lot_delivery(reu.next_data(fetch(l["url"])) or {})
+        except Exception:
+            det = {"delivery": [], "pickup_only": True}
+        if es["doar_livrare_ro"] and "RO" not in det["delivery"]:
+            continue
+        hours = max(0, round((l["end"] - now) / 3600, 1))
+        maxbid = reu.max_bid_eur(an.profit.pret_maxim_recomandat / eur, es)
+        pr, est = an.profit, an.estimate
+        text = "\n".join([
+            f"🇪🇺 LICITAȚIE UE · {an.score.clasa} · scor {an.score.total}/100",
+            l["title"][:150], f"🏷 {l['cat']} · {qty} buc." if qty > 1 else f"🏷 {l['cat']}",
+            f"🔨 Oferta curentă: {fmt(l['bid_eur'])} € ({l['bids']} oferte) · se închide în {hours} h – prețul final va crește",
+            f"💶 Cost total estimat: {fmt(landed_eur * eur)} lei (comision {round(es['comision_cumparator_pct'] * 100)}% + TVA "
+            f"{round(es['tva_pct'] * 100)}% + transport {fmt(es['transport_eur'])} € – estimări, verifică la ofertare)",
+            f"🎯 Revânzare prudentă pe OLX: {fmt(est.conservative)} lei · {est.used} comparabile · încredere {round(est.confidence * 100)}%",
+            f"📈 Profit net ~{fmt(pr.profit_net)} lei · ROI {pr.roi:.0f}%",
+            f"✋ Ofertă maximă recomandată: {fmt(maxbid)} €",
+            f"📍 {l['city']}, {l['country']} · livrare în: {', '.join(det['delivery']) or 'doar ridicare'}",
+            l["url"]])
+        aid = None
+        if DBX:
+            DBX.upsert_listing(lst)
+            aid = DBX.save_analysis(lst.id, "licitatii UE", "Licitații UE", lst.price, est, pr, an.score,
+                                    rscoring.merge(ec.get("scor"))["versiune"])
+            DBX.mark_alerted(lst.id, lst.price, aid)
+        send(st, text, deal_buttons(st, {"n": "Licitații UE", "l": lst.id, "a": aid, "t": l["title"][:60], "p": round(lst.price),
+                                         "u": l["url"], "r": est.conservative, "pr": pr.profit_net}))
+        alerted[l["id"]] = {"end": l["end"], "bid": l["bid_eur"]}
+        sent += 1
+    log(f"Licitații UE: {len(lots)} loturi, {len(cands)} se închid curând, {checked} verificate pe OLX, {sent} alerte.")
+    return sent
+
+
 def handle_command(st, cfg, text):
     s = st["settings"]
     parts = text.strip().split()
@@ -1524,6 +1615,10 @@ def daemon(cfg, minutes):
             n = scan_once(cfg, st)
             scan_shops(cfg, st)
             scan_feeds(cfg, st)
+            try:
+                scan_eu_auctions(cfg, st)
+            except Exception as e:
+                log("Licitații UE: eroare", e)
             maybe_send_digest(st, cfg)
             save_state(st)
             git_save()
