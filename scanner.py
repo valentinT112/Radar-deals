@@ -612,7 +612,7 @@ def palet_text(st, cfg, text):
                    f"({round(p / cost * 100)}%) · {verdict}")
         out.append("(adaugă transportul și TVA-ul la cost dacă nu sunt incluse)")
     out.append("\n💎 Cele mai valoroase:")
-    out += [f"• {qty}× {orig[:40]} ≈ {fmt(med)} lei" for _, qty, orig, med in rows[:10]]
+    out += [f"• {qty}× {orig[:40]} ≈ {fmt(med)} lei/buc" for _, qty, orig, med in rows[:10]]
     if unknown:
         out.append(f"\n❔ Fără preț pe OLX ({len(unknown)}): " + "; ".join(u[:25] for u in unknown[:8]))
     return "\n".join(out)
