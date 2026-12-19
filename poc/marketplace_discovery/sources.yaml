@@ -1,0 +1,91 @@
+# PoC Radar Deals – sursele de descoperire. Fiecare sursă se poate porni/opri cu `enabled`.
+# method:
+#   native       – căutarea publică a site-ului, permisă de robots.txt (doar OLX/Autovit; aceeași metodă ca botul)
+#   official_api – API oficial al marketplace-ului (necesită cont de dezvoltator și cheie)
+#   search_api   – rezultate indexate de un motor de căutare, prin API plătit (titlu, link, fragment)
+#   index_only   – doar prin search_api; pagina NU se deschide automat (link neverificat)
+#   disabled     – nicio metodă permisă
+# Verificat pe 19.12.2026 din GitHub Actions (robots.txt + o cerere pe pagina de căutare).
+
+sources:
+  olx.ro:
+    enabled: true
+    method: native
+    country: RO
+    currency: RON
+    note: "robots.txt permite /oferte/; botul folosește deja această metodă. API-ul oficial OLX Partner gestionează DOAR anunțurile proprii."
+  autovit.ro:
+    enabled: false
+    method: native
+    country: RO
+    currency: EUR
+    note: "robots.txt permite; doar vehicule – nu intră în cele 6 categorii de test."
+  vinted.ro:
+    enabled: true
+    method: index_only
+    country: RO
+    currency: RON
+    note: "Termenii interzic boții; API-ul oficial e doar pentru vânzători Pro aprobați. Indexat de motoare (search=yes)."
+  facebook.com/marketplace:
+    enabled: false
+    method: disabled
+    country: RO
+    currency: RON
+    note: "robots.txt interzice tot pentru *; cere autentificare. Rezultatele indexate sunt mai ales din SUA/alte țări."
+  publi24.ro:
+    enabled: true
+    method: index_only
+    country: RO
+    currency: RON
+    note: "robots.txt interzice /anunturi/?; paginile de căutare apar totuși în motoare, adesea vechi."
+  okazii.ro:
+    enabled: true
+    method: index_only
+    country: RO
+    currency: RON
+    note: "Exclus anterior din bot; rezultatele indexate sunt mai ales oferte de magazine (Flanco, Badabum), nu second-hand."
+  ebay:
+    enabled: true
+    method: official_api
+    country: EU/US
+    currency: EUR
+    note: "Browse API (item_summary/search), 5.000 apeluri/zi implicit; producția Buy API cere aprobare eBay. Pagini /sch/ interzise în robots.txt."
+  kleinanzeigen.de:
+    enabled: true
+    method: index_only
+    country: DE
+    currency: EUR
+    note: "Exclus anterior din bot; fără API public. Paginile de căutare sunt indexate și actuale."
+  wallapop.com:
+    enabled: true
+    method: index_only
+    country: ES
+    currency: EUR
+    note: "403 de pe server (CloudFront). Anunțurile individuale sunt indexate, cu preț în date structurate."
+  leboncoin.fr:
+    enabled: true
+    method: index_only
+    country: FR
+    currency: EUR
+    note: "DataDome 403; termenii interzic roboții fără acord scris. Anunțurile individuale sunt indexate."
+
+search_providers:
+  brave:
+    enabled: true
+    env: BRAVE_API_KEY
+    usd_per_1000: 5.0
+    free_usd_per_month: 5.0
+  serpapi:
+    enabled: false
+    env: SERPAPI_KEY
+    usd_per_1000: 15.0      # planul Developer: 75 $ / 5.000 căutări
+
+cache:
+  path: data/poc_discovery_cache.db
+  search_ttl_hours: 24
+  listing_ttl_hours: 6
+
+fx_to_ron:
+  RON: 1.0
+  EUR: 5.09
+  USD: 4.35
