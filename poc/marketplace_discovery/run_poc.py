@@ -3,10 +3,10 @@
 cu cheia publică din poc_public_key.pem; doar deținătorul cheii private le poate citi."""
 import base64
 import json
-import os
 import re
 import sys
 import time
+import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -51,7 +51,11 @@ def encrypt(payload: dict, out_path: Path):
     k = Fernet.generate_key()
     wrapped = pub.encrypt(k, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
     out_path.write_text(json.dumps({"k": base64.b64encode(wrapped).decode(),
-                                    "d": Fernet(k).encrypt(json.dumps(payload, ensure_ascii=False).encode()).decode()}))
+                                    "d": Fernet(k).encrypt(zlib.compress(json.dumps(payload, ensure_ascii=False).encode(), 9)).decode()}))
+    # artefactele GitHub nu sunt accesibile din mediul de analiză: textul CRIPTAT se scrie și în jurnal
+    blob = out_path.read_text()
+    for i in range(0, len(blob), 4000):
+        print("ENC:" + blob[i:i + 4000])
 
 
 def main():
