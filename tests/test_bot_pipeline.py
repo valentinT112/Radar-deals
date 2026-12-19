@@ -161,3 +161,20 @@ def test_tg_respects_429(monkeypatch):
     monkeypatch.setattr(scanner.requests, "post", lambda *a, **k: R(seq.pop(0)))
     monkeypatch.setattr(scanner.time, "sleep", waits.append)
     assert scanner.tg("sendMessage", chat_id=1, text="x")["ok"] and waits == [3]
+
+
+def test_nice_price():
+    assert [scanner.nice_price(x) for x in (2999, 3000, 2950, 1499, 700, 145, 99)] == [2990, 2990, 2950, 1490, 690, 140, 95]
+
+
+def test_anunt_generates_ad_with_price_and_profit(bot):
+    st, page, sent = bot
+    st["settings"]["zona"] = "pitesti"
+    out = scanner.handle_command(st, CFG, "/anunt Bormasina Bosch GSR 18V-55, cu cutie si 2 acumulatori, ca noua")
+    assert "Pune-l la:" in out and "TITLU (copiază):" in out and "DESCRIERE (copiază):" in out
+    assert "Pitesti" in out and "cutie" in out
+    scanner.handle_command(st, CFG, "/cumparat 600 Bormasina Bosch GSR 18V-55")
+    out2 = scanner.handle_command(st, CFG, f"/anunt {len(st['jurnal'])}")
+    assert "Cumpărat cu 600 lei" in out2 and "profit" in out2
+    assert "Nu am produsul" in scanner.handle_command(st, CFG, "/anunt 99")
+    assert "ANUNȚ OLX" in scanner.handle_command(st, CFG, "/anunt")

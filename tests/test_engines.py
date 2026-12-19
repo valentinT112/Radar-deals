@@ -141,3 +141,8 @@ def test_category_threshold_override():
 def test_classification_bands():
     assert scoring.classify(95).startswith("🔥🔥") and scoring.classify(85).startswith("🔥 ")
     assert scoring.classify(72).startswith("👀") and scoring.classify(50) == "Slab"
+
+
+def test_ca_noua_is_not_new():
+    assert identify.identify("Bormasina Bosch, ca noua").condition == "ca_nou"
+    assert identify.identify("Bormasina Bosch noua sigilata").condition == "nou"

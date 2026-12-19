@@ -22,8 +22,8 @@ MULTI = {"black decker": "black+decker", "can am": "can-am", "maxi cosi": "maxi-
 
 CONDITION = [  # ordinea contează: prima potrivire câștigă
     ("defect", r"\b(defect\w*|nu (porneste|functioneaza)|pentru piese|piese|dezmembr\w*|blocat\w*|icloud|spart\w*|ars\w*)\b"),
-    ("nou", r"\b(nou(a|t)?|sigilat\w*|nedesfacut\w*|in tipla|cu eticheta)\b"),
     ("ca_nou", r"\b(ca nou(a)?|impecabil\w*|stare perfecta|fara urme)\b"),
+    ("nou", r"\b(nou(a|t)?|sigilat\w*|nedesfacut\w*|in tipla|cu eticheta)\b"),
     ("folosit", r"\b(folosit\w*|second|utilizat\w*|uzat\w*)\b"),
 ]
 RISKS = {

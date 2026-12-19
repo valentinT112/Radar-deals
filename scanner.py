@@ -80,6 +80,8 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /import LINK – analizez un anunț OLX/Autovit
 /import 2500 iPhone 14 Pro – orice produs (Facebook, Vinted, licitații)
 /pret bormasina bosch gsr 18v – cât se vinde pe OLX
+/anunt iPhone 14 Pro 128GB, ca nou, cutie – anunț OLX gata de copiat, cu preț
+/anunt 3 – anunț pentru produsul nr. 3 din jurnal, cu profitul
 /palet 5200 + lista de produse (sau fișier CSV cu legenda „/palet 5200”)
 
 📒 JURNAL
@@ -628,6 +630,79 @@ def pret_text(st, cfg, q):
             f"👉 Merită dacă îl iei sub {fmt(med * 0.6)} lei (îți rămâne loc de profit + transport)\n{link}")
 
 
+COND_LABEL = {"nou": "nou, sigilat", "ca_nou": "ca nou, fără urme de utilizare", "folosit": "folosit, în stare bună de funcționare",
+              "defect": "defect / pentru piese", "necunoscut": "folosit, funcțional"}
+
+
+def nice_price(x):
+    """Preț „rotund” de anunț, puțin sub prag: 2.990, 1.490, 690, 140, 95."""
+    if x < 100:
+        return int(x // 5 * 5)
+    v = int(x // 10 * 10)
+    return v - 10 if v % 100 == 0 else v
+
+
+def anunt_text(st, cfg, args):
+    """/anunt TITLU [, detalii] sau /anunt N (produsul nr. N din jurnal): anunț OLX gata de copiat, cu preț din piață."""
+    if not args:
+        return ("📝 ANUNȚ OLX\n/anunt iPhone 14 Pro 128GB, ca nou, cutie si factura\n"
+                "/anunt 3 – pentru produsul nr. 3 din jurnal (/profit), cu profitul la prețul recomandat")
+    bought = None
+    if len(args) == 1 and args[0].isdigit():
+        j = st.get("jurnal", [])
+        i = int(args[0])
+        if not 1 <= i <= len(j):
+            return f"Nu am produsul nr. {i} în jurnal. Vezi lista cu /profit."
+        bought = j[i - 1]
+        text = bought["ce"]
+    else:
+        text = " ".join(args)
+    title_part, _, details = text.partition(",")
+    idt = rident.identify(text)
+    q = clean_query(title_part)
+    if len(q) < 3:
+        return "Scrie produsul, de ex: /anunt Bormasina Bosch GSR 18V-55, 2 acumulatori"
+    try:
+        comps, link = olx_comparables(cfg, q)
+    except Exception as e:
+        return f"Nu am putut citi OLX acum ({e}). Încearcă din nou peste câteva minute."
+    lst = normalize({"url": link, "title": title_part.strip(), "price": 1}, "anunt")
+    an = ranalyze.analyze(lst, comps, cfg=eff_cfg(cfg, st)) if lst else None
+    est = an.estimate if an else None
+    if not est or not est.median:
+        return f"🔎 Prea puține anunțuri comparabile pe OLX pentru „{q}” ca să recomand un preț.\n{link}"
+    cond = idt.condition
+    factor = {"nou": 1.05, "ca_nou": 1.0, "folosit": 0.95, "necunoscut": 0.95, "defect": 0.45}[cond]
+    listed = nice_price(est.median * factor)
+    floor = nice_price(est.conservative * (factor if cond == "defect" else 1))
+    floor = min(floor, listed)
+    title = " ".join(w if w.isupper() or any(c.isdigit() for c in w) else w.capitalize() for w in title_part.split())[:70]
+    zona = (st.get("settings", {}).get("zona") or cfg.get("zona") or "").title()
+    lines = [f"{title} – {COND_LABEL[cond]}.", ""]
+    if details.strip():
+        lines += [details.strip().rstrip(".").capitalize() + ".", ""]
+    if idt.accessories:
+        lines.append("Se oferă cu: " + ", ".join(idt.accessories) + ".")
+    if idt.missing:
+        lines.append("Nu are: " + ", ".join(idt.missing) + ".")
+    lines += ["Funcționează perfect, se poate testa la predare." if cond != "defect" else "Vândut ca atare, pentru piese sau reparații.",
+              f"Predare personală{' în ' + zona if zona else ''} sau livrare prin OLX (plata la primire).",
+              "Răspund rapid la mesaje. Prețul e ușor negociabil la ridicare."]
+    ad = "\n".join(lines)
+    out = [f"📝 ANUNȚ OLX · {est.used} anunțuri comparabile · încredere {round(est.confidence * 100)}%"
+           + (" ⚠️ puține date" if est.low_confidence else ""),
+           f"💰 Pune-l la: {fmt(listed)} lei (mediana pieței: {fmt(est.median)} lei)",
+           f"🤝 Nu coborî sub: {fmt(floor)} lei · vânzare rapidă: {fmt(nice_price(est.median * 0.9 * factor))} lei"]
+    if bought:
+        pr = listed - bought["cumparat"]
+        out.append(f"📒 Cumpărat cu {fmt(bought['cumparat'])} lei → profit ~{'+' if pr >= 0 else ''}{fmt(pr)} lei la prețul recomandat, "
+                   f"{'+' if floor - bought['cumparat'] >= 0 else ''}{fmt(floor - bought['cumparat'])} lei la minim")
+    out += ["", "TITLU (copiază):", title, "", "DESCRIERE (copiază):", ad, "",
+            "Sfat: pune 6–8 poze la lumină naturală, prima cu produsul întreg; republică anunțul după 3–4 zile dacă nu se vinde.",
+            f"Comparabile: {link}"]
+    return "\n".join(out)
+
+
 def palet_text(st, cfg, text):
     lines = text.splitlines()
     head = lines[0].split()
@@ -1074,6 +1149,8 @@ def handle_command(st, cfg, text):
                                            for i, w in enumerate(wl[-15:], 1)) + "\n\n/salvate sterge – golește lista"
     if cmd in ("/setari", "/settings"):
         return settings_cmd(st, cfg, args)
+    if cmd == "/anunt":
+        return anunt_text(st, cfg, args)
     if cmd == "/import":
         return import_cmd(st, cfg, args)
     if cmd == "/pause":
@@ -1187,7 +1264,7 @@ def process_updates(st, cfg):
                 send_document(owner, f"radar-dashboard-{time.strftime('%Y%m%d-%H%M')}.html", html_doc.encode("utf-8"),
                               "📊 Dashboard Radar Deals. Deschide fișierul în browser.")
                 continue
-            if text.lower().startswith("/import") and len(text.split()) > 1:
+            if text.lower().startswith(("/import", "/anunt")) and len(text.split()) > 1:
                 tg("sendMessage", chat_id=owner, text="⏳ Analizez și caut comparabile pe OLX...")
             st.pop("_last_import", None)
             reply = handle_command(st, cfg, text)
