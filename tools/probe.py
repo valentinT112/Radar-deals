@@ -12,7 +12,7 @@ for host in ("www.vavato.com", "www.troostwijkauctions.com"):
     print(host, "linkuri legale:", links)
     for title, url in links:
         if not url: continue
-        u = url if url.startswith("http") else f"https://{host}{url}"
+        u = url if url.startswith("http") else f"https://{host}/en/" + url.lstrip("/")
         tx = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", requests.get(u, headers=UA, timeout=30).text))
         tx = re.sub(r"\{.*", "", tx[tx.find("Article") if "Article" in tx else 0:]) if False else tx
         hits = re.findall(r"[^.]{0,250}(?:robot|scrap|crawl|spider|data[- ]min|harvest|extract|systematic|bot\b|automated (?:means|tools|systems|access))[^.]{0,250}\.", tx, re.I)
