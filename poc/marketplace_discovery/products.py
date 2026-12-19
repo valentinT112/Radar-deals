@@ -10,10 +10,10 @@ PRODUCTS = [
     {"id": "rn13pro-256", "cat": "telefoane", "title": "Xiaomi Redmi Note 13 Pro 256GB",
      "synonyms": ["redmi note 13 pro 256"]},
     # --- laptopuri
-    {"id": "mba-m2-256", "cat": "laptopuri", "title": "Apple MacBook Air M2 13 256GB", "mpn": "A2681",
+    {"id": "mba-m2-256", "cat": "laptopuri", "title": "Apple MacBook Air M2 13 inch 256GB", "mpn": "A2681",
      "synonyms": ["macbook air m2 256"]},
     {"id": "t14-g3", "cat": "laptopuri", "title": "Lenovo ThinkPad T14 Gen 3", "synonyms": ["thinkpad t14 gen 3"]},
-    {"id": "mbp14-m1pro", "cat": "laptopuri", "title": "Apple MacBook Pro 14 M1 Pro", "synonyms": ["macbook pro 14 m1 pro"]},
+    {"id": "mbp14-m1pro", "cat": "laptopuri", "title": "Apple MacBook Pro 14 inch M1 Pro", "synonyms": ["macbook pro 14 m1 pro"]},
     # --- gaming
     {"id": "ps5-slim-dig", "cat": "gaming", "title": "Sony PlayStation 5 Slim Digital",
      "synonyms": ["ps5 slim digital", "playstation 5 slim digital"]},
@@ -27,12 +27,25 @@ PRODUCTS = [
     {"id": "gbh2-28f", "cat": "scule", "title": "Bosch GBH 2-28 F", "synonyms": ["bosch gbh 2-28"]},
     # --- biciclete
     {"id": "marlin7", "cat": "biciclete", "title": "Trek Marlin 7", "synonyms": ["trek marlin 7"]},
-    {"id": "rockhopper", "cat": "biciclete", "title": "Specialized Rockhopper", "synonyms": ["specialized rockhopper"]},
-    {"id": "cube-aim", "cat": "biciclete", "title": "Cube Aim", "synonyms": ["bicicleta cube aim"]},
+    {"id": "rockhopper", "cat": "biciclete", "title": "Specialized Rockhopper Sport", "brand": "specialized",
+     "line": "rockhopper", "trim": ["sport"], "synonyms": ["specialized rockhopper"]},
+    {"id": "cube-aim", "cat": "biciclete", "title": "Cube Aim SL", "brand": "cube", "line": "aim", "trim": ["sl"],
+     "synonyms": ["bicicleta cube aim"]},
     # --- electrocasnice mici
     {"id": "dyson-v15", "cat": "electrocasnice", "title": "Dyson V15 Detect", "synonyms": ["dyson v15 detect"]},
     {"id": "airfryer-xxl", "cat": "electrocasnice", "title": "Philips Airfryer XXL HD9650", "mpn": "HD9650",
      "synonyms": ["airfryer xxl hd9650"]},
-    {"id": "magnifica-s", "cat": "electrocasnice", "title": "DeLonghi Magnifica S ECAM22.110",
+    {"id": "magnifica-s", "cat": "electrocasnice", "title": "DeLonghi Magnifica S ECAM22.110", "brand": "delonghi", "line": "magnifica",
+     "trim": ["s"],
      "synonyms": ["delonghi magnifica s", "ecam 22.110"]},
+]
+
+# Set separat, NEFOLOSIT la reglarea regulilor: măsoară precizia pe date nevăzute.
+HOLDOUT = [
+    {"id": "s24fe-128", "cat": "telefoane", "title": "Samsung Galaxy S24 FE 128GB", "synonyms": ["s24 fe 128"]},
+    {"id": "ip14pro-128", "cat": "telefoane", "title": "Apple iPhone 14 Pro 128GB", "synonyms": ["iphone 14 pro 128"]},
+    {"id": "mbp14-m3", "cat": "laptopuri", "title": "Apple MacBook Pro 14 inch M3", "synonyms": ["macbook pro m3 14"]},
+    {"id": "xsx", "cat": "gaming", "title": "Microsoft Xbox Series X", "synonyms": ["xbox series x"]},
+    {"id": "dtd153", "cat": "scule", "title": "Makita DTD153", "synonyms": ["makita dtd153"]},
+    {"id": "bignine", "cat": "biciclete", "title": "Merida Big Nine 100", "synonyms": ["merida big nine 100"]},
 ]

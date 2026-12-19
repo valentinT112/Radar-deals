@@ -21,8 +21,8 @@ sys.path.insert(0, str(HERE))
 from adapters import BraveSearch, EbayBrowse, OlxNative, SerpApiSearch, Skip  # noqa: E402
 from arbitrage import evaluate  # noqa: E402
 from cache import Cache  # noqa: E402
-from matching import INSUFFICIENT, MATCH, NO_MATCH, PROBABLE, classify  # noqa: E402
-from products import PRODUCTS  # noqa: E402
+from matching import INSUFFICIENT, MATCH, NO_MATCH, PROBABLE, classify, price_sanity  # noqa: E402
+from products import HOLDOUT, PRODUCTS  # noqa: E402
 from queries import COUNTRY, generate  # noqa: E402
 
 DETAIL_PER_PRODUCT = 4
@@ -78,9 +78,10 @@ def main():
     web = providers.get("brave") or providers.get("serpapi")
 
     stats = defaultdict(lambda: Counter())
+    sets = defaultdict(Counter)
     reasons = defaultdict(Counter)
     results, t0 = [], time.time()
-    for prod in PRODUCTS:
+    for prod in PRODUCTS + [dict(h, holdout=True) for h in HOLDOUT]:
         prow = {"product": prod, "sources": {}}
         matched = []
         for src, sc in cfg["sources"].items():
@@ -137,7 +138,6 @@ def main():
                     st["anunțuri"] += 1
                     st["cu_preț"] += it.get("price") is not None
                     it["level"], it["why"] = classify(prod, it)
-                    st[it["level"]] += 1
                     items.append(it)
             # verificarea prețului în pagina anunțului (doar OLX: e singura sursă pe care o deschidem)
             if src == "olx.ro":
@@ -159,6 +159,13 @@ def main():
                     if old != it["level"]:
                         st["reclasificate_după_descriere"] += 1
             for it in items:
+                if it.get("price") is not None:
+                    it["price_ron"] = it["price"] * fx.get(it.get("currency") or "RON", 1.0)
+            st["preț_anormal"] += price_sanity(items)
+            for it in items:
+                if it.get("level") in (MATCH, PROBABLE, NO_MATCH, INSUFFICIENT):
+                    st[it["level"]] += 1
+                    sets[("holdout" if prod.get("holdout") else "reglare")][it["level"]] += 1
                 it["condition_group"] = condition_group(it)
                 if it.get("level") == MATCH and it.get("price"):
                     matched.append(it)
@@ -168,15 +175,17 @@ def main():
         results.append(prow)
 
     # ------------------------------------------------ raport agregat (fără anunțuri)
-    print(f"\nPoC marketplace discovery – {len(PRODUCTS)} produse, {time.time() - t0:.0f}s, curs EUR {fx['EUR']}")
+    print(f"\nPoC marketplace discovery – {len(results)} produse, {time.time() - t0:.0f}s, curs EUR {fx['EUR']}")
     print("Furnizori indisponibili:", json.dumps(skipped, ensure_ascii=False))
     cols = ["căutări", "din_cache", "anunțuri", "anunțuri_noi", "cu_preț", MATCH, PROBABLE, NO_MATCH, INSUFFICIENT,
-            "linkuri_listă", "verificate_în_pagină", "preț_în_pagină", "preț_identic", "pagină_inaccesibilă",
+            "linkuri_listă", "verificate_în_pagină", "preț_în_pagină", "preț_identic", "pagină_inaccesibilă", "preț_anormal",
             "reclasificate_după_descriere", "erori", "fără_acces", "oprită"]
     for src, st in stats.items():
         print(f"{src:26s} " + " | ".join(f"{c}={st[c]}" for c in cols if st[c]))
         if reasons[src]:
             print("   motive:", dict(reasons[src]))
+    for k, v in sets.items():
+        print(f"Set {k}: " + json.dumps(dict(v), ensure_ascii=False))
     multi = sum(1 for r in results if len(r["sources_with_match"]) >= 2)
     with_opp = sum(1 for r in results if r["arbitrage"])
     print(f"Produse cu MATCH pe ≥2 marketplace-uri: {multi}/{len(results)}; cu calcul de arbitraj: {with_opp}")
