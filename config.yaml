@@ -18,7 +18,8 @@ defaults:
   canal_feed_pe_zi: 8           # reduceri din feed-urile 2Performant pe zi
   feed_scadere_min: 20          # % minim de scădere reală a prețului       # câte reduceri din magazinele partenere se publică pe zi în canal      # câte licitații din insolvență se publică pe zi în canal
   max_cautari_pe_rulare: 80
-  max_alerte_pe_ora: 20    # repo public: verifică toate produsele la fiecare rulare
+  max_alerte_pe_ora: 20
+  cautari_dedicate_pe_scanare: 40   # căutări OLX pe modelul exact (cache 3 zile), audit H1    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
 ai:

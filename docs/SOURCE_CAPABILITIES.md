@@ -6,7 +6,7 @@ Nu se ocolesc CAPTCHA, autentificări, Cloudflare sau limite de acces.
 | Sursă | Statut | Metodă | Public? | Observații |
 |---|---|---|---|---|
 | OLX România | ACTIVE | pagini publice de căutare permise de robots.txt | nu | API-ul oficial e doar pentru parteneri; termenii interzic redistribuirea → doar alerte private |
-| Autovit | ACTIVE | pagini publice permise de robots.txt | nu | idem |
+| Autovit | DISABLED (parser gata) | pagini publice permise de robots.txt | nu | nicio căutare configurată; mașinile se caută pe OLX (audit H4) |
 | licitatii-insolventa.ro | ACTIVE | pagini publice | da | vânzări publice prin lege |
 | Promoții magazine (Noriel, librarie.net) | ACTIVE | pagini publice de promoții | da | linkuri de afiliat 2Performant |
 | Licitații UE: Vavato / Troostwijk / Surplex | ACTIVE | pagini publice de categorii (robots.txt permite /en/c/ și /en/l/) | nu | la 2 ore, loturi care se închid în 30 h, doar cu livrare în RO; comision și TVA estimate; test real 19.12.2026: 274 loturi, 0 erori |

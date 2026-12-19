@@ -10,6 +10,8 @@ profit net     = revânzare prudentă − cost achiziție − costuri vânzare �
 ROI            = profit net / cost achiziție × 100
 ```
 
+Costuri realiste (după audit): transportul se calculează după distanța aproximativă până la Mioveni (`radar/geo.py`, 0,8 lei/km dus-întors), plafonat la curier (35 lei) pentru obiecte mici; mașinile, ATV-urile și obiectele mari se ridică mereu cu mașina. Recondiționarea: 3% din revânzare pentru folosite, 5% pentru stare necunoscută. Cursul EUR vine zilnic de la BNR.
+
 Se mai calculează:
 - pragul de rentabilitate, rezolvat exact pentru costurile procentuale;
 - **prețul maxim recomandat**, care respectă atât ROI-ul minim, cât și profitul minim;

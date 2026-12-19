@@ -1,6 +1,8 @@
 # Motorul de preț (`radar/pricing.py`)
 
-1. **Comparabile:** anunțurile aceleiași căutări (și aceluiași grup an/variantă, dacă e cazul), plus istoricul căutării.
+1. **Comparabile (după audit):** anunțurile din pagina căutării + o **căutare OLX dedicată modelului identificat** (cache 3 zile în baza de date, max. 30 pe scanare). Intră doar potrivirile „exact”; istoricul de prețuri fără titlu nu mai e folosit. Când există cel puțin 5 produse identice în aceeași stare (nou / folosit), se folosesc doar acelea.
+
+   Varianta veche: anunțurile aceleiași căutări (și aceluiași grup an/variantă, dacă e cazul), plus istoricul căutării.
    Fiecare primește o potrivire din `identify.match`:
    - *exact* (≥0,8);
    - *similar* (ex. aceeași generație, altă configurație: 0,35–0,4);
