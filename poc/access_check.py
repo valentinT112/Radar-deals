@@ -50,39 +50,40 @@ def allowed(rules, path):
     return best is None or best[0] == "allow", best
 
 
-for shop in SHOPS:
-    base = f"https://www.{shop}"
-    print(f"\n===== {shop}")
-    try:
-        r = get(base + "/robots.txt")
-        print(f"robots.txt: HTTP {r.status_code}, {len(r.text)} B, server={r.headers.get('server','')}, cf={'cf-ray' in r.headers}")
-        txt = r.text if r.ok and "<html" not in r.text[:200].lower() else ""
-        rules = rules_for_ua(txt)
-        sitemaps = re.findall(r"(?im)^sitemap:\s*(\S+)", txt)
-        print("  reguli pentru *:", len(rules), "| sitemaps:", sitemaps[:6])
-        blanket = [v for k, v in rules if k == "disallow" and v in ("/", "/*")]
-        print("  interzicere totală:", bool(blanket))
-        for k, v in rules[:60]:
-            print(f"   {k}: {v}")
-    except Exception as e:
-        print("  robots ERR", e)
-        rules, sitemaps = [], []
-    try:
-        h = get(base + "/")
-        print(f"homepage: HTTP {h.status_code}, {len(h.text)} B, final={h.url[:60]}, server={h.headers.get('server','')}, "
-              f"cf={'cf-ray' in h.headers}, akamai={'akamai' in str(h.headers).lower()}, challenge={bool(re.search(r'captcha|challenge|just a moment|access denied', h.text[:5000], re.I))}")
-        links = sorted(set(re.findall(r'href="([^"]*(?:termeni|conditii|terms|legal|politica)[^"]*)"', h.text, re.I)))[:8]
-        print("  linkuri legale:", links)
-        for l in links[:4]:
-            u = up.urljoin(base + "/", l)
-            try:
-                t = get(u)
-                tx = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<script.*?</script>|<style.*?</style>", " ", t.text, flags=re.S)))
-                hits = TERMS_KW.findall(tx) and [m.group(0) for m in TERMS_KW.finditer(tx)]
-                print(f"  termeni {u[:90]} -> HTTP {t.status_code}, {len(tx)} car, clauze: {len(hits or [])}")
-                for x in (hits or [])[:4]:
-                    print("    >>", x.strip()[:420])
-            except Exception as e:
-                print("  termeni ERR", u, e)
-    except Exception as e:
-        print("homepage ERR", e)
+if __name__ == "__main__":
+    for shop in SHOPS:
+        base = f"https://www.{shop}"
+        print(f"\n===== {shop}")
+        try:
+            r = get(base + "/robots.txt")
+            print(f"robots.txt: HTTP {r.status_code}, {len(r.text)} B, server={r.headers.get('server','')}, cf={'cf-ray' in r.headers}")
+            txt = r.text if r.ok and "<html" not in r.text[:200].lower() else ""
+            rules = rules_for_ua(txt)
+            sitemaps = re.findall(r"(?im)^sitemap:\s*(\S+)", txt)
+            print("  reguli pentru *:", len(rules), "| sitemaps:", sitemaps[:6])
+            blanket = [v for k, v in rules if k == "disallow" and v in ("/", "/*")]
+            print("  interzicere totală:", bool(blanket))
+            for k, v in rules[:60]:
+                print(f"   {k}: {v}")
+        except Exception as e:
+            print("  robots ERR", e)
+            rules, sitemaps = [], []
+        try:
+            h = get(base + "/")
+            print(f"homepage: HTTP {h.status_code}, {len(h.text)} B, final={h.url[:60]}, server={h.headers.get('server','')}, "
+                  f"cf={'cf-ray' in h.headers}, akamai={'akamai' in str(h.headers).lower()}, challenge={bool(re.search(r'captcha|challenge|just a moment|access denied', h.text[:5000], re.I))}")
+            links = sorted(set(re.findall(r'href="([^"]*(?:termeni|conditii|terms|legal|politica)[^"]*)"', h.text, re.I)))[:8]
+            print("  linkuri legale:", links)
+            for l in links[:4]:
+                u = up.urljoin(base + "/", l)
+                try:
+                    t = get(u)
+                    tx = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<script.*?</script>|<style.*?</style>", " ", t.text, flags=re.S)))
+                    hits = TERMS_KW.findall(tx) and [m.group(0) for m in TERMS_KW.finditer(tx)]
+                    print(f"  termeni {u[:90]} -> HTTP {t.status_code}, {len(tx)} car, clauze: {len(hits or [])}")
+                    for x in (hits or [])[:4]:
+                        print("    >>", x.strip()[:420])
+                except Exception as e:
+                    print("  termeni ERR", u, e)
+        except Exception as e:
+            print("homepage ERR", e)
