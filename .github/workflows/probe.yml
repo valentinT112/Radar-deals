@@ -8,4 +8,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q requests playwright && python -m playwright install --with-deps chromium > /dev/null
-      - run: python poc/inspect_dedeman.py
+      - run: python poc/extract.py
