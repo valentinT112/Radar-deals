@@ -60,6 +60,11 @@ Scannerul caută singur, la fiecare 20 de minute. Tu primești aici doar chilipi
 /vandut 1 3100 – notezi vânzarea produsului nr. 1
 /profit – cât ai câștigat
 
+🧮 CALCULATOR (paleți, resigilate, licitații)
+/pret bormasina bosch gsr 18v – cât se vinde pe OLX
+/palet 5200 + lista de produse (un produs pe rând) – profitul estimat al unui palet
+  sau atașezi fișierul CSV/TXT cu legenda „/palet 5200”
+
 🛒 MAGAZINE
 /feed LINK – adaugi un feed 2Performant (oferte automate în canal)
 👍/👎 sub alerte – scannerul învață ce e fals
@@ -497,6 +502,122 @@ def scan_shops(cfg, st):
     return sent
 
 
+# ---------------- calculator: cât valorează un palet / un produs pe OLX ----------------
+def clean_query(name):
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", name)
+    t = re.sub(r"\b\d{8,14}\b", " ", t)  # coduri EAN
+    t = re.sub(r"[^\w\s\-+.]", " ", t, flags=re.UNICODE)
+    words = [w for w in t.split() if len(w) > 1 and w.lower() not in ("amazon", "basics", "new", "nou", "the", "for", "with", "and", "pentru", "cu", "si")]
+    return " ".join(words[:6])
+
+
+def parse_manifest_line(line):
+    """Acceptă: „3 x Bosch GSR 12V”, „Bosch GSR 12V;3;4059952”, „1. Bosch GSR 12V - 2 buc” sau rânduri CSV."""
+    line = line.strip().strip('"')
+    if not line or len(line) < 3:
+        return None
+    qty = 1
+    fields = [f.strip().strip('"') for f in re.split(r"[;\t|]|,(?=\s*\d+\s*(?:[,;]|$))", line) if f.strip()]
+    if len(fields) > 1:
+        nums = [f for f in fields if re.fullmatch(r"\d{1,3}", f)]
+        texts = [f for f in fields if re.search(r"[A-Za-zĂÂÎȘȚăâîșț]{3,}", f)]
+        if texts:
+            line = max(texts, key=len)
+        if nums:
+            qty = int(nums[0])
+    m = re.match(r"^\s*(\d{1,3})\s*(?:x|×|buc\.?|pcs)\s+(.+)$", line, re.I)
+    if m:
+        qty, line = int(m.group(1)), m.group(2)
+    else:
+        line = re.sub(r"^\s*\d{1,3}\s*[.)\-]\s+", "", line)  # numerotare „1. ”
+        m = re.search(r"[-–,]?\s*(\d{1,3})\s*(?:buc|pcs|x)\.?\s*$", line, re.I)
+        if m:
+            qty, line = int(m.group(1)), line[:m.start()]
+    q = clean_query(line)
+    return (q, max(1, min(qty, 999)), line.strip()[:60]) if len(q) >= 4 else None
+
+
+def estimate_price(st, cfg, q):
+    """Prețul median pe OLX în toată țara (fără extreme), cu memorie 3 zile ca să nu repet căutările."""
+    cache = st.setdefault("price_cache", {})
+    c = cache.get(q)
+    if c and time.time() - c[2] < 3 * 86400:
+        return c[0], c[1]
+    url = build_url({"q": q}, {"zona": ""})
+    med, n = None, 0
+    try:
+        if allowed_by_robots(url):
+            ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
+            prices = [a["price"] for a in ads if not is_junk(a, {}, cfg["defaults"], check_promoted=False) and a["price"] >= 10]
+            n = len(prices)
+            if n >= 3:
+                med = int(robust_median(prices))
+        time.sleep(1.5)
+    except Exception as e:
+        log(f"[calculator] {q}: {e}")
+    cache[q] = (med, n, time.time())
+    if len(cache) > 1500:
+        for k in sorted(cache, key=lambda k: cache[k][2])[:300]:
+            cache.pop(k, None)
+    return med, n
+
+
+def pret_text(st, cfg, q):
+    q = clean_query(q)
+    if len(q) < 3:
+        return "Scrie produsul, de ex: /pret bormasina bosch gsr 18v"
+    med, n = estimate_price(st, cfg, q)
+    link = build_url({"q": q}, {"zona": ""})
+    if not med:
+        return f"🔎 „{q}”: prea puține anunțuri pe OLX ({n}) ca să estimez corect.\n{link}"
+    return (f"🔎 „{q}” pe OLX ({n} anunțuri)\n"
+            f"💰 Preț median: {fmt(med)} lei\n"
+            f"⚡ Vânzare rapidă (~-15%): {fmt(med * 0.85)} lei\n"
+            f"👉 Merită dacă îl iei sub {fmt(med * 0.6)} lei (îți rămâne loc de profit + transport)\n{link}")
+
+
+def palet_text(st, cfg, text):
+    lines = text.splitlines()
+    head = lines[0].split()
+    cost = None
+    if len(head) > 1:
+        try:
+            cost = int(re.sub(r"\D", "", head[1]))
+        except ValueError:
+            pass
+    items = [x for x in (parse_manifest_line(l) for l in lines[1:]) if x]
+    if not items:
+        return ("📦 CALCULATOR PALET\nTrimite costul în lei și lista de produse, câte unul pe rând:\n\n"
+                "/palet 5200\n2 x Bosch GSR 12V\nCTEK MXS 5.0\nDisc frana Brembo 09.A\n\n"
+                "Sau atașează fișierul (CSV/TXT) cu legenda „/palet 5200”. Verific primele 40 de produse.")
+    rows, unknown, total = [], [], 0
+    for q, qty, orig in items[:40]:
+        med, n = estimate_price(st, cfg, q)
+        if med:
+            rows.append((med * qty, qty, orig, med))
+            total += med * qty
+        else:
+            unknown.append(orig)
+    rows.sort(key=lambda r: -r[0])
+    realist = total * 0.85 * 0.8   # vânzare mai rapidă + ~20% produse defecte/nevândute
+    pesimist = total * 0.5
+    out = [f"📦 PALET – {len(items[:40])} produse verificate" + (f" (din {len(items)})" if len(items) > 40 else ""),
+           f"🟢 Optimist (preț median OLX): {fmt(total)} lei",
+           f"🟡 Realist (-15% rapid, 20% defecte): {fmt(realist)} lei",
+           f"🔴 Pesimist (jumătate): {fmt(pesimist)} lei"]
+    if cost:
+        p = realist - cost
+        verdict = "✅ MERITĂ" if p > cost * 0.4 else ("🟡 La limită" if p > 0 else "❌ NU merită")
+        out.append(f"\n💸 Cost palet: {fmt(cost)} lei → profit realist {'+' if p >= 0 else ''}{fmt(p)} lei "
+                   f"({round(p / cost * 100)}%) · {verdict}")
+        out.append("(adaugă transportul și TVA-ul la cost dacă nu sunt incluse)")
+    out.append("\n💎 Cele mai valoroase:")
+    out += [f"• {qty}× {orig[:40]} ≈ {fmt(med)} lei" for _, qty, orig, med in rows[:10]]
+    if unknown:
+        out.append(f"\n❔ Fără preț pe OLX ({len(unknown)}): " + "; ".join(u[:25] for u in unknown[:8]))
+    return "\n".join(out)
+
+
 # ---------------- feedback 👍/👎 și jurnal de profit ----------------
 def deal_buttons(st, name):
     fid = str(st.get("fb_seq", 0) + 1)
@@ -647,6 +768,10 @@ def handle_command(st, cfg, text):
         return top_text(st, cfg) or "Încă nu am oferte azi. Revin."
     if cmd == "/status":
         return st.get("last_status", "Încă nu am rulat.")
+    if cmd == "/pret":
+        return pret_text(st, cfg, " ".join(args))
+    if cmd == "/palet":
+        return palet_text(st, cfg, text)
     return "Nu cunosc comanda. Scrie /ajutor."
 
 
@@ -685,7 +810,23 @@ def process_updates(st, cfg):
         if chat != str(owner):
             continue  # ignorăm pe oricine altcineva
         text = (msg.get("text") or "").strip()
+        doc = msg.get("document")
+        cap = (msg.get("caption") or "").strip()
+        if doc and cap.lower().startswith("/palet"):
+            try:
+                fp = tg("getFile", file_id=doc["file_id"]).get("result", {}).get("file_path")
+                raw = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/{fp}", timeout=60).content
+                try:
+                    body = raw.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    body = raw.decode("latin-1")
+                text = cap.splitlines()[0] + "\n" + body
+            except Exception as e:
+                tg("sendMessage", chat_id=owner, text=f"Nu am putut citi fișierul: {e}")
+                continue
         if text.startswith("/"):
+            if text.lower().startswith(("/palet", "/pret")) and len(text.split()) > 1:
+                tg("sendMessage", chat_id=owner, text="⏳ Verific prețurile pe OLX, durează 1–2 minute...")
             reply = handle_command(st, cfg, text)
             tg("sendMessage", chat_id=owner, text=reply)
     if st.get("channel") and not st.get("welcome_posted"):

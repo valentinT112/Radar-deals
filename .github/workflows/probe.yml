@@ -1,12 +1,15 @@
 name: probe
 on: workflow_dispatch
-permissions: {contents: write}
 jobs:
   p:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install requests beautifulsoup4 && python tools/probe.py
+      - run: pip install -q -r requirements.txt
       - run: |
-          git config user.name radar-bot; git config user.email radar-bot@users.noreply.github.com
-          git add probe_out.json; git commit -m probe; git pull --rebase -X theirs -q; git push
+          python - <<'PY'
+          import scanner as s, yaml
+          cfg=yaml.safe_load(open('config.yaml')); st={}
+          print(s.pret_text(st,cfg,"bormasina bosch gsr 18v"))
+          print(s.palet_text(st,cfg,"/palet 4600\n2 x Bosch GSR 12V-15\nCTEK MXS 5.0\nEinhell CC-PO 90\nKNIPEX cleste 8701\nDJI Mini 2 drona"))
+          PY
