@@ -17,6 +17,10 @@ def an_spy(*a, **k):
     if r.score: scores.append((r.score.total, round(r.estimate.confidence, 2), round(r.profit.profit_net), r.passed))
     return r
 s.ranalyze.analyze = an_spy
+oc = s.olx_comparables
+def oc_spy(cfg, q):
+    c, u = oc(cfg, q); print(f"  q={q!r} -> {len(c)} anunțuri OLX"); return c, u
+s.olx_comparables = oc_spy
 st = {"settings": {}}
 t = time.time(); n = s.scan_eu_auctions(cfg, st); print(f"durată {time.time()-t:.0f}s, alerte {n}")
 print("livrare la loturile care au trecut filtrele:", dict(dl))
