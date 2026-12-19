@@ -4,7 +4,7 @@
 - **Date colectate:** salvate criptat (Fernet/AES-128 + HMAC), pe ramura `data`.
   - Repo-ul e public, iar termenii OLX interzic redistribuirea, deci nimic nu apare în clar.
   - Logurile Actions (publice) conțin doar numele căutărilor și numere.
-  - Limitare: commiturile vechi ale lui `state.json`, de dinainte de 19.12.2026, rămân în istoricul git. Se pot șterge doar prin rescrierea istoricului (force-push pe `main`), care cere acordul proprietarului.
+  - Istoricul vechi al lui `state.json` a fost eliminat cu git filter-repo pe 19.12.2026; detalii și riscuri reziduale în [HISTORY_CLEANUP.md](HISTORY_CLEANUP.md).
 - **Telegram:** comenzile și butoanele sunt acceptate doar de la proprietar (`TELEGRAM_CHAT_ID` sau primul chat).
 - **Validare:** prețurile, URL-urile și titlurile sunt validate la normalizare. Comenzile numerice sunt parsate defensiv.
 - **Acces la site-uri:** robots.txt verificat la fiecare URL, ritm lent, User-Agent declarat.
