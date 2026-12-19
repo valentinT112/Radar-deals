@@ -1416,6 +1416,20 @@ def is_junk(ad, search, defaults, check_promoted=True):
     return check_promoted and defaults.get("skip_promoted", True) and ad["promoted"]
 
 
+def second_tier_ok(an, cfg):
+    """Nivelul „🟡 de verificat”: profitul și ROI-ul trec pragurile, dar estimarea e nesigură
+    (încredere scăzută și/sau scor sub prag din cauza ei). Niciodată cu blocaje, risc mare sau prea puține dovezi."""
+    t = (cfg.get("defaults", {}) or {}).get("de_verificat") or {}
+    if not t.get("activ", True) or not an.profit or not an.score or an.blockers or an.identity.high_risk:
+        return False
+    soft = [m for m in an.score.motive_respins if m == "încredere scăzută" or m.startswith("scor sub")]
+    if len(soft) != len(an.score.motive_respins) or not soft:
+        return False
+    return (an.estimate.confidence >= float(t.get("incredere_min", 0.3))
+            and an.estimate.n >= int(t.get("comparabile_min", 3))
+            and an.score.total >= int(t.get("scor_min", 50)))
+
+
 def plan_searches(cfg, st):
     """Căutările tale rulează mereu; pilotul automat și semnalele se rotesc ca să rămână în limita gratuită."""
     s = st["settings"]
@@ -1603,8 +1617,11 @@ def scan_once(cfg, st):
                 add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(an.below_pct),
                                    "profit": round(an.profit.profit_net), "roi": round(an.profit.roi), "dem": dem_icon,
                                    "loc": ad["location"], "url": ad["url"], "score": an.score.total})
+            tier = ""
             if not an.passed:
-                continue
+                if not second_tier_ok(an, cfg):
+                    continue
+                tier = "verificat"
             ad["median"] = round(an.estimate.median)
             ai = ai_review(ad, name, cfg)
             if ai and ai.get("verdict") == "Evită":
@@ -1614,9 +1631,13 @@ def scan_once(cfg, st):
                                        price_drop=drops.get(ad["url"]), fmt=fmt)
             if ai:
                 text = text.replace(lst.url, f"🤖 {ai.get('verdict')} · {ai.get('motiv', '')}\n{lst.url}")
+            if tier:
+                text = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} produse identice, încredere "
+                        f"{an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text)
             meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url,
-                    "r": an.estimate.conservative, "pr": an.profit.profit_net}
-            deal_queue.append((an.score.total * 100 + an.profit.profit_net / 100, name, text, meta))
+                    "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
+            # alertele sigure au întâietate; cele „de verificat” vin după ele
+            deal_queue.append(((0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta))
         time.sleep(random.uniform(2, 3.5))
     # trimitem cele mai bune deal-uri ale scanării: max 2 per produs, ca să încapă toate categoriile (auto, ATV etc.)
     per, sent = {}, 0
@@ -1624,9 +1645,16 @@ def scan_once(cfg, st):
     hourly = st.setdefault("alert_times", [])
     hourly[:] = [t for t in hourly if t > time.time() - 3600]
     max_hour = int(st["settings"].get("max_pe_ora", cfg.get("defaults", {}).get("max_alerte_pe_ora", 20)))
+    tier2 = st.setdefault("tier2_times", [])
+    tier2[:] = [t for t in tier2 if t > time.time() - 3600]
+    max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
     for score, nm, text, meta in sorted(deal_queue, key=lambda x: -x[0]):
         if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
             continue
+        if meta.get("v"):
+            if len(tier2) >= max_tier2:
+                continue
+            tier2.append(time.time())
         per[nm] = per.get(nm, 0) + 1
         sent += 1
         hourly.append(time.time())

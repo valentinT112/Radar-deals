@@ -203,3 +203,32 @@ def test_target_search_uses_market_reference(bot, monkeypatch, with_ref, expecte
     scanner.scan_once(cfg, st)
     assert len(alerts(sent)) == expected
     assert "max_price" in t and "filter_float_price:to%5D=750" in scanner.build_url(t, st["settings"])
+
+
+@pytest.mark.parametrize("active,expected", [(True, 1), (False, 0)])
+def test_second_tier_de_verificat(bot, active, expected):
+    """Profit bun, dar scorul nu trece pragul: nu e alertă sigură; apare doar ca „🟡 de verificat” dacă e activ."""
+    st, page, sent = bot
+    cfg = {**CFG, "scor": {"praguri": {"scor_min": 99, "incredere_min": 0.5}},
+           "defaults": {**CFG["defaults"], "de_verificat": {"activ": active, "max_pe_ora": 4, "scor_min": 40}}}
+    scanner.scan_once(cfg, st)
+    page["ads"] = market([{"url": "https://www.olx.ro/d/oferta/ieftin-IDv1.html", "price": 600, "location": "Pitesti",
+                           "title": "Bormasina Bosch GSR 18V-55 cu 2 acumulatori", "promoted": False, "year": "", "km": ""}])
+    scanner.scan_once(cfg, st)
+    a = alerts(sent)
+    assert len(a) == expected
+    if expected:
+        assert a[0]["text"].startswith("🟡 DE VERIFICAT")
+
+
+def test_second_tier_never_with_blockers_or_bad_profit():
+    from types import SimpleNamespace as N
+    ok = dict(profit=N(profit_net=300), blockers=[], identity=N(high_risk=False),
+              estimate=N(confidence=0.4, n=5), score=N(total=60, motive_respins=["încredere scăzută", "scor sub 70"]))
+    cfg = {"defaults": {"de_verificat": {"activ": True}}}
+    assert scanner.second_tier_ok(N(**ok), cfg)
+    assert not scanner.second_tier_ok(N(**{**ok, "blockers": ["preț anormal"]}), cfg)
+    assert not scanner.second_tier_ok(N(**{**ok, "identity": N(high_risk=True)}), cfg)
+    assert not scanner.second_tier_ok(N(**{**ok, "score": N(total=60, motive_respins=["ROI sub 25%"])}), cfg)
+    assert not scanner.second_tier_ok(N(**{**ok, "estimate": N(confidence=0.2, n=5)}), cfg)
+    assert not scanner.second_tier_ok(N(**{**ok, "estimate": N(confidence=0.4, n=2)}), cfg)
