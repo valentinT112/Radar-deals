@@ -116,4 +116,4 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
     j = len(ta & tb) / max(1, len(ta | tb))
     if ma and ma == mb and (not a.brand or a.brand == b.brand):
         return "exact", round(min(0.95, 0.75 + j / 2), 2)
-    return ("similar" if j >= 0.3 else "different"), round(j, 2)
+    return ("similar" if j >= 0.45 else "different"), round(j, 2)

@@ -1507,7 +1507,7 @@ def scan_once(cfg, st):
                 sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: {"profit_net_min": float(search["min_profit"])}}
                 acfg = {**cfg, "scor": sc_c}
             an = ranalyze.analyze(lst, comps, liquidity=search.get("cerere", "medie"), category=name, cfg=acfg,
-                                  history_prices=hist_prices)
+                                  history_prices=hist_prices, query=search.get("q") or name)
             run["analyses"] += 1
             if not an.profit:
                 continue

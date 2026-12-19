@@ -146,3 +146,33 @@ def test_classification_bands():
 def test_ca_noua_is_not_new():
     assert identify.identify("Bormasina Bosch, ca noua").condition == "ca_nou"
     assert identify.identify("Bormasina Bosch noua sigilata").condition == "nou"
+
+
+def test_accessory_not_priced_as_console():
+    """Caz real 19.12.2026: PS Portal (1.399 lei) evaluat după istoricul căutării „playstation 5” (~3.800 lei)."""
+    from radar.analyze import analyze
+    l = normalize({"url": "https://www.olx.ro/d/oferta/ps-portal-IDlbJm2.html",
+                   "title": "PlayStation PS Portal pachet complet + GTA 6", "price": 1399, "location": "Ploiesti"}, "s")
+    comps = [{"url": f"https://www.olx.ro/d/oferta/c-ID{i}.html", "title": t, "price": p} for i, (t, p) in enumerate([
+        ("Consola Sony PlayStation 5 Slim 1TB", 3700), ("PS5 standard cu 2 controllere", 3900),
+        ("Playstation 5 + GTA 6", 4000), ("Consola playstation 5 cu jocuri", 3800), ("Sony Playstation 5 disc edition", 3600)])]
+    a = analyze(l, comps, history_prices=[3800] * 40, query="playstation 5 standard")
+    assert not a.passed                       # nu mai trimite alerta
+    assert a.estimate.median is None or a.estimate.median < 2500
+
+
+def test_real_console_still_uses_history():
+    from radar.analyze import analyze, query_coverage
+    from radar.identify import identify as idf
+    assert query_coverage(idf("Consola Playstation 5 standard 825GB"), "playstation 5 standard") == 1.0
+    assert query_coverage(idf("PlayStation PS Portal pachet complet"), "playstation 5 standard") < 0.67
+    assert query_coverage(idf("Bicicleta Cube Aim"), "") == 1.0
+
+
+def test_huge_discount_needs_identical_products():
+    from radar.analyze import analyze
+    l = normalize({"url": "https://www.olx.ro/d/oferta/x-IDx1.html", "title": "Bicicleta Cube Aim 29", "price": 900}, "s")
+    comps = [{"url": f"https://www.olx.ro/d/oferta/c-ID{i}.html", "title": "Bicicleta Cube Aim Race", "price": p}
+             for i, p in enumerate(range(2600, 3200, 50))]
+    a = analyze(l, comps, query="bicicleta cube")
+    assert not a.passed and any("posibil alt produs" in m for m in a.score.motive_respins)

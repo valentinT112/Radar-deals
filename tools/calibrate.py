@@ -11,7 +11,7 @@ from radar import analyze as ra
 from radar.models import normalize
 
 cfg = yaml.safe_load(open("config.yaml"))
-cfg["scor"] = {"praguri": {"scor_min": 0, "incredere_min": 0, "profit_net_min": -1e9, "roi_min": -1e9}}
+cfg2 = cfg
 searches = [x for x in cfg["autopilot"]]
 random.seed(1)
 pick = random.sample(searches, 24)
@@ -33,11 +33,14 @@ for sr in pick:
         l = normalize(a, sr["name"])
         if not l:
             continue
-        an = ra.analyze(l, comps, liquidity=sr.get("cerere", "medie"), cfg=cfg)
+        an = ra.analyze(l, comps, liquidity=sr.get("cerere", "medie"), cfg=cfg2, query=sr.get("q") or sr["name"],
+                        history_prices=[c["price"] for c in comps] * 2)
+        susp = any("posibil alt produs" in m for m in (an.score.motive_respins if an.score else []))
         if an.profit:
             rows.append((an.score.total, an.profit.profit_net, an.profit.roi, an.estimate.confidence, an.below_pct,
-                         an.estimate.used, an.identity.high_risk, sr.get("min_profit", 0)))
+                         an.estimate.used, an.identity.high_risk, sr.get("min_profit", 0), an.passed, susp))
     time.sleep(2.5)
+print("ALERTE cu regulile noi:", sum(1 for r in rows if r[8]), "· blocate ca posibil alt produs:", sum(1 for r in rows if r[9]))
 print(f"căutări OK {srch_ok}, erori {srch_err}, anunțuri analizate {len(rows)}")
 if rows:
     sc = sorted(r[0] for r in rows)
