@@ -126,3 +126,38 @@ def test_broken_source_does_not_stop_others(bot, monkeypatch):
     scanner.scan_once(cfg, st)
     h = st["source_health"]
     assert h["olx"]["ok"] == 1 and h["autovit"]["err"] == 1
+
+
+def test_tg_retries_on_connection_error(monkeypatch):
+    import requests
+    calls = []
+
+    class R:
+        def json(self):
+            return {"ok": True}
+
+    def post(url, json=None, timeout=None):
+        calls.append(1)
+        if len(calls) < 3:
+            raise requests.ConnectionError("reset")
+        return R()
+    monkeypatch.setattr(scanner, "TOKEN", "t")
+    monkeypatch.setattr(scanner.requests, "post", post)
+    monkeypatch.setattr(scanner.time, "sleep", lambda s: None)
+    assert scanner.tg("sendMessage", chat_id=1, text="x") == {"ok": True} and len(calls) == 3
+
+
+def test_tg_respects_429(monkeypatch):
+    seq = [{"ok": False, "error_code": 429, "parameters": {"retry_after": 3}}, {"ok": True}]
+    waits = []
+
+    class R:
+        def __init__(self, d):
+            self.d = d
+
+        def json(self):
+            return self.d
+    monkeypatch.setattr(scanner, "TOKEN", "t")
+    monkeypatch.setattr(scanner.requests, "post", lambda *a, **k: R(seq.pop(0)))
+    monkeypatch.setattr(scanner.time, "sleep", waits.append)
+    assert scanner.tg("sendMessage", chat_id=1, text="x")["ok"] and waits == [3]

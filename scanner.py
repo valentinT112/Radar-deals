@@ -286,16 +286,28 @@ TOKEN = os.environ.get("TELEGRAM_TOKEN")
 
 
 def tg(method, **data):
+    """Apel Telegram cu reîncercare: 3 încercări la erori de rețea, respectă „retry_after” la limitare (429)."""
     if not TOKEN:
         return {}
-    try:
-        r = requests.post(f"https://api.telegram.org/bot{TOKEN}/{method}", json=data, timeout=35).json()
+    for attempt in range(3):
+        try:
+            r = requests.post(f"https://api.telegram.org/bot{TOKEN}/{method}", json=data, timeout=35).json()
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if attempt == 2:
+                log("Eroare Telegram (după 3 încercări):", e)
+                return {}
+            time.sleep(2 * (attempt + 1))
+            continue
+        except Exception as e:
+            log("Eroare Telegram:", e)
+            return {}
+        if r.get("error_code") == 429 and attempt < 2:
+            time.sleep(min(30, int(r.get("parameters", {}).get("retry_after", 5))))
+            continue
         if not r.get("ok"):
             log(f"Telegram {method} a refuzat: {r.get('error_code')} {r.get('description')}")
         return r
-    except Exception as e:
-        log("Eroare Telegram:", e)
-        return {}
+    return {}
 
 
 def send(st, text, buttons=None):
