@@ -88,3 +88,10 @@ def test_scan_eu_alerts_only_with_ro_delivery(monkeypatch, tmp_path):
 def test_scan_eu_skips_pickup_only(monkeypatch, tmp_path):
     n, sent, _, _ = _run(monkeypatch, tmp_path, [])
     assert n == 0 and not [d for m, d in sent if m == "sendMessage"]
+
+
+def test_market_query_uses_brand_and_model():
+    assert reu.market_query("Milwaukee M18 FSAG125X 125mm Angle grinder") == "milwaukee m18 fsag125x"
+    assert reu.market_query("Makita 18V 5Ah bl1850b Battery RC") == "makita bl1850b"
+    assert reu.market_query("3-piece pulley puller") is None          # fără marcă
+    assert reu.market_query("Hyundai 1500W 185mm Circular Saw") is None  # fără cod de model

@@ -946,9 +946,9 @@ def scan_eu_auctions(cfg, st, now=None):
     for l in cands:
         if checked >= es["max_verificari_olx"]:
             break
-        q = clean_query(re.sub(r"\(\d+\s*x\)", " ", l["title"], flags=re.I))
-        if len(q) < 4:
-            continue
+        q = reu.market_query(l["title"])
+        if not q:
+            continue   # fără marcă + model nu putem compara corect cu OLX
         checked += 1
         try:
             comps, _ = olx_comparables(cfg, q)

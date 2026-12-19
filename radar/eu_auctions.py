@@ -100,6 +100,33 @@ def parse_lot_delivery(nd: dict) -> dict:
     return {"delivery": codes, "pickup_only": not codes}
 
 
+UNIT_TOKEN = re.compile(r"^\d+(?:\.\d+)?(?:mm|cm|m|w|kw|v|ah|mah|kg|g|l|pcs|piece|x|nm|rpm|bar|hp|cc|inch|gb|tb)?$")
+
+
+def market_query(title: str) -> str | None:
+    """Interogare scurtă pentru OLX: marcă + cod de model (sau linie de produs + număr).
+    None dacă produsul nu e identificabil: un titlu lung în engleză întoarce pe OLX sugestii fără legătură."""
+    from .identify import identify, BRANDS
+    from .models import norm_text
+    idt = identify(title)
+    if not idt.brand:
+        return None
+    words = norm_text(title).split()
+    bi = next((i for i, w in enumerate(words) if w in BRANDS), None)
+    if bi is None:
+        return None
+    bword = words[bi]
+    codes = [t for t in words if re.search(r"\d", t) and re.search(r"[a-z]", t) and not UNIT_TOKEN.match(t) and t != bword]
+    if codes:
+        return " ".join([bword] + codes[:2])
+    nums = [t for t in words if t.isdigit() and len(t) <= 4]
+    if not nums:
+        return None
+    nxt = [t for t in words[bi + 1:bi + 5] if not UNIT_TOKEN.match(t) or t.isdigit()]
+    nxt = nxt[:nxt.index(nums[0]) + 1] if nums[0] in nxt else nxt[:1] + nums[:1]
+    return " ".join([bword] + nxt[:3])
+
+
 def landed_cost_eur(bid_eur: float, s: dict) -> float:
     """Cost total estimat: (ofertă + comision) × (1 + TVA) + transport."""
     return round(bid_eur * (1 + s["comision_cumparator_pct"]) * (1 + s["tva_pct"]) + s["transport_eur"], 2)
