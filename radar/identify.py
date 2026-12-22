@@ -41,18 +41,30 @@ MISSING = r"\bfara (incarcator|acumulator\w*|baterie|cutie|telecomanda|cablu)\b"
 MODEL_RE = re.compile(r"\b(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*\b|\b\d{2,5}\b")
 # variante care schimbă produsul (Pro ≠ Pro Max ≠ standard; OLED ≠ Lite; Digital ≠ Disc)
 VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "neo", "turbo", "xl", "oled", "slim",
-            "digital", "disc", "fold", "flip", "nano", "classic", "premium", "compact", "brushless"}
+            "digital", "disc", "portal", "fold", "flip", "nano", "classic", "premium", "compact", "brushless"}
 # accesorii/piese: un anunț cu ele ca produs principal nu e comparabil cu produsul întreg
 ACC_WORDS = {"husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarcatoare", "cablu", "adaptor", "controller",
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
              "bratara", "dock", "stand", "suport", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
              "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
-             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "jocuri", "joc", "manual"}
+             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "jocuri", "joc", "manual", "valiza", "bol"}
 CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
+# accesorii scrise ca expresie, oriunde în titlu (dacă nu sunt „cu/și/plus …”)
+ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
+                        r"apple pencil|psvr ?2?|ps ?vr ?2?|vr2|playstation vr)\b")
+# accesorii doar când titlul ÎNCEPE cu ele („cutie”, „memorie” apar normal și în titlurile produselor întregi)
+ACC_FIRST = {"cutie", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
+# aparate la care mai multe cuvinte ÎNAINTEA mărcii înseamnă accesoriu sau joc („Super Mario … Nintendo Switch”)
+DEVICES = {"iphone", "ipad", "macbook", "playstation", "ps5", "ps4", "xbox", "switch", "nintendo", "thermomix"}
+DEVICE_NOUN = {"aspirator", "consola", "telefon", "drona", "laptop", "pistol", "masina", "robot", "tableta"}
+LEAD_OK = {"apple", "sony", "microsoft", "vorwerk", "schimb", "ofer", "telefonul", "smartphone", "robot", "bucatarie", "multifunctional",
+           "super", "oferta", "ocazie", "ieftin", "promotie", "bundle", "nintendo", "playstation", "ca", "unui", "un", "o",
+           "tel", "mobil", "lichidare", "cadou", "ideal", "functional", "functionala", "consolele", "console", "jocuri"}
 QTY_AFTER = {"buc", "bucati", "bucata", "acumulatori", "acumulator", "baterii", "controllere", "controller", "jocuri",
              "persoane", "locuri", "ani", "luni", "km", "zile", "ore", "lei", "ron", "euro", "eur", "set", "seturi", "piese"}
 NO_JOIN = {"cu", "si", "de", "la", "in", "pt", "din", "nr", "set", "buc", "pe", "si", "x", "ani", "an", "sau"}
 UNIT_TOKEN = re.compile(r"^\d+(?:\.\d+)?(?:mm|cm|m|w|kw|ah|mah|kg|g|l|cc|cp|hp|nm|rpm|bar|inch|x|pcs|ml|hz|mp|k)$")
+CHIP = re.compile(r"^m[1-5]$")
 STORAGE = re.compile(r"^\d+(?:gb|tb)$")
 VOLTS = re.compile(r"^\d+v$")
 BODY_RE = re.compile(r"\b(doar corp|corp|solo|body only|tool only|bare tool|fara acumulator\w*|fara baterie|fara baterii)\b")
@@ -115,6 +127,29 @@ PHRASES = [(re.compile(r"\bseries\s+([a-z0-9]{1,2})\b"), r"series\1"), (re.compi
 BROKEN_RE = r"\b(defect\w*|nu (porneste|functioneaza|merge|incarca|aprinde|se aprinde)|pentru piese|piese|dezmembr\w*|blocat\w*|icloud|spart\w*|sparta|crapat\w*|fisurat\w*|ars\w*|inundat\w*|udat\w*|lovit\w*|tamper|imagine|pixeli morti|dead pixel|bootloop|resetat|nu citeste|ecran negru|display spart|baterie umflata|umflat\w*|cu probleme|problema|probleme|necesita reparatie|de reparat|reparatie)\b"
 
 
+def _accessory_context(words: list) -> str:
+    """Accesorii pe care lista de cuvinte nu le prinde: după expresie, după primul cuvânt, după „pentru <marcă>”."""
+    t = " ".join(words)
+    m = ACC_PHRASE.search(t)
+    if m and not (set(t[:m.start()].split()[-2:]) & CONJ):
+        return m.group(1).replace(" ", "")
+    lead = [w for w in words if w not in FILLER or w == "cutie"]
+    if lead and lead[0] in ACC_FIRST:
+        return lead[0]
+    for i, w in enumerate(words[:-1]):
+        # „bol pentru Thermomix”; NU „iPhone 14 pentru piese” sau „vând pentru că …”
+        if w in ("pentru", "pt") and i:
+            nxt = [x for x in words[i + 1:i + 3] if x not in DEVICE_NOUN]
+            if nxt and (nxt[0] in BRANDS or nxt[0] in ALIAS):
+                return "pentru"
+    di = next((i for i, w in enumerate(words) if w in DEVICES or re.match(r"^ps[45]$", w)), None)
+    if di and not {"amanet", "shop", "magazin"} & set(words[:di]):
+        extra = [w for w in words[:di] if w not in FILLER and w not in LEAD_OK and len(w) > 2 and not w.isdigit()]
+        if len(extra) >= 2:
+            return "context"
+    return ""
+
+
 def _signature(idt: Identity, t: str):
     for m in GEN_RE.finditer(t):
         idt.gen.add("gen" + (m.group(1) or m.group(2)))
@@ -134,6 +169,8 @@ def _signature(idt: Identity, t: str):
                 continue
             idt.accessory = w
             break
+    if not idt.accessory:
+        idt.accessory = _accessory_context(words)
     if BODY_RE.search(t):
         idt.bundle = "corp"
     elif KIT_RE.search(t):
@@ -155,12 +192,16 @@ def _signature(idt: Identity, t: str):
         nxt = joined[j + 1] if j + 1 < len(joined) else ""
         if STORAGE.match(w):
             idt.storage.add(w)
+        elif w in ("m12", "m18") and "milwaukee" in words:
+            idt.volts.add(w[1:] + "v")             # M18 e platforma de acumulatori, nu modelul sculei
         elif VOLTS.match(w):
             idt.volts.add(w)
         elif re.match(r"^\d+(?:\.\d+)?(?:mm|inch)$", w):
             idt.sizes.add(w)
         elif UNIT_TOKEN.match(w) or w in ACC_WORDS:
             continue
+        elif w in {"24", "26", "27", "28", "29"} and "roti" in joined[max(0, j - 2):j + 2]:
+            idt.sizes.add(w + "inch")              # „roți de 29” e mărimea roții, nu modelul bicicletei
         elif w.isdigit():
             n = int(w)
             if len(w) >= 6 or 1990 <= n <= 2035 or prev in CONJ or nxt in QTY_AFTER or nxt in ACC_WORDS:
@@ -237,6 +278,8 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.05              # stricat ≠ funcțional
     if bool(a.accessory) != bool(b.accessory):
         return "different", 0.05              # accesoriu ≠ produsul întreg
+    if a.accessory and a.accessory != b.accessory:
+        return "different", 0.05              # volan ≠ card de memorie, chiar dacă ambele sunt „pentru PS5”
     if {a.bundle, b.bundle} == {"corp", "kit"}:
         return "different", 0.1               # doar corp ≠ kit cu acumulatori
     if a.variants != b.variants:
@@ -250,6 +293,12 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
     if a.gen != b.gen:
         return "different", 0.15              # R6 ≠ R6 Mark II
     ca, cb = a.codes, b.codes
+    if {c for c in ca if CHIP.match(c)} != {c for c in cb if CHIP.match(c)}:
+        return "different", 0.15              # MacBook Intel ≠ M1 ≠ M4; lipsa cipului nu e potrivire
+    if a.accessory:                           # la accesorii codul e de obicei al aparatului, deci cerem și același text
+        ta, tb = set(a.tokens), set(b.tokens)
+        if ca != cb or len(ta & tb) / max(1, len(ta | tb)) < 0.5:
+            return "different", 0.1
     if ca and cb:
         if ca == cb:
             return "exact", 0.95

@@ -936,7 +936,8 @@ def olx_comparables(cfg, q):
     if not allowed_by_robots(url):
         return [], url
     ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
-    return [{"url": a["url"], "title": a["title"], "price": a["price"], "source": "olx.ro"} for a in ads
+    return [{"url": a["url"], "title": a["title"], "price": a["price"], "source": "olx.ro",
+             "year": a.get("year", "")} for a in ads
             if not is_junk(a, {}, cfg["defaults"], check_promoted=False) and a["price"] >= 10], url
 
 
@@ -1134,7 +1135,8 @@ def model_comparables(cfg, q, budget):
     except Exception as e:
         log(f"[model {q}] nu am putut citi:", e)
         return []
-    comps = [{"url": c["url"], "title": c["title"][:120], "price": c["price"], "source": "olx.ro"} for c in comps][:40]
+    comps = [{"url": c["url"], "title": c["title"][:120], "price": c["price"], "source": "olx.ro",
+              "year": c.get("year", "")} for c in comps][:40]
     if DBX:
         DBX.cache_put(q, comps)
     time.sleep(random.uniform(1.5, 2.5))
@@ -1416,6 +1418,34 @@ def is_junk(ad, search, defaults, check_promoted=True):
     return check_promoted and defaults.get("skip_promoted", True) and ad["promoted"]
 
 
+def same_age(ad, comps, strict=False):
+    """Scoate comparabilele de alt an (BMW 2003 nu se compară cu BMW 2015). Anul vine din anunț sau din titlu.
+    strict (mașini): comparabilele fără an cunoscut nu intră deloc."""
+    def yr(x):
+        y = str(x.get("year") or "")
+        if not re.fullmatch(r"(19[89]|20[0-3])\d", y):
+            m = re.search(r"\b(19[89]\d|20[0-3]\d)\b(?!\s*(?:km|lei|ron|euro|mah|w)\b)", x.get("title", ""), re.I)
+            y = m.group(1) if m else ""
+        return int(y) if y else None
+    me = yr(ad)
+    if me is None:
+        return [] if strict else comps
+    return [c for c in comps if (abs(yr(c) - me) <= 1 if yr(c) else not strict)]
+
+
+def dedupe_queue(queue):
+    """Același anunț găsit de mai multe căutări, sau repostat cu același titlu și preț, pleacă o singură dată."""
+    out, seen = [], set()
+    for item in sorted(queue, key=lambda x: -x[0]):
+        m = item[3]
+        keys = {("id", m["l"]), ("text", re.sub(r"\W+", " ", m["t"].lower()).strip(), round(m["p"]))}
+        if keys & seen:
+            continue
+        seen |= keys
+        out.append(item)
+    return out
+
+
 def second_tier_ok(an, cfg):
     """Nivelul „🟡 de verificat”: profitul și ROI-ul trec pragurile, dar estimarea e nesigură
     (încredere scăzută și/sau scor sub prag din cauza ei). Niciodată cu blocaje, risc mare sau prea puține dovezi."""
@@ -1583,7 +1613,8 @@ def scan_once(cfg, st):
             if ad.get("dup_of") and DBX and DBX.already_alerted(ad["dup_of"], lst.price):
                 continue   # același produs repostat cu alt link
             comps = [] if search.get("ref") else [
-                {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source}
+                {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source,
+                 "year": x.get("year", "")}
                 for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
             idt = rident.identify(lst.title)
             if idt.broken or not idt.identifiable:
@@ -1595,6 +1626,7 @@ def scan_once(cfg, st):
             # comparabile dintr-o căutare dedicată modelului (audit H1), cache 3 zile
             if idt.query and dedicated["left"] > 0:
                 comps += model_comparables(cfg, idt.query, dedicated)
+            comps = same_age(ad, comps, strict=bool(by_year))
             acfg = cfg
             if search.get("min_profit"):   # prag de profit propriu căutării (ex. mașini)
                 sc_c = dict(cfg.get("scor") or {})
@@ -1648,7 +1680,7 @@ def scan_once(cfg, st):
     tier2 = st.setdefault("tier2_times", [])
     tier2[:] = [t for t in tier2 if t > time.time() - 3600]
     max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
-    for score, nm, text, meta in sorted(deal_queue, key=lambda x: -x[0]):
+    for score, nm, text, meta in dedupe_queue(deal_queue):
         if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
             continue
         if meta.get("v"):
