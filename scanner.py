@@ -17,6 +17,7 @@ import sys
 import time
 import unicodedata
 import urllib.robotparser
+from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlparse
 
@@ -32,6 +33,7 @@ from radar import scoring as rscoring
 from radar.db import DB, encrypt, decrypt
 from radar.models import normalize
 from radar.sources import Health, by_host
+from radar import quality as rquality
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"          # copie de lucru, ignorată de git; se salvează criptat pe ramura „data”
@@ -248,7 +250,8 @@ def parse_autovit(html, eur_rate):
             city = ((loc.get("city") or {}).get("name") or "")
             out.append({"url": n.get("url", "").split("?")[0], "title": (n.get("title") or "")[:140], "price": round(price),
                         "location": city, "year": str(yr or ""),
-                        "km": params.get("mileage"), "promoted": bool(n.get("isPremiumTopAd"))})
+                        "km": params.get("mileage"), "fuel": str(params.get("fuel_type") or "").lower(),
+                        "hp": params.get("engine_power"), "promoted": bool(n.get("isPremiumTopAd"))})
     return [a for a in out if a["url"]]
 
 
@@ -784,8 +787,10 @@ REASONS = {"pret": "Preț estimat greșit", "fals": "Fals / suspect", "cerere": 
            "dublu": "Anunț duplicat", "profit": "Profit prea mic", "produs": "Produs identificat greșit", "altul": "Alt motiv"}
 
 
-def deal_buttons(st, meta):
-    """meta: dict cu numele căutării, id anunț, id analiză, titlu, preț, url (sau doar numele căutării)."""
+CALL_ACTIONS = {"c": ("would_call", "✅ Aș fi sunat"), "n": ("would_not", "❌ Nu")}
+
+
+def _remember(st, meta):
     fid = str(st.get("fb_seq", 0) + 1)
     st["fb_seq"] = int(fid)
     ctx = st.setdefault("fb_ctx", {})
@@ -793,6 +798,12 @@ def deal_buttons(st, meta):
     if len(ctx) > 600:
         for k in list(ctx)[:-600]:
             ctx.pop(k, None)
+    return fid
+
+
+def deal_buttons(st, meta):
+    """meta: dict cu numele căutării, id anunț, id analiză, titlu, preț, url (sau doar numele căutării)."""
+    fid = _remember(st, meta)
     b = lambda k: {"text": FB_ACTIONS[k][1], "callback_data": f"fb|{k}|{fid}"}
     return {"inline_keyboard": [[b("g"), b("f"), b("s")], [b("b"), b("i")]]}
 
@@ -805,7 +816,7 @@ def _edit_markup(cq, rows):
 
 def handle_feedback(st, cq):
     parts = cq.get("data", "").split("|")
-    if len(parts) != 3 or parts[0] not in ("fb", "fr"):
+    if len(parts) != 3 or parts[0] not in ("fb", "fr", "fz"):
         tg("answerCallbackQuery", callback_query_id=cq["id"])
         return
     kind, code, fid = parts
@@ -817,6 +828,15 @@ def handle_feedback(st, cq):
         tg("answerCallbackQuery", callback_query_id=cq["id"], text="Mulțumesc!")
         return
     name = meta.get("n", "")
+    if kind == "fz":                                      # rezumatul de seară: doar informație, nu schimbă praguri
+        action, label = CALL_ACTIONS.get(code, CALL_ACTIONS["n"])
+        if DBX:
+            DBX.set_call_vote(meta.get("a"), meta.get("l"), action)
+        tg("answerCallbackQuery", callback_query_id=cq["id"], text="Notat, mulțumesc!")
+        rows = ((cq.get("message") or {}).get("reply_markup") or {}).get("inline_keyboard") or []
+        _edit_markup(cq, [[{"text": f"{row[0]['text'].split(' ')[0]} {label} ✓", "callback_data": "noop"}]
+                          if any(b.get("callback_data", "").endswith(f"|{fid}") for b in row) else row for row in rows])
+        return
     if kind == "fr":
         if DBX:
             DBX.feedback(meta.get("a"), meta.get("l"), "false_reason", REASONS.get(code, code))
@@ -1053,12 +1073,13 @@ def scan_eu_auctions(cfg, st, now=None):
         alerted.pop(k)
     cands = [l for l in reu.ending_soon(lots, es["ore_ramase_max"], now) if l["id"] not in alerted]
     sent = checked = 0
-    memo = {}
+    memo, why = {}, Counter()
     for l in cands:
         if checked >= es["max_verificari_olx"]:
             break
         q = reu.market_query(l["title"])
         if not q:
+            why["fără marcă și model"] += 1
             continue   # fără marcă + model nu putem compara corect cu OLX
         if q not in memo:
             checked += 1
@@ -1076,12 +1097,14 @@ def scan_eu_auctions(cfg, st, now=None):
         an = ranalyze.analyze(lst, scomps, liquidity="medie" if qty == 1 else "mica", category="Licitații UE", cfg=ec)
         time.sleep(random.uniform(1.5, 2.5))
         if not an.profit or not an.passed:
+            why.update({m.split("(")[0].strip() for m in ((an.score.motive_respins if an.score else None) or an.blockers or [])})
             continue
         try:
             det = reu.parse_lot_delivery(reu.next_data(fetch(l["url"])) or {})
         except Exception:
             det = {"delivery": [], "pickup_only": True}
         if es["doar_livrare_ro"] and "RO" not in det["delivery"]:
+            why["fără livrare în România"] += 1
             continue
         hours = max(0, round((l["end"] - now) / 3600, 1))
         maxbid = reu.max_bid_eur(an.profit.pret_maxim_recomandat / eur, es)
@@ -1107,7 +1130,8 @@ def scan_eu_auctions(cfg, st, now=None):
                                          "u": l["url"], "r": est.conservative, "pr": pr.profit_net}))
         alerted[l["id"]] = {"end": l["end"], "bid": l["bid_eur"]}
         sent += 1
-    log(f"Licitații UE: {len(lots)} loturi, {len(cands)} se închid curând, {checked} verificate pe OLX, {sent} alerte.")
+    log(f"Licitații UE: {len(lots)} loturi, {len(cands)} se închid curând, {checked} verificate pe OLX, {sent} alerte."
+        + (" Respinse: " + ", ".join(f"{k} {v}" for k, v in why.most_common(6)) if why else ""))
     return sent
 
 
@@ -1392,11 +1416,65 @@ def top_text(st, cfg):
     return "🏆 TOP 10 oferte de azi\n(ordonate după Deal Score)\n\n" + "\n".join(lines)
 
 
+def ro_hour():
+    from zoneinfo import ZoneInfo
+    from datetime import datetime
+    return datetime.now(ZoneInfo("Europe/Bucharest")).hour
+
+
 def maybe_send_digest(st, cfg):
-    hour_ro = (time.gmtime().tm_hour + 2) % 24
-    if hour_ro >= 20 and st.get("top_day") == today() and not st.get("top_sent") and st.get("top"):
-        send(st, top_text(st, cfg))
-        st["top_sent"] = True
+    """O dată pe seară, după ora 20: cele mai bune 3 alerte din ultimele 24 h, fiecare cu „aș fi sunat / nu”. TOP 10 rămâne la /top."""
+    if ro_hour() < 20 or st.get("evening_day") == today() or not DBX or st["settings"].get("pauza"):
+        return
+    st["evening_day"] = today()
+    best = DBX.best_alerts(hours=24, n=3)
+    if best:
+        rows, lines = [], []
+        for i, x in enumerate(best, 1):
+            fid = _remember(st, {"n": x["search"], "l": x["listing_id"], "a": x["id"], "t": x["title"], "p": x["price"], "u": x["url"]})
+            state = {1: " · încă activ", 0: " · nu mai e activ"}.get(x["active_check"], "")
+            lines.append(f"{i}. {'' if x['passed'] else '🟡 '}{(x['title'] or '')[:70]}\n   {fmt(x['price'])} lei · profit net estimat ~{fmt(x['profit_net'])} lei"
+                         f"{state}\n   {x['url']}")
+            rows.append([{"text": f"{i}. {CALL_ACTIONS[k][1]}", "callback_data": f"fz|{k}|{fid}"} for k in ("c", "n")])
+        chk = DBX.check_summary(days=7)
+        tail = "".join(f"\nDupă {h} h (ultimele 7 zile): {v['gone']} din {v['gone'] + v['active']} anunțuri nu mai erau active."
+                       for h, v in sorted(chk.items()) if v["gone"] + v["active"])
+        send(st, "🌙 Cele mai bune 3 de azi. Ai fi sunat?\n\n" + "\n".join(lines)
+             + (("\n" + tail + " E doar un indiciu, nu o dovadă de vânzare.") if tail else ""), {"inline_keyboard": rows})
+    for line in rquality.encrypted_report(DBX, hours=24):
+        log(line)
+
+
+def listing_state(url):
+    """1 = activ, 0 = scos, None = nu știm. „Scos” doar pe dovadă clară (404/410 sau redirecționare de la anunț)."""
+    if not allowed_by_robots(url):
+        return None
+    try:
+        r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "ro-RO,ro;q=0.9"}, timeout=30)
+    except requests.RequestException:
+        return None
+    if r.status_code in (404, 410):
+        return 0
+    if r.status_code != 200:
+        return None
+    site = site_of(url)
+    if site and not AD_LINK[site].search(r.url):
+        return 0
+    return 1 if re.search(r'"@type"\s*:\s*"(?:Offer|AggregateOffer)"', r.text) else None
+
+
+def check_alerted(st, limit=6):
+    """La 24 h și 72 h după alertă notăm dacă anunțul mai e activ. Puține cereri pe scanare, cu pauză între ele."""
+    if not DBX:
+        return 0
+    todo = DBX.due_checks(limit=limit)
+    for i, x in enumerate(todo):
+        if i:
+            time.sleep(random.uniform(2, 3.5))
+        DBX.save_check(x["listing_id"], x["hours"], listing_state(x["url"]))
+    if todo:
+        log(f"Verificate după alertă: {len(todo)} anunțuri.")
+    return len(todo)
 
 
 # ---------------- logica de deal ----------------
@@ -1431,6 +1509,44 @@ def same_age(ad, comps, strict=False):
     if me is None:
         return [] if strict else comps
     return [c for c in comps if (abs(yr(c) - me) <= 1 if yr(c) else not strict)]
+
+
+def _num(x):
+    d = re.sub(r"\D", "", str(x or ""))
+    return int(d) if d else None
+
+
+def vehicle_pool(name, ads, now=None):
+    """Anunțurile Autovit văzute în ultimele 45 de zile pentru același model (max. 250), ca să avem cu ce compara."""
+    now = int(now or time.time())
+    key = "veh:" + name
+    pool = {x["url"]: x for x in ((DBX.cache_get(key, 45 * 86400, now) or []) if DBX else []) if now - x.get("ts", 0) <= 45 * 86400}
+    for a in ads:
+        pool[a["url"]] = {**{k: a.get(k) for k in ("url", "title", "price", "year", "km", "fuel", "hp")}, "ts": now}
+    out = sorted(pool.values(), key=lambda x: -x["ts"])[:250]
+    if DBX:
+        DBX.cache_put(key, out, now)
+    return out
+
+
+def vehicle_comps(ad, pool):
+    """Mașini comparabile: același model (din căutare), an ±1, kilometri ±35%, același combustibil, putere ±15%.
+    An și kilometri sunt obligatorii; combustibilul și puterea se verifică atunci când le dau ambele anunțuri."""
+    km, hp = _num(ad.get("km")), _num(ad.get("hp"))
+    if not km or not _num(ad.get("year")):
+        return []
+    out = []
+    for c in same_age(ad, pool, strict=True):
+        ck, ch = _num(c.get("km")), _num(c.get("hp"))
+        if c["url"] == ad["url"] or not ck or abs(ck - km) > max(0.35 * km, 15000):
+            continue
+        if ad.get("fuel") and c.get("fuel") and ad["fuel"] != c["fuel"]:
+            continue
+        if hp and ch and abs(ch - hp) > 0.15 * hp:
+            continue
+        full = bool(ad.get("fuel") and c.get("fuel") and hp and ch)
+        out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": "autovit.ro", "match": 0.85 if full else 0.6})
+    return out
 
 
 def dedupe_queue(queue):
@@ -1547,6 +1663,7 @@ def scan_once(cfg, st):
                 return None
             return (yr + " " + var).strip()
 
+        vpool = vehicle_pool(name, [a for a in ads if not is_junk(a, search, defaults, False)]) if search.get("autovit") else None
         pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
         median = robust_median(pool) if len(pool) >= 6 else None
         ymed = {}
@@ -1617,16 +1734,19 @@ def scan_once(cfg, st):
                  "year": x.get("year", "")}
                 for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
             idt = rident.identify(lst.title)
-            if idt.broken or not idt.identifiable:
+            if idt.broken or (vpool is None and not idt.identifiable):
                 if DBX:   # respins înainte de preț, cu motiv vizibil în /dashboard (audit M3)
                     DBX.save_analysis(lst.id, name, name, lst.price, ranalyze.pricing.MarketEstimate(), None, None,
                                       rscoring.merge(cfg.get("scor"))["versiune"],
                                       reasons=["produs stricat sau pentru piese" if idt.broken else "produs neidentificabil (fără marcă și model)"])
                 continue
             # comparabile dintr-o căutare dedicată modelului (audit H1), cache 3 zile
-            if idt.query and dedicated["left"] > 0:
-                comps += model_comparables(cfg, idt.query, dedicated)
-            comps = same_age(ad, comps, strict=bool(by_year))
+            if vpool is not None:                 # mașini Autovit: după an, km, combustibil, putere, nu după titlu
+                comps = vehicle_comps(ad, vpool)
+            else:
+                if idt.query and dedicated["left"] > 0:
+                    comps += model_comparables(cfg, idt.query, dedicated)
+                comps = same_age(ad, comps, strict=bool(by_year))
             acfg = cfg
             if search.get("min_profit"):   # prag de profit propriu căutării (ex. mașini)
                 sc_c = dict(cfg.get("scor") or {})
@@ -1635,7 +1755,7 @@ def scan_once(cfg, st):
             if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
                 acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}
             an = ranalyze.analyze(lst, comps, liquidity=search.get("cerere", "medie"), category=name, cfg=acfg,
-                                  query=search.get("q") or name)
+                                  query=search.get("q") or name, vehicle=vpool is not None)
             run["analyses"] += 1
             if not an.profit:
                 if DBX:
@@ -1846,7 +1966,11 @@ def daemon(cfg, minutes):
                 scan_eu_auctions(cfg, st)
             except Exception as e:
                 log("Licitații UE: eroare", e)
-            maybe_send_digest(st, cfg)
+            try:
+                check_alerted(st)
+                maybe_send_digest(st, cfg)
+            except Exception as e:
+                log("Verificare/rezumat: eroare", e)
             save_state(st)
             git_save()
             log(f"Gata: {n} alerte. Următoarea scanare în {interval // 60} minute.")

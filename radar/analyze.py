@@ -23,10 +23,11 @@ class Analysis:
 
 
 def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict | None = None,
-            history_prices=(), query: str = "", now=None, max_below: float = 85.0) -> Analysis:
+            history_prices=(), query: str = "", now=None, max_below: float = 85.0, vehicle: bool = False) -> Analysis:
     """comparables: listă de dict {url, title, price, source}.
     La preț intră DOAR produsele identice (potrivire „exact”), separat pe stare (nou / folosit) când sunt destule.
     history_prices e ignorat: prețurile fără titlu nu pot fi verificate ca fiind același produs (audit C1)."""
+    # vehicle: comparabilele au fost deja filtrate după an, km, combustibil și putere (titlul nu identifică mașina)
     cfg = cfg or {}
     pcfg = cfg.get("profit", {})
     now = now or time.time()
@@ -34,14 +35,17 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     blockers = []
     if me.broken:
         blockers.append("produs stricat sau pentru piese")
-    if not me.identifiable:
+    if not vehicle and not me.identifiable:
         blockers.append("produs neidentificabil (fără marcă și model)")
     exact, seen = [], set()
     for c in comparables:
         if c.get("url") == listing.url or c.get("url") in seen:
             continue
         other = ident.identify(c.get("title", ""))
-        kind, conf = ident.match(me, other)
+        if vehicle:
+            kind, conf = ("different", 0.0) if other.broken else ("exact", float(c.get("match", 0.6)))
+        else:
+            kind, conf = ident.match(me, other)
         if kind != "exact":
             continue
         seen.add(c.get("url"))

@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, listi
   est_resale REAL, est_profit REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS sales(purchase_id INTEGER, price REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS comp_cache(q TEXT PRIMARY KEY, ts INTEGER, data TEXT);
+CREATE TABLE IF NOT EXISTS alert_checks(listing_id TEXT, hours INTEGER, active INTEGER, ts INTEGER, PRIMARY KEY(listing_id, hours));
 CREATE TABLE IF NOT EXISTS channel_posts(ts INTEGER, kind TEXT, ok INTEGER, ref TEXT, error TEXT);
 """
 
@@ -135,6 +136,44 @@ class DB:
         self.c.execute("UPDATE listings SET alerted_price=? WHERE id=?", (price, listing_id))
         if analysis_id:
             self.c.execute("UPDATE deal_analyses SET alerted=1 WHERE id=?", (analysis_id,))
+
+    # ---------- ce s-a întâmplat după alertă ----------
+    def due_checks(self, limit=6, now=None):
+        """Anunțuri alertate acum 24–48 h sau 72–120 h, încă neverificate în acea fereastră."""
+        now = int(now or time.time())
+        out = []
+        for h, end in ((24, 48), (72, 120)):
+            out += [dict(r) for r in self.c.execute(
+                """SELECT a.listing_id, l.url, ? hours, MIN(a.ts) t FROM deal_analyses a JOIN listings l ON l.id=a.listing_id
+                   WHERE a.alerted=1 AND l.source IN ('olx.ro','autovit.ro')
+                     AND NOT EXISTS(SELECT 1 FROM alert_checks c WHERE c.listing_id=a.listing_id AND c.hours=?)
+                   GROUP BY a.listing_id HAVING t<=? AND t>? ORDER BY t LIMIT ?""",
+                (h, h, now - h * 3600, now - end * 3600, limit))]
+        return sorted(out, key=lambda x: x["t"])[:limit]
+
+    def save_check(self, listing_id, hours, active, now=None):
+        self.c.execute("INSERT OR REPLACE INTO alert_checks VALUES(?,?,?,?)", (listing_id, hours, active, int(now or time.time())))
+
+    def check_summary(self, days=7):
+        cut = int(time.time() - days * 86400)
+        return {r["hours"]: {"gone": r["gone"] or 0, "active": r["act"] or 0, "unknown": r["unk"] or 0} for r in self.c.execute(
+            """SELECT hours, SUM(active=0) gone, SUM(active=1) act, SUM(active IS NULL) unk FROM alert_checks WHERE ts>=? GROUP BY hours""", (cut,))}
+
+    def best_alerts(self, hours=24, n=3, now=None):
+        """Cele mai bune alerte, câte una pe anunț; cele sigure înaintea celor „de verificat”."""
+        cut, out, seen = int(now or time.time()) - hours * 3600, [], set()
+        for r in self.c.execute("""SELECT a.id, a.listing_id, a.search, a.price, a.profit_net, a.score, a.passed, l.title, l.url,
+               (SELECT active FROM alert_checks c WHERE c.listing_id=a.listing_id ORDER BY ts DESC LIMIT 1) active_check
+               FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.alerted=1 AND a.ts>=?
+               ORDER BY a.passed DESC, a.score DESC, a.profit_net DESC""", (cut,)):
+            if r["listing_id"] not in seen:
+                seen.add(r["listing_id"])
+                out.append(dict(r))
+        return out[:n]
+
+    def set_call_vote(self, analysis_id, listing_id, action):
+        self.c.execute("DELETE FROM deal_feedback WHERE listing_id=? AND action IN ('would_call','would_not')", (listing_id,))
+        self.feedback(analysis_id, listing_id, action)
 
     def cache_get(self, q, max_age_s=3 * 86400, now=None):
         r = self.c.execute("SELECT ts, data FROM comp_cache WHERE q=?", (q,)).fetchone()
