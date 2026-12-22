@@ -1748,9 +1748,10 @@ def scan_once(cfg, st):
                     comps += model_comparables(cfg, idt.query, dedicated)
                 comps = same_age(ad, comps, strict=bool(by_year))
             acfg = cfg
-            if search.get("min_profit"):   # prag de profit propriu căutării (ex. mașini)
+            if search.get("min_profit") or search.get("min_roi"):   # praguri proprii căutării (ex. mașini)
                 sc_c = dict(cfg.get("scor") or {})
-                sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: {"profit_net_min": float(search["min_profit"])}}
+                own = {k: float(search[f]) for f, k in (("min_profit", "profit_net_min"), ("min_roi", "roi_min")) if search.get(f)}
+                sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: own}
                 acfg = {**acfg, "scor": sc_c}
             if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
                 acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}

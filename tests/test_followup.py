@@ -138,3 +138,23 @@ def test_quality_report_has_nothing_in_clear(bot, monkeypatch, tmp_path):  # noq
 def test_shipped_public_key_loads():
     from cryptography.hazmat.primitives import serialization
     assert serialization.load_pem_public_key(quality.KEY.read_bytes()).key_size >= 3072
+
+
+@pytest.mark.parametrize("roi,expected", [(None, 0), (15, 1)])
+def test_own_roi_threshold_for_cars(bot, roi, expected):  # noqa: F811
+    st, page, sent = bot
+    s = {"autovit": "volkswagen/golf", "name": "Autovit VW Golf", "group_by_year": True, "deal_pct": 20, "max_below": 50,
+         "min_profit": 1500, "cerere": "mare", **({"min_roi": roi} if roi else {})}
+    base = [car(i, p) for i, p in enumerate([40000, 41000, 39500, 42000, 40500, 41500, 39000, 40000])]
+    page["ads"] = base
+    scanner.scan_once({**CFG, "searches": [s]}, st)
+    page["ads"] = base + [car("bun", 27000)]
+    scanner.scan_once({**CFG, "searches": [s]}, st)
+    assert len([1 for m, d in sent if m == "sendMessage" and "reply_markup" in d]) == expected
+
+
+def test_only_autovit_has_lower_roi():
+    import yaml
+    auto = yaml.safe_load(scanner.CONFIG_FILE.read_text(encoding="utf-8"))["autopilot"]
+    assert [x.get("min_roi") for x in auto if x.get("autovit")] == [15] * 12
+    assert not [x for x in auto if x.get("min_roi") and not x.get("autovit")]
