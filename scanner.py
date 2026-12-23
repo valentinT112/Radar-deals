@@ -732,7 +732,8 @@ def kind_of(title):
     t = rident.norm_text(title)
     if OFFICE.search(t):
         return "birou", 0
-    hits = [(m.start(), n) for n, rx in KINDS if (m := rx.search(t))]
+    own = re.split(r"\b(?:pentru|compatibil\w*|dedicat\w*)\b", t)[0]        # „etrier pentru trotineta” e piesă, nu trotinetă
+    hits = [(m.start(), n) for n, rx in KINDS if (m := rx.search(own))]
     if hits:
         return min(hits)[1], 2                       # primul cuvânt din titlu spune ce este produsul
     return next((w for w in t.split() if len(w) > 3 and w.isalpha()), "altele"), 1
@@ -755,7 +756,9 @@ def show_declared(st, per_shop=3, top=6, gap=55 * 60, unsure=6, per_kind=2):
     keep, per = [], {}
     for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 60 nearătate de magazin, ca toate să aibă loc
         per[x["s"]] = per.get(x["s"], 0) + (not shown_already(x))
-        if per[x["s"]] <= 60:
+        fam = (x["s"], kind_of(x["t"])[0])
+        per[fam] = per.get(fam, 0) + (not shown_already(x))
+        if per[x["s"]] <= 60 and per[fam] <= 10:                   # 30 de camere de marșarier la fel nu ocupă toată lista
             keep.append(x)
     st["decl_pool"] = keep[:900]
     pool = [x for x in keep if not shown_already(x)]

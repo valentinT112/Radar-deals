@@ -121,3 +121,11 @@ def test_revine_doar_daca_s_a_ieftinit_si_nu_se_pierde_la_eroare(tmp_path, monke
     assert scanner.show_declared(st, per_shop=9) == 0
     st["decl_pool"] = mk(999)
     assert scanner.show_declared(st, per_shop=9) == 4
+
+
+def test_piesele_nu_trec_drept_produs_si_nu_umplu_lista(tmp_path, monkeypatch):
+    setup(tmp_path, monkeypatch)
+    assert scanner.kind_of("Etrier semihidraulic pentru trotinete electrice")[1] == 1 and scanner.kind_of("Trotineta electrica X")[1] == 2
+    st = {"settings": {"pauza": True}, "decl_pool": [offer(row(i, title=f"Camera marsarier dedicata Opel {i}"), 150, 266) for i in range(30)] + [offer(row(99, title="Bormasina Y"), 150, 266)]}
+    scanner.show_declared(st)
+    assert len(st["decl_pool"]) == 11
