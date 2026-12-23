@@ -52,7 +52,8 @@ class Client:
         """Toate rezultatele, pagină cu pagină; se oprește la pagina goală sau repetată."""
         out, seen = [], set()
         for p in range(1, max_pages + 1):
-            rows = self.get(route, page=p, **params).get(key) or []
+            d = self.get(route, page=p, **params) or self.get(route, page=p, **params)      # API-ul întoarce uneori un răspuns gol
+            rows = (d.get(key) or []) if isinstance(d, dict) else []
             new = [x for x in rows if x.get("id") not in seen]
             if not new:
                 break
@@ -77,7 +78,7 @@ class Client:
         out = []
         for p in self.pages("/affiliate/programs", "programs", max_pages=150):
             n = int(p.get("products_count") or 0)
-            if (p.get("affrequest") or p.get("status") != "active" or n < 100 or category(p) not in PROFILE or social_rule(p) != "yes"
+            if (p.get("affrequest") or p.get("status") != "active" or n < 100 or not on_profile(p) or social_rule(p) != "yes"
                     or p.get("balance_indicator") == "red" or social_doubt(p.get("tos"))):
                 continue
             out.append({"name": str(p.get("name") or "").strip().rstrip("/"), "cat": category(p), "n": n, "com": float(p.get("default_sale_commission_rate") or 0),
@@ -120,7 +121,7 @@ FORBID = ("interzis", "nu este permis", "nu sunt permis", "nu se permite", "nu a
 def social_doubt(tos):
     """True dacă termenii programului par să interzică promovarea pe rețele/mesagerie: atunci nu postăm în canal fără acordul omului."""
     import re
-    for s in re.split(r"[.;\n]|<br|</li>|</p>", (tos or "").lower()):
+    for s in re.split(r"[.;\n]|<br|</li>|</p>", str(tos or "").lower()):
         if any(w in s for w in SOCIAL) and any(w in s for w in FORBID):
             return True
     return False
@@ -132,6 +133,15 @@ PROFILE = ("Electronics", "Automotive", "Sports & outdoors", "Online Mall", "Hom
 def category(p):
     c = p.get("category")
     return str(c.get("name") if isinstance(c, dict) else c or "")
+
+
+def on_profile(p):
+    """Scule, electronice, auto-moto, sport, jocuri; din „casă și grădină” doar bricolaj, unelte și electrocasnice."""
+    c, sub = category(p), p.get("subcategory")
+    sub = str(sub.get("name") if isinstance(sub, dict) else sub or "").lower()
+    if c == "Home & Garden":
+        return any(w in sub for w in ("diy", "tool", "appliance", "electr"))
+    return c in PROFILE
 
 
 def social_rule(p):

@@ -125,7 +125,8 @@ def test_regula_other_socials_si_sugestii():
     assert tp.may_post({"social": "yes", "tos": ""}) and not tp.may_post({"social": "maybe"}) and not tp.may_post({"social": "yes", "tos": "Telegram este interzis"})
     c = tp.Client("a", "b")
     c.pages = lambda *a, **k: [_prog(1), _prog(2, "maybe"), _prog(3, affrequest={"status": "accepted"}), _prog(4, category={"name": "Beauty"}),
-                               _prog(5, balance_indicator="red"), _prog(6, auto_approve_affiliates=False)]
+                               _prog(5, balance_indicator="red"), _prog(6, auto_approve_affiliates=False),
+                               _prog(7, category={"name": "Home & Garden"}, subcategory={"name": "Furniture"})]
     assert [x["name"] for x in c.suggestions()] == ["m1.ro", "m6.ro"]
 
 
@@ -153,3 +154,11 @@ def test_configul_are_filtre_valide():
     for x in c["autopilot"]:
         if x.get("must"):
             assert re.search(x["must"], (x.get("name") or x["q"]).lower().replace("olx ", "").replace("autovit ", "")), x["must"]
+
+
+def test_raspuns_gol_de_la_2performant_nu_strica_nimic():
+    from radar import twoperformant as tp
+    c = tp.Client("a", "b")
+    seq = iter([None, {"programs": [_prog(1)]}, {"programs": []}, []])
+    c.get = lambda *a, **k: next(seq)
+    assert [x["id"] for x in c.pages("/x", "programs")] == [1]
