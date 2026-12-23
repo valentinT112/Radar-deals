@@ -323,12 +323,14 @@ def tg(method, **data):
     return {}
 
 
-def send(st, text, buttons=None):
+def send(st, text, buttons=None, html=False):
     chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     if not TOKEN or not chat:
         log("(Telegram nesetat) " + text.replace("\n", " | "))
         return
     data = {"chat_id": chat, "text": text[:4000], "disable_web_page_preview": False}
+    if html:        # nu tăiem textul: s-ar putea rupe un tag, iar Telegram ar refuza mesajul
+        data.update(text=text, parse_mode="HTML", disable_web_page_preview=True)
     if buttons:
         data["reply_markup"] = buttons
     tg("sendMessage", **data)
@@ -676,7 +678,7 @@ def scan_public(st):
         st["rss_day"] = today()
         t = rfeeds.digest(state)
         if t:
-            send(st, t)
+            send(st, t, html=True)
 
 
 def scan_auto_sources(cfg, st):
@@ -1420,7 +1422,11 @@ def handle_command(st, cfg, text):
     if cmd == "/magazine":
         return magazine_cmd(st, args)
     if cmd == "/oferte":
-        return rfeeds.digest(st.get("rss", {}), only_new=False) or "Încă nu am oferte din sursele publice."
+        t = rfeeds.digest(st.get("rss", {}), only_new=False)
+        if t:
+            send(st, t, html=True)
+            return ""
+        return "Încă nu am oferte din sursele publice."
     if cmd == "/feed":
         if not args or not args[0].startswith("http"):
             return ("Trimite linkul feed-ului de pe 2Performant așa:\n/feed https://...\n"
@@ -1527,7 +1533,8 @@ def process_updates(st, cfg):
             st.pop("_last_import", None)
             reply = handle_command(st, cfg, text)
             imp = st.pop("_last_import", None)
-            tg("sendMessage", chat_id=owner, text=reply[:4000], **({"reply_markup": deal_buttons(st, imp)} if imp else {}))
+            if reply:       # unele comenzi își trimit singure mesajul
+                tg("sendMessage", chat_id=owner, text=reply[:4000], **({"reply_markup": deal_buttons(st, imp)} if imp else {}))
     if st.get("channel") and not st.get("welcome_posted"):
         if post_channel(st, WELCOME, kind="welcome"):
             st["welcome_posted"] = True

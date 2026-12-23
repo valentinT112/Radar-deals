@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 import time
-from html import unescape
+from html import escape, unescape
 
 RO = r"rom[aâ]nia|bucharest|bucure[sș]ti|cluj|timi[sș]oara|ia[sș]i|sibiu|craiova|bac[aă]u|suceava|budapest|sofia|belgrade|chisinau"
 AMAZON = re.compile(r"^amazon", re.I)
@@ -82,12 +82,13 @@ def collect(state, fetch, allowed, health, log=print, every_s=3600, now=None):
 
 
 def digest(state, per_source=3, only_new=True):
+    """Mesaj HTML pentru Telegram: titlul e linkul, ca mesajul să rămână scurt."""
     parts = []
     for f in FEEDS:
         its = [i for i in reversed(state.get("items", [])) if i["src"] == f["id"] and not (only_new and i.get("sent"))][:per_source]
         if its:
-            parts.append(f"{f['icon']} {f['name']}\n" + "\n".join(
-                f"• {i['title']}" + (f" – {i['price']}" if i["price"] and i["price"] not in i["title"] else "") + f"\n  {i['link']}" for i in its))
+            parts.append(f"{f['icon']} <b>{escape(f['name'])}</b>\n" + "\n".join(
+                f"• <a href=\"{escape(i['link'])}\">{escape(i['title'])}</a>" + (f" – {escape(i['price'])}" if i["price"] and i["price"] not in i["title"] else "") for i in its))
             for i in its:
                 i["sent"] = True
     return "🌍 Oferte din surse publice\n\n" + "\n\n".join(parts) if parts else ""

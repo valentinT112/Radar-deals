@@ -311,3 +311,27 @@ def test_2performant_reads_all_shops_in_turn(monkeypatch):
     assert total == 400 + 40 + 40                                          # cota zilnică a magazinului mare
     again = tp.sync(cli, st, budget=3, now=T0 + D)[0]
     assert len(again) == 60 and {r["id"] for r in again} <= {fid * 10 ** 6 + 100 + k for fid in (11, 12, 13) for k in range(20)}
+
+
+def test_oferte_uses_short_html_links(bot):  # noqa: F811
+    st, _, sent = bot
+    st["rss"] = {"items": [{"title": "A & B <x>", "link": "https://g/?a=1&b=2", "price": "", "src": "gadget", "ts": 1}]}
+    assert scanner.handle_command(st, CFG, "/oferte") == ""
+    m = sent[-1][1]
+    assert m["parse_mode"] == "HTML" and '<a href="https://g/?a=1&amp;b=2">A &amp; B &lt;x&gt;</a>' in m["text"]
+
+
+def test_oferte_from_telegram_sends_one_message(bot, monkeypatch):  # noqa: F811
+    st, _, _ = bot
+    st["rss"] = {"items": [{"title": "T", "link": "https://g/1", "price": "", "src": "gadget", "ts": 1}]}
+    out = []
+
+    def tg(m, **d):
+        if m == "getUpdates":
+            return {"result": [{"update_id": 1, "message": {"chat": {"id": 42}, "text": "/oferte"}}]}
+        out.append((m, d))
+        return {"ok": True}
+    monkeypatch.setattr(scanner, "tg", tg)
+    scanner.process_updates(st, CFG)
+    msgs = [d for m, d in out if m == "sendMessage"]
+    assert len(msgs) == 1 and msgs[0]["text"]
