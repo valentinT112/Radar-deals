@@ -18,16 +18,16 @@ defaults:
   canal_reduceri_pe_zi: 9       # reduceri afișate de magazinele 2Performant, prin rotație
   canal_feed_pe_zi: 8           # reduceri din feed-urile 2Performant pe zi
   feed_scadere_min: 20          # % minim de scădere reală a prețului       # câte reduceri din magazinele partenere se publică pe zi în canal      # câte licitații din insolvență se publică pe zi în canal
-  max_cautari_pe_rulare: 110
+  max_cautari_pe_rulare: 50     # restul la scanarea următoare; anunțurile noi vin oricum din categorii
   max_alerte_pe_ora: 20
   # Căutare largă: anunțurile noi din categorii întregi, orice marcă (radar/wide.py)
   cautare_larga: true
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
-  piata_masini_pe_scanare: 45   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
+  piata_masini_pe_scanare: 30   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
   pagini_categorie: 3
   # Nivelul „🟡 de verificat”: profit și ROI bune, dar estimare nesigură. Separat de alertele sigure.
   de_verificat: {activ: true, max_pe_ora: 4, incredere_min: 0.3, comparabile_min: 3, scor_min: 50}
-  cautari_dedicate_pe_scanare: 40   # căutări OLX pe modelul exact (cache 3 zile), audit H1    # repo public: verifică toate produsele la fiecare rulare
+  cautari_dedicate_pe_scanare: 25   # căutări OLX pe modelul exact (cache 3 zile), audit H1    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
 ai:

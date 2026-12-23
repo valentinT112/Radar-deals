@@ -326,7 +326,7 @@ def get_listings(html, url, eur_rate):
 
 
 def fetch(url):
-    r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "ro-RO,ro;q=0.9"}, timeout=30)
+    r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "ro-RO,ro;q=0.9"}, timeout=12)
     r.raise_for_status()
     return r.text
 
@@ -2067,7 +2067,7 @@ def check_alerted(st, limit=6):
     todo = DBX.due_checks(limit=limit)
     for i, x in enumerate(todo):
         if i:
-            time.sleep(random.uniform(2, 3.5))
+            time.sleep(random.uniform(1.5, 2.5))
         DBX.save_check(x["listing_id"], x["hours"], listing_state(x["url"]))
     if todo:
         log(f"Verificate după alertă: {len(todo)} anunțuri.")
@@ -2236,7 +2236,7 @@ def new_pages(st, name, urls_of, cfg, max_pages, stop=0.25):
         fresh = [a for a in ads if a["url"] not in known and not a.get("promoted")]
         known |= {a["url"] for a in ads}
         out += fresh
-        time.sleep(random.uniform(2, 3))
+        time.sleep(random.uniform(1.5, 2.5))
         pulse(st)
         if len(fresh) < stop * max(1, len(ads)):
             break
@@ -2719,7 +2719,7 @@ def scan_once(cfg, st):
                     "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
             # alertele sigure au întâietate; cele „de verificat” vin după ele
             deal_queue.append(((0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta))
-        time.sleep(random.uniform(2, 3.5))
+        time.sleep(random.uniform(1.5, 2.5))
     # trimitem cele mai bune deal-uri ale scanării: max 2 per produs, ca să încapă toate categoriile (auto, ATV etc.)
     per, sent = {}, 0
     limit = int(cfg.get("defaults", {}).get("max_alerte_pe_scanare", 15))
