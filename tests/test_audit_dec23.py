@@ -144,3 +144,20 @@ def test_pagina_schimbata_e_semnalata():
     assert h.blind("olx.ro")
     h.success("olx.ro", 5)
     assert not h.blind("olx.ro")
+
+
+def test_negatia_tine_toata_propozitia():
+    for d in ("Nu prezintă urme de utilizare, zgarieturi sau alte defecte. Full box", "fără probleme tehnice sau defecte ascunse", "nu are fisuri, crăpături sau lovituri", "bine îngrijită și nu necesită nicio investiție"):
+        assert adcheck.judge(d) == ("", []), d
+    assert any(adcheck.judge("Nu are zgârieturi, dar carcasa e crăpată. Restul ok")) and any(adcheck.judge("Fără încărcător. Ecran fisurat"))
+
+
+def test_defecte_spuse_altfel():
+    assert adcheck.judge("Baterie 73%, spart ecran fata, capac spate")[0]
+    for d in ("trebuie doar schimbată mufa de încărcare", "se poate suna, dar are ceva nu stiu din ce cauza"):
+        assert adcheck.judge(d)[1], d
+
+
+def test_schimbul_nu_e_reparatie():
+    assert not scanner.REPAIR.search("⚠️ Din descriere: „accept si schimb dau si diferenta”")
+    assert scanner.REPAIR.search("⚠️ Din descriere: „trebuie doar schimbata mufa”")

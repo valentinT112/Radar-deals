@@ -11,7 +11,7 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("nu funcționează", r"\b(nu (?:mai )?(?:porneste|functioneaza|merge|se aprinde|da semne de viata)|(?:telefon|consola|placa|laptop|motor|aparat|produs)\w* (?:e |este )?defect\w*|se vinde (?:ca )?defect\w*|vand defect\w*)\b"),
     ("pentru piese", r"\b(pentru piese|ptr piese|de piese|la piese|dezmembr\w*)\b"),
     ("blocat", r"\b((?:blocat|activ|legat|are|cu) (?:pe |in |de |cu |cont )?icloud|icloud (?:blocat|activ|lock)|cont google (?:blocat|activ)|blocat (?:pe )?(?:retea|cont|operator)|are cod(?:ul)? de blocare)\b"),
-    ("ecran spart", r"\b(?:display\w*|ecran\w*|sticla) (?:e |este |are )?(?:spart\w*|crapat\w*|fisurat\w*)\b"),
+    ("ecran spart", r"\b(?:display\w*|ecran\w*|sticla) (?:e |este |are )?(?:spart\w*|crapat\w*|fisurat\w*)\b|\bspart\w* (?:ecran|display|sticla)\w*\b"),
     ("nu e produsul întreg", r"\b(doar cuti[ae]|numai cuti[ae]|doar carcasa|cutie goala|vand doar (?:husa|carcasa|incarcator\w*))\b"),
     ("cerere sau închiriere", r"\b(cumpar (?:telefoane|console|laptop\w*|orice)|inchiriez|de inchiriat|ofer spre inchiriere)\b"),
     ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|1 1 cu originalul|(?:arata |e |este )?(?:1 1|identic\w*|exact) ca (?:cel|cea|un|o) original\w*)\b"),
@@ -19,7 +19,7 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
 BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
-SOFT = re.compile(NEG + r"\b(defect\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|trebuie (?:schimbat|reparat|inlocuit)\w*|"
+SOFT = re.compile(NEG + r"\b(defect\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp)|rate|leasing|avans|schimb)\b")
 
 
@@ -42,6 +42,10 @@ def parse_detail(html: str) -> dict:
     return {}
 
 
+NEGATE = re.compile(r"\b(fara|nu (?:prezinta|are|exista|au)|nici un\w*|niciun\w*|zero)\b")
+BUT = re.compile(r"\b(dar|doar|insa|singur\w*|decat|in afara|cu exceptia)\b")
+
+
 def _phones(t):
     return {(m[1] or "samsung", m[2] or m[3]) for m in PHONE.finditer(t)}
 
@@ -56,16 +60,24 @@ def judge(desc: str, title: str = "") -> tuple[str, list]:
     # „S26 Ultra” în titlu, dar descrierea începe cu „vând S23 Ultra”; modelele cerute la schimb apar mai târziu sau alături de cel vândut
     if mine and theirs and not mine & theirs and not re.search(r"\bschimb", t[:130]):
         return "descrierea spune alt model", []
-    warn, last = [], -99
+    warn = []
     b = BATTERY.search(desc or "")
     if b and int(b[1] or b[2]) < 80:
         warn.append(f"baterie {b[1] or b[2]}% (de schimbat)")
-    for m in SOFT.finditer(t):
-        if m.start() - last < 40:
-            continue
-        last = m.start()
-        a, b = max(0, t.rfind(" ", 0, max(0, m.start() - 22)) + 1), t.find(" ", min(len(t), m.end() + 22))
-        warn.append(t[a:b if b > 0 else len(t)].strip())
-        if len(warn) >= 3:
-            break
+    for part in re.split(r"[.!?;\n•*]+", desc or ""):          # pe propoziții, ca negația să nu treacă dincolo de ele
+        p, last = norm_text(part), -99
+        for m in SOFT.finditer(p):
+            before = p[:m.start()]
+            neg = [x.end() for x in NEGATE.finditer(before)]
+            if neg and not m[0].startswith(("fara", "nu ")) and not BUT.search(before[neg[-1]:]):
+                continue                                         # „nu prezintă urme de utilizare, zgârieturi sau alte defecte”
+            if re.search(r"\b(nu|nici)$", before.strip()) and re.match(r"necesita|trebuie|are ceva", m[0]):
+                continue
+            if m.start() - last < 40:
+                continue
+            last = m.start()
+            a, z = max(0, p.rfind(" ", 0, max(0, m.start() - 22)) + 1), p.find(" ", min(len(p), m.end() + 22))
+            warn.append(p[a:z if z > 0 else len(p)].strip())
+            if len(warn) >= 3:
+                return "", warn
     return "", warn

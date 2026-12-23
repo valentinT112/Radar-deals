@@ -141,7 +141,7 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
     ip = pr.ipoteze
     lines.append(f"🧾 Costuri incluse: transport {fmt(ip['transport'])} lei, recondiționare {fmt(ip['reparatii'])} lei, "
                  f"rezervă risc {round(ip['rezerva_risc_pct'] * 100)}%, {ip['canal']}. Prețuri cerute, nu vânzări încheiate (−10%).")
-    risks = me.risks + (["prea ieftin – verifică să nu fie țeapă"] if a.below_pct >= 60 else [])
+    risks = me.risks + (["prea ieftin – verifică să nu fie țeapă"] if a.below_pct >= 50 else [])
     if risks:
         lines.append("⚠️ Riscuri: " + ", ".join(risks))
     lines.append(listing.url)

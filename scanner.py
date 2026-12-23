@@ -2296,6 +2296,9 @@ def second_look(cfg, st, limit=400):
     return sorted(out, key=lambda q: -q[0])[:6]
 
 
+REPAIR = re.compile(r"defect|spart|crapat|fisur|\bars|\bdung|trebuie|necesita|de schimbat|lipse|are ceva|umflat|avariat|lovit")
+
+
 def check_before_send(meta):
     """Deschide anunțul chiar înainte de alertă. Întoarce (trimitem?, avertisment). Dacă pagina nu răspunde, trimitem cu mențiune."""
     url = meta.get("u", "")
@@ -2553,7 +2556,7 @@ def scan_once(cfg, st):
             continue
         if extra:
             text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
-            if re.search(r"defect|spart|crapat|fisur|\\bars|dung|trebuie|necesita|de schimbat|lipse", extra) and not extra.startswith("ℹ️"):
+            if REPAIR.search(extra) and not extra.startswith("ℹ️"):
                 text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
         if meta.get("v"):
             tier2.append(time.time())
