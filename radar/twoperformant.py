@@ -76,6 +76,15 @@ class Client:
         return [{"id": str(f["id"]), "prog": str((f.get("program") or {}).get("id") or ""), "name": f.get("name") or "",
                  "n": int(f.get("products_count") or 0)} for f in self.pages("/affiliate/product_feeds", "product_feeds")]
 
+    def promotions(self):
+        """Campaniile active ale magazinelor unde ești aprobat."""
+        out = []
+        for x in self.pages("/affiliate/advertiser_promotions", "advertiser_promotions", max_pages=5, **{"filter[affrequest_status]": "accepted"}):
+            out.append({"id": str(x.get("id")), "name": str(x.get("name") or "")[:140], "from": str(x.get("promotion_start") or "")[:10],
+                        "to": str(x.get("promotion_end") or "")[:10], "url": str(x.get("landing_page_link") or ""),
+                        "prog": str((x.get("program") or {}).get("id") or "")})
+        return out
+
     def products(self, feed_id, page):
         return self.get(f"/affiliate/product_feeds/{feed_id}/products", page=page).get("products") or []
 

@@ -25,6 +25,7 @@ import requests
 import yaml
 from bs4 import BeautifulSoup
 
+from radar import adcheck
 from radar import analyze as ranalyze
 from radar import crawler as rcrawl
 from radar import dashboard as rdash
@@ -280,7 +281,8 @@ def build_url(search, settings):
     if search.get("url"):
         return search["url"]
     if search.get("autovit"):
-        return "https://www.autovit.ro/autoturisme/" + search["autovit"].strip("/")
+        path = search["autovit"].strip("/")
+        return "https://www.autovit.ro/" + (path if path.startswith("motociclete") else "autoturisme/" + path)
     zona = settings.get("zona", "")
     raza = int(settings.get("raza_km", 50))
     path = f"https://www.olx.ro/oferte/{slug(zona) + '/' if zona else ''}q-{slug(search['q'])}/"
@@ -623,9 +625,65 @@ def scan_2performant(cfg, st):
         d = shopdb.record(DBX, f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}", prog["name"], str(x["title"]), link, round(price, 2), min_drop=drop_min)
         if d:
             queue_drop(st, d, prog["public"])
+    if new or not st.get("tp_promo_at") or time.time() - st["tp_promo_at"] > 12 * 3600:
+        try:
+            show_promotions(cfg, st, cli, state)
+        except Exception as e:
+            log("2Performant promoții: eroare", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+        st["tp_promo_at"] = int(time.time())
+    shop_resale(cfg, st, rows, state)
     log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite din {len({x['_prog'] for x in rows})} magazine"
         + (f"; feed-uri cu erori: {state['errors']}" if state.get("errors") else ""))
     return len(rows)
+
+
+def show_promotions(cfg, st, cli, state):
+    """Campaniile curente ale magazinelor aprobate; fiecare o singură dată. Nu depind de istoricul de 7 zile."""
+    seen, d, new = st.setdefault("promo_seen", []), today(), []
+    for p in cli.promotions():
+        prog = state["programs"].get(p["prog"])
+        if p["id"] in seen or not prog or not p["url"].startswith("http") or (p["to"] and p["to"] < d) or (p["from"] and p["from"] > d):
+            continue
+        seen.append(p["id"])
+        new.append((p, prog, tp2.quicklink(p["url"], state.get("aff", ""), prog["unique"])))
+    st["promo_seen"] = seen[-500:]
+    log(f"2Performant: {len(new)} promoții noi")
+    if new and not st["settings"].get("pauza"):
+        from html import escape
+        send(st, "🏷 <b>Promoții active la magazinele tale</b>\n" + "\n".join(
+            f"• <a href=\"{escape(p['url'])}\">{escape(p['name'])}</a> – {escape(prog['name'])}" + (f", până la {p['to'][8:10]}.{p['to'][5:7]}" if len(p["to"]) == 10 else "")
+            for p, prog, _ in new[:12]), html=True)
+    st["promo_queue"] = (st.get("promo_queue", []) + [{"t": p["name"], "s": prog["name"], "u": link, "to": p["to"]} for p, prog, link in new if prog["public"]])[-20:]
+
+
+def shop_resale(cfg, st, rows, state, limit=80):
+    """Produse noi din magazine care costă mai puțin decât se revând pe OLX, după istoricul nostru. Fără cereri în plus."""
+    if not DBX or st["settings"].get("pauza"):
+        return 0
+    eur, found, n = float(cfg["defaults"].get("eur_to_lei", 5.0)), [], 0
+    for x in rows:
+        prog, price = state["programs"].get(x["_prog"]), rcrawl._num(x.get("price"))
+        key = f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}"
+        if not prog or not price or n >= limit or DBX.looked_recently(key):
+            continue
+        price *= eur if prog["cur"] == "EUR" else 1
+        idt = rident.identify(str(x.get("title") or ""))
+        if not 150 <= price <= 8000 or idt.accessory or idt.broken or not idt.identifiable or not idt.codes or not idt.query:
+            continue
+        n += 1
+        DBX.looked([key])
+        lst = normalize({"url": x["url"], "title": f"{x['title']} nou sigilat", "price": round(price, 2), "location": ""}, "magazin")
+        if not lst or DBX.already_alerted(lst.id, lst.price):
+            continue
+        an = with_history(lst, idt, [], {"title": x["title"]}, cfg, liquidity="medie", category="Magazine")
+        if an.passed and an.estimate.used >= 5:
+            DBX.upsert_listing(lst)
+            aid = DBX.save_analysis(lst.id, "Magazine", "Magazine", lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
+            found.append(alert_item(lst, an, "Magazine", aid, cfg, note="🏬 Produs NOU din magazin, sub prețul de revânzare de pe OLX.", shop=prog["name"]))
+    for _, _, text, meta in sorted(found, key=lambda q: -q[0])[:2]:
+        send(st, text, deal_buttons(st, meta))
+        DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
+    return len(found)
 
 
 def crawl_step(cfg, st, budget=4):
@@ -665,6 +723,10 @@ def publish_drops(cfg, st):
         for d in fresh:
             d["priv"] = True
         send(st, "🛍 Reduceri confirmate de istoric\n\n" + "\n\n".join(("⚠️ Posibilă greșeală de preț\n" if d["drop"] > 70 else "") + line(d) for d in fresh))
+    pq = st.get("promo_queue", [])
+    if pq and post_channel(st, f"🏷 {pq[0]['t']}\n🏬 {pq[0]['s']}" + (f"\n⏳ până la {pq[0]['to'][8:10]}.{pq[0]['to'][5:7]}" if len(pq[0]["to"]) == 10 else "")
+                           + f"\n👉 {pq[0]['u']}\n\n#publicitate – link de afiliat", kind="promo", ref=pq[0]["u"], daily_limit=3):
+        pq.pop(0)
     for d in [x for x in q if x["public"] and not x.get("posted")][:1]:
         if post_channel(st, "🔥 " + line(d) + "\n\n#publicitate – link de afiliat", kind="feed", ref=d["link"],
                         daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8))):
@@ -1729,6 +1791,10 @@ def vehicle_pool(name, ads, now=None):
     return out
 
 
+def normalize_source(url):
+    return (urlparse(url).netloc or "").lower().removeprefix("www.")
+
+
 def vehicle_comps(ad, pool):
     """Mașini comparabile: același model (din căutare), an ±1, kilometri ±35%, același combustibil, putere ±15%.
     An și kilometri sunt obligatorii; combustibilul și puterea se verifică atunci când le dau ambele anunțuri."""
@@ -1745,7 +1811,7 @@ def vehicle_comps(ad, pool):
         if hp and ch and abs(ch - hp) > 0.15 * hp:
             continue
         full = bool(ad.get("fuel") and c.get("fuel") and hp and ch)
-        out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": "autovit.ro", "match": 0.85 if full else 0.6})
+        out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85 if full else 0.6})
     return out
 
 
@@ -1828,6 +1894,71 @@ def pulse(st, every=8):
         _PULSE.update(busy=False, last=time.time())
 
 
+def alert_item(lst, an, name, aid, cfg, *, tier="", note="", shop=""):
+    """Mesaj + metadate pentru coada de alerte."""
+    text = ranalyze.alert_text(lst, an, search_name=name, marketplace=shop or (by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt)
+    head = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} produse identice, încredere {an.estimate.confidence:.2f}).\n\n" if tier else "")
+    meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative,
+            "pr": an.profit.profit_net, "v": tier}
+    return ((0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, head + (note + "\n\n" if note else "") + text, meta)
+
+
+def second_look(cfg, st, limit=400):
+    """Anunțuri deja văzute, pe care nu le puteam evalua la prima vedere: le reluăm cu istoricul de acum, fără cereri în plus către OLX."""
+    if not DBX or st["settings"].get("pauza"):
+        return []
+    auto = {(x.get("name") or x.get("q")): x for x in cfg.get("autopilot", [])}
+    skip = tuple(k for k, x in auto.items() if x.get("group_by_year")) + ("motocicleta", "atv")
+    out, rows = [], DBX.to_look_again(skip, limit=limit)
+    for x in rows:
+        pulse(st)
+        s = auto.get(x["search"], {})
+        ad = {"title": x["title"], "price": x["price"], "promoted": False, "url": x["url"]}
+        if is_junk(ad, {"exclude": s.get("exclude", [])}, cfg["defaults"], False):
+            continue
+        idt = rident.identify(x["title"])
+        if idt.broken or idt.accessory or not idt.identifiable or not idt.query or DBX.already_alerted(x["id"], x["price"]):
+            continue
+        lst = normalize({"url": x["url"], "title": x["title"], "price": x["price"], "location": x["location"]}, x["search"])
+        if not lst:
+            continue
+        an = with_history(lst, idt, [], ad, cfg, liquidity=s.get("cerere", "medie"), category=x["search"])
+        if not an.profit or an.estimate.used < 5:
+            continue
+        tier = "" if an.passed else "verificat" if second_tier_ok(an, cfg) else None
+        if tier is None:
+            continue
+        aid = DBX.save_analysis(lst.id, x["search"], x["search"], lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
+        h = max(1, round((time.time() - x["first_seen"]) / 3600))
+        out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=f"🔁 Anunț mai vechi (văzut acum {h} h), evaluat acum cu mai multe date."))
+    DBX.looked([x["id"] for x in rows])
+    return sorted(out, key=lambda q: -q[0])[:6]
+
+
+def check_before_send(meta):
+    """Deschide anunțul chiar înainte de alertă. Întoarce (trimitem?, avertisment). Dacă pagina nu răspunde, trimitem cu mențiune."""
+    url = meta.get("u", "")
+    if site_of(url) not in ("olx.ro", "autovit.ro") or not allowed_by_robots(url):
+        return True, ""
+    try:
+        r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "ro-RO,ro;q=0.9"}, timeout=30)
+    except requests.RequestException:
+        return True, "ℹ️ Nu am putut deschide anunțul ca să-i citesc descrierea."
+    if r.status_code in (404, 410) or (r.status_code == 200 and not AD_LINK[site_of(url)].search(r.url)):
+        return False, "scos"
+    if r.status_code != 200:
+        return True, "ℹ️ Nu am putut deschide anunțul ca să-i citesc descrierea."
+    d = adcheck.parse_detail(r.text)
+    if not d:
+        return True, ""
+    if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
+        return False, "preț crescut"
+    hard, warn = adcheck.judge(d["desc"])
+    if hard:
+        return False, hard
+    return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""
+
+
 def scan_once(cfg, st):
     cfg = eff_cfg(cfg, st)
     defaults = cfg.get("defaults", {})
@@ -1862,6 +1993,8 @@ def scan_once(cfg, st):
             continue
         health.success(sid, len(ads))
         checked += 1
+        if search.get("must"):      # titlul trebuie să fie chiar modelul căutat (OLX adaugă și anunțuri vecine)
+            ads = [a for a in ads if re.search(search["must"], a["title"], re.I)]
         run["listings"] += len(ads)
         # normalizare + istoric: anunțuri noi, duplicate, scăderi de preț
         drops = {}
@@ -1895,7 +2028,8 @@ def scan_once(cfg, st):
                 return None
             return (yr + " " + var).strip()
 
-        vpool = vehicle_pool(name, [a for a in ads if not is_junk(a, search, defaults, False)]) if search.get("autovit") else None
+        vpool = (vehicle_pool(name, [a for a in ads if not is_junk(a, search, defaults, False)])
+                 if search.get("autovit") or search.get("group_by_year") else None)
         pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
         median = robust_median(pool) if len(pool) >= 6 else None
         ymed = {}
@@ -1990,7 +2124,7 @@ def scan_once(cfg, st):
                 acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}
             kw = dict(liquidity=search.get("cerere", "medie"), category=name, query=search.get("q") or name)
             an = (ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, **kw) if vpool is not None else
-                  ranalyze.analyze(lst, comps, cfg=acfg, **kw) if by_year else with_history(lst, idt, comps, ad, acfg, **kw))
+                  with_history(lst, idt, comps, ad, acfg, **kw))
             run["analyses"] += 1
             if not an.profit:
                 if DBX:
@@ -2035,12 +2169,21 @@ def scan_once(cfg, st):
     tier2 = st.setdefault("tier2_times", [])
     tier2[:] = [t for t in tier2 if t > time.time() - 3600]
     max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
+    deal_queue += second_look(cfg, st)
+    dropped = Counter()
     for score, nm, text, meta in dedupe_queue(deal_queue):
         if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
             continue
         if meta.get("v"):
             if len(tier2) >= max_tier2:
                 continue
+        ok, extra = check_before_send(meta)
+        if not ok:
+            dropped[extra] += 1
+            continue
+        if extra:
+            text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
+        if meta.get("v"):
             tier2.append(time.time())
         per[nm] = per.get(nm, 0) + 1
         sent += 1
@@ -2048,6 +2191,8 @@ def scan_once(cfg, st):
         send(st, text, deal_buttons(st, meta))
         if DBX:
             DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
+    if dropped:
+        log("Alerte oprite după citirea anunțului:", dict(dropped))
     alerts += sent
     if DBX and rid:
         DBX.run_end(rid, searches=checked, alerts=alerts, **run)

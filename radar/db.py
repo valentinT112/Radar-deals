@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, listi
 CREATE TABLE IF NOT EXISTS sales(purchase_id INTEGER, price REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS comp_cache(q TEXT PRIMARY KEY, ts INTEGER, data TEXT);
 CREATE TABLE IF NOT EXISTS alert_checks(listing_id TEXT, hours INTEGER, active INTEGER, ts INTEGER, PRIMARY KEY(listing_id, hours));
+CREATE TABLE IF NOT EXISTS looks(id TEXT PRIMARY KEY, ts INTEGER);
 CREATE TABLE IF NOT EXISTS channel_posts(ts INTEGER, kind TEXT, ok INTEGER, ref TEXT, error TEXT);
 """
 
@@ -100,6 +101,7 @@ class DB:
     def prune(self, keep_days=120):
         cut = int(time.time() - keep_days * 86400)
         self.c.execute("DELETE FROM listing_snapshots WHERE ts < ?", (cut,))
+        self.c.execute("DELETE FROM looks WHERE ts < ?", (int(time.time() - 7 * 86400),))
         self.c.execute("DELETE FROM listings WHERE last_seen < ? AND alerted_price IS NULL", (cut,))
         self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (cut,))
         from . import shopdb
@@ -159,6 +161,24 @@ class DB:
             seen.add(k)
             out.append({"url": r["url"], "title": r["title"], "price": r["last_price"], "source": "olx.ro", "year": ""})
         return out
+
+    def to_look_again(self, skip_searches=(), fresh_h=30, every_h=48, min_price=150, limit=400, now=None):
+        """Anunțuri OLX încă văzute recent, nealertate, neevaluate în ultimele `every_h` ore; întâi cele niciodată reevaluate."""
+        now = int(now or time.time())
+        marks = ",".join("?" * len(skip_searches))
+        return [dict(r) for r in self.c.execute(
+            f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen FROM listings l LEFT JOIN looks k ON k.id=l.id
+                WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
+                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
+            (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
+
+    def looked(self, ids, now=None):
+        now = int(now or time.time())
+        self.c.executemany("INSERT OR REPLACE INTO looks VALUES(?,?)", [(i, now) for i in ids])
+
+    def looked_recently(self, i, every_h=72, now=None):
+        r = self.c.execute("SELECT ts FROM looks WHERE id=?", (i,)).fetchone()
+        return bool(r and r["ts"] >= int(now or time.time()) - every_h * 3600)
 
     def near_misses(self, hours=12, n=3, now=None):
         """Cele mai apropiate de prag: au preț de piață, n-au blocaje, dar n-au trecut. Câte una pe anunț."""
