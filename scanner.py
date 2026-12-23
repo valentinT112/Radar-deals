@@ -2431,6 +2431,7 @@ _PULSE = {"cfg": None, "last": 0.0, "busy": False}
 
 def pulse(st, every=8):
     """Citește mesajele Telegram și în mijlocul unei scanări. Activ doar în modul daemon; o eroare aici nu oprește scanarea."""
+    guard.beat()                   # o scanare lungă, dar care înaintează, nu e blocaj
     if not _PULSE["cfg"] or _PULSE["busy"] or time.time() - _PULSE["last"] < every:
         return
     _PULSE["busy"] = True          # o comandă care citește pagini nu trebuie să pornească altă citire de mesaje
