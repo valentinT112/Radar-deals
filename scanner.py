@@ -2089,7 +2089,7 @@ def vehicle_pool(name, ads, now=None):
     now = int(now or time.time())
     model = re.sub(r"^(OLX|Autovit) ", "", name)
     pool = {}
-    for key in ("veh:Autovit " + model, "veh:OLX " + model, "veh2:" + model):
+    for key in ("veh:Autovit " + model, "veh2:" + model):      # vechea listă OLX nu avea puterea și putea avea anul drept preț
         for x in (DBX.cache_get(key, 45 * 86400, now) or []) if DBX else []:
             if now - x.get("ts", 0) <= 45 * 86400:
                 pool[x["url"]] = x if "awd" in x else vehicle.enrich(x)      # listele vechi nu aveau versiunea
