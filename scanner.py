@@ -718,11 +718,34 @@ def market_line(m, state="nou"):
             f"{fmt(m['ref'])} lei la <a href=\"{escape(m['url'])}\">{escape(m['shop'])}</a>")
 
 
-def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
+# ce te interesează întâi; numele grupei ține un singur produs din fiecare fel în mesaj
+KINDS = [("scule", r"bormasin\w*|masina de (?:gaurit|insurubat)|rotopercutor\w*|polizor\w*|flex|drujb\w*|fierastrau\w*|ciocan\w*|nivela\w*|compresor\w*|surubelnit\w*|pistol\w*|slefuitor\w*|motocoas\w*|motofierastrau\w*|trusa\w*"),
+         ("sudura", r"sudur\w*"), ("generator", r"generator\w*|motopomp\w*"), ("monitor", r"monitor\w*"), ("laptop", r"laptop\w*|notebook\w*|macbook\w*"),
+         ("telefon", r"telefon\w*|smartphone\w*|iphone"), ("tableta", r"tablet\w*|ipad"), ("televizor", r"televizor\w*"), ("consola", r"consol\w*|playstation|xbox|nintendo"),
+         ("bicicleta", r"biciclet\w*|trotinet\w*"), ("atv", r"atv\w*|motocicl\w*"), ("ceas", r"smartwatch\w*|ceas\w*"), ("audio", r"casti|boxa\w*|soundbar\w*")]
+KINDS = [(n, re.compile(rf"\b(?:{rx})\b")) for n, rx in KINDS]
+OFFICE = re.compile(r"\b(server\w*|epyc|xeon|multifunctional\w*|imprimant\w*|copiator\w*|touchscreen)\b")
+
+
+def kind_of(title):
+    """(grupa, cât de mult te interesează: 2 da, 1 poate, 0 birotică și servere)."""
+    t = rident.norm_text(title)
+    if OFFICE.search(t):
+        return "birou", 0
+    hits = [(m.start(), n) for n, rx in KINDS if (m := rx.search(t))]
+    if hits:
+        return min(hits)[1], 2                       # primul cuvânt din titlu spune ce este produsul
+    return next((w for w in t.split() if len(w) > 3 and w.isalpha()), "altele"), 1
+
+
+def show_declared(st, per_shop=3, top=6, gap=2 * 3600, unsure=6, per_kind=2):
     """Cele mai bune reduceri, judecate față de alte magazine. Cele fără termen de comparație stau separat, puține și fără laudă."""
     from html import escape
     now = time.time()
-    seen = st["decl_seen"] = {k: t for k, t in st.get("decl_seen", {}).items() if now - t < 7 * 86400}
+    # {produs: [când, prețul]}; se arată din nou în 7 zile doar dacă s-a ieftinit cu încă 5%
+    seen = {k: v if isinstance(v, list) else [v, 0] for k, v in st.get("decl_seen", {}).items()}
+    seen = st["decl_seen"] = {k: v for k, v in seen.items() if now - v[0] < 7 * 86400}
+    shown_already = lambda x: x["pid"] in seen and x["p"] > 0.95 * seen[x["pid"]][1]
     best, old = {}, {x["pid"]: x["mk"] for x in st.get("decl_pool", []) if x.get("mk")}
     for x in st.get("decl_pool", []):
         if now - x["ts"] < 86400:
@@ -730,18 +753,21 @@ def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
                 x["mk"] = old[x["pid"]]
             best[x["pid"]] = x
     keep, per = [], {}
-    for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 25 de magazin, ca toate să aibă loc
-        per[x["s"]] = per.get(x["s"], 0) + 1
+    for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 25 nearătate de magazin, ca toate să aibă loc
+        per[x["s"]] = per.get(x["s"], 0) + (not shown_already(x))
         if per[x["s"]] <= 25:
             keep.append(x)
-    st["decl_pool"] = keep[:300]
-    pool = [x for x in keep if x["pid"] not in seen]
+    st["decl_pool"] = keep[:500]
+    pool = [x for x in keep if not shown_already(x)]
+    last = set(st.get("decl_kinds", []))                           # ce a fost în mesajul trecut trece mai la urmă
+    pool.sort(key=lambda x: (-kind_of(x["t"])[1], kind_of(x["t"])[0] in last, -x["k"]))
     if st["settings"].get("pauza") or not 8 <= ro_hour() <= 21 or now - st.get("decl_at", 0) < gap or len(pool) < 4:
         return 0
-    good, open_, shops, names, tried = [], [], {}, set(), 0
+    good, open_, shops, names, kinds, tried = [], [], {}, set(), {}, 0
     for x in pool:
         n = " ".join(rident.norm_text(x["t"]).split()[:5])      # aceeași serie de produse: una singură în mesaj
-        if shops.get(x["s"], 0) >= per_shop or n in names or len(good) >= top or tried >= 14:
+        kind, liked = kind_of(x["t"])
+        if shops.get(x["s"], 0) >= per_shop or kinds.get(kind, 0) >= (per_kind if liked == 2 else 1) or n in names or len(good) >= top or tried >= 14:
             continue
         known = mprice.checkable(x.get("f") or x["t"])
         if not known and len(open_) >= unsure:
@@ -749,17 +775,16 @@ def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
         tried += known
         m = judged(st, x)
         if m["v"] == "slab":
-            seen[x["pid"]] = now
+            seen[x["pid"]] = [now, x["p"]]
             continue
         if m["v"] == "necunoscut" and len(open_) >= unsure:
             continue
-        seen[x["pid"]] = now
+        kinds[kind] = kinds.get(kind, 0) + 1
         shops[x["s"]] = shops.get(x["s"], 0) + 1
         names.add(n)
         (good if m["v"] == "bun" else open_).append(x)
     if not good and not open_:
         return 0
-    st["decl_at"] = int(now)
     box = lambda x: " · 📦 resigilat" if x["c"] == "resigilat" else ""
     link = lambda x: f"<a href=\"{escape(x['u'])}\">{escape(x['t'])}</a>\n🏬 {escape(mprice.shop_name(x['s']))}"
     parts = []
@@ -769,7 +794,10 @@ def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
     if open_:
         parts.append("❔ <b>Neverificate</b>\nMagazinul spune că e reducere, dar n-am găsit prețul în altă parte. Compară înainte să cumperi.\n\n" + "\n\n".join(
             f"<b>{fmt(x['p'])} lei</b>{box(x)} · preț vechi după magazin: {fmt(x['o'])}\n{link(x)}\n🔎 <a href=\"{escape(mprice.google_link(x.get('f') or x['t']))}\">Vezi prețurile pe Google</a>" for x in open_))
-    send(st, "\n\n".join(parts), html=True)
+    if send(st, "\n\n".join(parts), html=True) is False:
+        return 0                                                   # netrimis: rămân în așteptare pentru scanarea următoare
+    st["decl_at"], st["decl_kinds"] = int(now), list(kinds)
+    seen.update({x["pid"]: [now, x["p"]] for x in good + open_})
     return len(good) + len(open_)
 
 

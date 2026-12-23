@@ -1,3 +1,4 @@
+import re
 import scanner
 from radar.db import DB
 
@@ -41,7 +42,7 @@ def setup(tmp_path, monkeypatch, answer=None):
 def test_fara_termen_de_comparatie_spune_neverificat(tmp_path, monkeypatch):
     sent = setup(tmp_path, monkeypatch)
     st = {"settings": {}, "decl_pool": [offer(row(i), 600, 1000 + i) for i in range(6)]}
-    assert scanner.show_declared(st) == 3 and "Neverificate" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
+    assert scanner.show_declared(st) == 2 and "Neverificate" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
     assert scanner.show_declared(st) == 0 and len(sent) == 1
     monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
     assert scanner.show_declared({"settings": {}, "decl_pool": [offer(row(i), 600, 1000) for i in range(6)]}) == 0
@@ -94,3 +95,29 @@ def test_verificarea_web_are_limita_si_suporta_erori(tmp_path, monkeypatch):
 def test_titlul_cartii_vine_din_a_doua_ancora_sau_din_poza():
     html = """<div><a href="/p/1/carte"><img alt="O vara italiana"></a><div><a href="/p/1/carte">O vara italiana</a><span>52.80 lei</span><span>15.00 lei</span></div></div>"""
     assert scanner.parse_shop(html, "https://www.librarie.net/", r"/p/\d+/")[0]["title"] == "O vara italiana"
+
+
+def test_mesajul_e_variat_si_pune_intai_ce_te_intereseaza(tmp_path, monkeypatch):
+    sent = setup(tmp_path, monkeypatch)
+    T = ["Navigatie Android Duster 10 inch", "Navigatie Android Logan 9 inch", "Procesor server AMD EPYC 9654", "Bormasina 20V Ingco", "Drujba benzina 58cc",
+         "Polizor unghiular 125mm", "Monitor Gaming LG 27GR93U-B", "Laptop Dell PV15250"]
+    st = {"settings": {}, "decl_pool": [offer(row(i, title=t), 500, 1000, {**PROG, "name": f"m{i % 4}.ro"}) for i, t in enumerate(T)]}
+    assert scanner.show_declared(st) == 6
+    m = re.sub(r"<[^>]+>", "", sent[0])
+    assert m.count("Navigatie") == 1 and "Monitor" in m and "Laptop" in m and "EPYC" in m
+    assert sum(w in m for w in ("Bormasina", "Drujba", "Polizor")) == 2 and m.index("Monitor") < m.index("Navigatie") < m.index("EPYC")
+
+
+def test_revine_doar_daca_s_a_ieftinit_si_nu_se_pierde_la_eroare(tmp_path, monkeypatch):
+    sent = setup(tmp_path, monkeypatch)
+    names = ["Monitor LG A", "Laptop Dell B", "Bormasina C", "Televizor TCL D"]
+    mk = lambda p: [offer(row(i, title=t), p, 2000) for i, t in enumerate(names)]
+    st = {"settings": {}, "decl_pool": mk(1100)}
+    monkeypatch.setattr(scanner, "send", lambda *a, **k: False)
+    assert scanner.show_declared(st) == 0 and not st["decl_seen"] and not st.get("decl_at")
+    monkeypatch.setattr(scanner, "send", lambda s, t, *a, **k: sent.append(t) or True)
+    assert scanner.show_declared(st, per_shop=9) == 4
+    st["decl_at"], st["decl_pool"] = 0, mk(1090)
+    assert scanner.show_declared(st, per_shop=9) == 0
+    st["decl_pool"] = mk(999)
+    assert scanner.show_declared(st, per_shop=9) == 4
