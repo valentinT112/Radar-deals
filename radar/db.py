@@ -199,7 +199,7 @@ class DB:
         return [dict(r) for r in self.c.execute(
             f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state FROM listings l LEFT JOIN looks k ON k.id=l.id
                 WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
-                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
+                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' AND l.search NOT LIKE 'OLX %' AND l.search NOT LIKE 'Autovit %' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
             (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
 
     def looked(self, ids, now=None):

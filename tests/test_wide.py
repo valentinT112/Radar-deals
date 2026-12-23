@@ -78,3 +78,11 @@ def test_memoria_are_limita(tmp_path, monkeypatch):
         x.c.execute("INSERT INTO listings(id,source,url,title,last_seen,alerted_price) VALUES(?,?,?,?,?,?)", (str(i), "olx.ro", str(i), "t", now + i, 5 if i == 0 else None))
     x.prune()
     assert {r[0] for r in x.c.execute("SELECT id FROM listings")} == {"0", "4", "5", "6", "7", "8"}
+
+
+def test_masinile_vechi_nu_sunt_judecate_ca_produse(tmp_path):
+    from radar import db as d
+    x, now = d.DB(tmp_path / "a.db"), int(scanner.time.time())
+    for i, s in enumerate(["OLX Skoda Octavia", "Autovit VW Golf", "Mașini Mazda 6", "makita"]):
+        x.c.execute("INSERT INTO listings(id,source,url,title,last_seen,first_seen,last_price,search) VALUES(?,?,?,?,?,?,?,?)", (s, "olx.ro", s, "t", now, now, 9000, s))
+    assert [r["id"] for r in x.to_look_again(())] == ["makita"]
