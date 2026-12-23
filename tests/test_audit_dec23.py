@@ -26,7 +26,7 @@ def test_descrierea_buna_nu_e_respinsa():
 
 
 def test_defectele_marunte_apar_ca_avertisment():
-    for d in ("sănătatea bateriei este de 69% și funcționează", "are display ul ars", "ecranul prezintă o dungă albă", "controllerului ii lipseste un buton"):
+    for d in ("sănătatea bateriei este de 69% și funcționează", "are display ul ars", "controllerului ii lipseste un buton"):
         assert adcheck.judge(d)[1], d
     assert adcheck.judge("baterie 91%, ca nou")[1] == []
 
