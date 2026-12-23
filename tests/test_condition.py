@@ -127,3 +127,11 @@ def test_text_standard_de_magazin_nu_inseamna_resigilat():
     f = lambda t, d: scanner.add_state([{"url": "https://www.olx.ro/d/oferta/a-IDaa1.html", "title": t, "price": 5}], mkh(d))[0]["state"]
     assert f("iPhone 15 Pro / Garantie 2 ani", "Comercializăm telefoane noi, resigilate și second hand") == "nou"
     assert f("Laptop HP", "Produsul este resigilat, garanție 12 luni") == "resigilat"
+
+
+def test_perechi_gresite_din_a_doua_proba():
+    from radar.identify import match
+    ex = lambda a, b: match(identify(a), identify(b))[0] == "exact"
+    assert not ex("Carucior Bugaboo Butterfly 2 Black", "Carucior dublu Bugaboo Donkey 2") and ex("Carut copii Bugaboo Cameleon 3", "Cărucior Bugaboo Cameleon 3, 3 în 1")
+    assert identify("Rotopercutor bosch GBH 18V-26 /GBH 18V-18 Filetanta GSR 18V-11").accessory and not identify("Ciocan rotopercutor Bosch GBH 18V-26").accessory
+    assert identify("Elicii originale Dji Mini 5 pro").accessory and identify("Ghimbal Camera completa Dji Mini 4 pro").accessory

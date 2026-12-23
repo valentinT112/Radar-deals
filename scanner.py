@@ -852,7 +852,7 @@ def shop_ideas():
         return "Nu am găsit magazine noi de profil."
     return ("🏬 MAGAZINE DE PROFIL la care nu ești înscris\n(acceptă rețele sociale, au listă de produse)\n\n"
             + "\n".join(f"• {r['name']} · {r['com']:g}% · {fmt(r['n'])} produse" + (" · aprobare automată" if r["auto"] else "") for r in rows[:25])
-            + "\n\nTe înscrii din 2Performant → Programe. După aprobare le preiau singur, în cel mult 6 ore.")
+            + "\n\nTe înscrii din 2Performant → Programe. După aprobare le preiau singur, în cel mult 2 ore.")
 
 
 def magazine_cmd(st, args):

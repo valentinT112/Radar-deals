@@ -44,6 +44,7 @@ MISSING = r"\bfara (incarcator|acumulator\w*|baterie|cutie|telecomanda|cablu)\b"
 MODEL_RE = re.compile(r"\b(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*\b|\b\d{2,5}\b")
 # variante care schimbă produsul (Pro ≠ Pro Max ≠ standard; OLED ≠ Lite; Digital ≠ Disc)
 PHONES = {"apple", "samsung", "xiaomi", "google", "oneplus", "huawei", "honor", "motorola", "oppo", "realme", "nothing"}
+BOSCH_FAMILY = {"gsr", "gsb", "gbh", "gws", "gst", "gks", "gop", "gdx", "gdr", "gex", "gas", "gcm", "gho", "gof"}
 MULTI_MODEL = (re.compile(r"\b(1[1-7]|[6-9])\b(?!\s*(?:gb|tb|ani|luni|zile|ore|mp|w|cm|buc|inch|ram))"), re.compile(r"\bv(\d{1,2})\b"), re.compile(r"\bs(2\d)\b"))
 VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "neo", "turbo", "xl", "oled", "slim",
             "digital", "disc", "portal", "fold", "flip", "nano", "classic", "premium", "compact", "brushless"}
@@ -52,11 +53,11 @@ ACC_WORDS = {"husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarca
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
              "bratara", "dock", "stand", "suport", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
              "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
-             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "perii", "saci", "furtun", "furtunuri", "capete", "curele", "bratari", "butoane", "toba", "jocuri", "joc", "manual", "valiza", "bol"}
+             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "perii", "elicii", "stylus", "keyboard", "saci", "furtun", "furtunuri", "capete", "curele", "bratari", "butoane", "toba", "jocuri", "joc", "manual", "valiza", "bol"}
 CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 # accesorii scrise ca expresie, oriunde în titlu (dacă nu sunt „cu/și/plus …”)
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
-                        r"apple pencil|thermomix friend|friend tm\d|psvr ?2?|ps ?vr ?2?|vr2|playstation vr)\b")
+                        r"apple pencil|thermomix friend|friend tm\d|ghimbal camera|camera ghimbal|psvr ?2?|ps ?vr ?2?|vr2|playstation vr)\b")
 # accesorii doar când titlul ÎNCEPE cu ele („cutie”, „memorie” apar normal și în titlurile produselor întregi)
 ACC_FIRST = {"cutie", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
 # aparate la care mai multe cuvinte ÎNAINTEA mărcii înseamnă accesoriu sau joc („Super Mario … Nintendo Switch”)
@@ -125,6 +126,8 @@ class Identity:
 # linii de produs fără cod numeric, dar care identifică produsul („Dyson Airwrap”, „DeLonghi Magnifica S”)
 LINES = {
     "dyson": {"supersonic", "airwrap", "airstrait", "corrale"},
+    "bugaboo": {"butterfly", "donkey", "fox", "cameleon", "bee", "ant", "runner", "dragonfly", "kangaroo", "buffalo"},
+    "cybex": {"priam", "mios", "balios", "gazelle", "coya", "melio", "orfeo", "libelle", "eezy"},
     "dji": {"mobile", "pocket", "action", "ronin"},
     "delonghi": {"magnifica", "dedica", "eletta", "dinamica", "lattissima", "primadonna", "rivelia", "specialista"},
 }
@@ -203,7 +206,9 @@ def _signature(idt: Identity, t: str):
         idt.accessory = _accessory_context(words)
     rx = MULTI_MODEL[0] if "iphone" in words else MULTI_MODEL[1] if idt.brand == "dyson" else MULTI_MODEL[2] if idt.brand == "samsung" else None
     if rx and not idt.accessory and len(set(rx.findall(" ".join(words[words.index("iphone"):]) if "iphone" in words else t))) >= 2:
-        idt.accessory = "mai multe modele"         # „iPhone 12/14/15”: nu știm la care e prețul
+        idt.accessory = "mai multe modele"
+    if idt.brand == "bosch" and not idt.accessory and len({w for w in words if w in BOSCH_FAMILY}) >= 2:
+        idt.accessory = "mai multe modele"         # lot GBH + GSR; „iPhone 12/14/15”: nu știm la care e prețul
     if BODY_RE.search(t):
         idt.bundle = "corp"
     elif KIT_RE.search(t):

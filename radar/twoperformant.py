@@ -152,7 +152,7 @@ def quotas(feeds, progs, total=None):
     return {k: max(400, int((total or TOTAL) * v / max(1, sum(w.values())))) for k, v in w.items()}
 
 
-def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
+def sync(cli, state, budget=30, every_s=2 * 3600, now=None):
     """Descoperă magazinele aprobate și citește `budget` pagini de produse, continuând de unde a rămas.
     Întoarce (produse, magazine noi, magazine dispărute)."""
     now = now or time.time()
