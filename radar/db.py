@@ -72,8 +72,9 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
-        from . import wide
+        from . import wide, moto
         self.c.executescript(wide.SCHEMA)
+        self.c.executescript(moto.SCHEMA)
         self._drop_year_prices()
 
     def _drop_year_prices(self):
@@ -128,8 +129,9 @@ class DB:
         self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (cut,))
         from . import shopdb
         shopdb.prune(self)
-        from . import wide
+        from . import wide, moto
         wide.prune(self)
+        moto.prune(self)
         # baza criptată se salvează la fiecare scanare: păstrăm cel mult 70.000 de anunțuri, cele mai recente
         n = self.c.execute("SELECT COUNT(*) FROM listings WHERE alerted_price IS NULL").fetchone()[0]
         if n > MAX_LISTINGS:
@@ -199,7 +201,7 @@ class DB:
         return [dict(r) for r in self.c.execute(
             f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state FROM listings l LEFT JOIN looks k ON k.id=l.id
                 WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
-                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' AND l.search NOT LIKE 'OLX %' AND l.search NOT LIKE 'Autovit %' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
+                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' AND l.search NOT LIKE 'OLX %' AND l.search NOT LIKE 'Autovit %' AND l.search NOT LIKE 'Moto %' AND l.search NOT LIKE 'De reparat%' AND COALESCE(l.condition,'')<>'defect' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
             (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
 
     def looked(self, ids, now=None):

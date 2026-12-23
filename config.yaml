@@ -25,6 +25,18 @@ defaults:
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
   piata_masini_pe_scanare: 30   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
   pagini_categorie: 3
+  pagini_moto: 4                # motociclete, scutere, ATV: toate mărcile, comparate cu același model
+  piata_moto_pe_scanare: 15
+  # „🔧 De reparat”: produse defecte la cel mult jumătate din prețul unuia funcțional, cu minimum loc_min lei rămași
+  de_reparat:
+    activ: true
+    max_pe_ora: 3
+    loc_min: 250
+    pret_max_din_functional: 0.5
+    cautari_pe_scanare: 4
+    cautari: [trotineta electrica defecta, bicicleta electrica defecta, drujba defecta, stihl defect, husqvarna defect, motocoasa defecta, generator defect, bormasina defecta, makita defect, milwaukee defect, dewalt defect,
+      bosch defect, hilti defect, compresor defect, aparat sudura defect, consola defecta, ps5 defect, espressor defect, robot aspirator defect, aspirator dyson defect, iphone defect, iphone ecran spart, samsung ecran spart,
+      laptop defect, macbook defect, drona defecta, televizor defect, pentru piese sau reparat]
   # Nivelul „🟡 de verificat”: profit și ROI bune, dar estimare nesigură. Separat de alertele sigure.
   de_verificat: {activ: true, max_pe_ora: 4, incredere_min: 0.3, comparabile_min: 3, scor_min: 50}
   cautari_dedicate_pe_scanare: 25   # căutări OLX pe modelul exact (cache 3 zile), audit H1    # repo public: verifică toate produsele la fiecare rulare
@@ -132,8 +144,6 @@ autopilot:
   - {q: bicicleta canyon, min_price: 800, cerere: medie}
   - {q: bicicleta electrica, min_price: 1500, cerere: medie, exclude: [scuter, trotineta, copii]}
   - {q: trotineta electrica, min_price: 500, cerere: medie, variants: [xiaomi, segway, ninebot]}
-  - {q: atv, min_price: 5000, cerere: medie, exclude: [copii, 110cc, 125cc, 125cm, 50cc, jucarie]}
-  - {q: motocicleta, min_price: 5000, cerere: medie, exclude: [casca, geaca, cizme, manusi, copii]}
   # ---- Adăugate la 23.12.2026, după măsurarea a 130 de căutări (titluri cu model clar, pe care se poate calcula prețul) ----
   - {q: iphone 17, min_price: 2500, cerere: mare}
   - {q: iphone 12, min_price: 500, cerere: mare}
@@ -189,21 +199,12 @@ autopilot:
   - {q: bicicleta merida, min_price: 700, cerere: medie}
   - {q: bicicleta orbea, min_price: 1000, cerere: medie}
   - {q: bicicleta cannondale, min_price: 1000, cerere: medie}
-  - {q: yamaha mt, min_price: 10000, cerere: medie}
-  - {q: yamaha r6, min_price: 10000, cerere: medie}
-  - {q: honda cbr, min_price: 6000, cerere: medie}
-  - {q: ktm exc, min_price: 10000, cerere: medie}
-  - {q: segway atv, min_price: 15000, cerere: medie}
   - {q: carucior bugaboo, min_price: 400, cerere: medie}
   - {q: tissot, min_price: 500, cerere: medie}
   # ---- Alte modele de mașini pe Autovit ----
   # ---- Mașini (Autovit + OLX), comparate pe același an ----
   # ---- Mașini pe OLX (sortate după cele mai noi), comparate pe același an ----
   # ---- Mașini pe Autovit (cele mai noi întâi), comparate pe același an; doar în botul privat ----
-  - {q: atv cfmoto, name: ATV CFMoto, min_price: 8000, cerere: medie, variants: [1000, 850, 800, 625, 520, 450]}
-  - {q: atv can-am, name: ATV Can-Am, min_price: 15000, cerere: medie, variants: [outlander, renegade, maverick]}
-  - {q: atv polaris, name: ATV Polaris, min_price: 10000, cerere: medie, variants: [sportsman, scrambler, rzr]}
-  - {q: scuter, name: Scutere, min_price: 1500, max_price: 25000, cerere: mare, variants: [125, 50], exclude: [casca, copii, electric pentru copii]}
   # ---- Artă, anticariat, colecții (profit mare, se vinde mai greu) ----
 
 # ------------------------------------------------------------

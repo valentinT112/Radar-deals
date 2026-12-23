@@ -34,6 +34,8 @@ from radar import eu_auctions as reu
 from radar import guard
 from radar import identify as rident
 from radar import marketprice as mprice
+from radar import moto
+from radar import repair
 from radar import vehicle
 from radar import wide
 from radar import public_feeds as rfeeds
@@ -200,7 +202,7 @@ def olx_state(html):
     for a in ads if isinstance(ads, list) else []:
         k = re.search(r"-ID([A-Za-z0-9]+)\.html", str(a.get("url") or ""))
         if k:
-            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a), "price": (a.get("price") or {}).get("regularPrice") or {}}
+            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a), "moto": moto.olx_params(a), "price": (a.get("price") or {}).get("regularPrice") or {}}
     return out
 
 
@@ -215,9 +217,14 @@ def add_state(ads, html):
         hard, _ = adcheck.judge(x["desc"], a["title"])
         if hard:
             a["bad"] = hard
+        a["defect"] = repair.check(a["title"], x["desc"])
+        if x["moto"]:
+            a.update({k: v for k, v in x["moto"].items() if v is not None})
+            if vehicle.WRECK.search(rident.norm_text(a["title"] + " . " + x["desc"][:1500])):
+                a["bad"] = a.get("bad") or "avariată, defectă sau fără acte"
         if x["price"].get("currencyCode") == "RON" and isinstance(x["price"].get("value"), (int, float)) and x["price"]["value"] > 0:
             a["price"] = round(x["price"]["value"])        # prețul declarat în datele paginii bate textul de pe card
-        if x.get("car"):
+        if x.get("car") and not x["moto"]:
             a.update({k: v for k, v in x["car"].items() if v not in (None, "")})
             vehicle.enrich(a, x["desc"])
         t = rident.norm_text(a["title"])
@@ -2306,8 +2313,9 @@ def wide_cars(cfg, st):
     return out
 
 
-def judge_car(cfg, ad, comps, deal_pct=20, max_below=50):
-    name = "Mașini " + wide.label(ad["mk"])
+def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True):
+    is_car = not name
+    name = name or "Mașini " + wide.label(ad["mk"])
     med = robust_median([c["price"] for c in comps])
     below = (med - ad["price"]) / med * 100
     if not deal_pct <= below < max_below:
@@ -2318,20 +2326,148 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50):
     if not lst or idt.broken or DBX.already_alerted(lst.id, lst.price):
         return None
     sc = dict(cfg.get("scor") or {})
-    sc["categorii"] = {**(sc.get("categorii") or {}), name: wide.limits(ad["price"])}
+    sc["categorii"] = {**(sc.get("categorii") or {}), name: limits or wide.limits(ad["price"])}
     acfg = {**cfg, "scor": sc, "profit": {**(cfg.get("profit") or {}), "curier": 0}}
     an = ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, liquidity="medie", category=name, query=name)
     if not an.profit or not an.passed and not second_tier_ok(an, cfg):
         return None
     DBX.upsert_listing(lst)
     aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
-    tier = "" if an.passed else "verificat"
+    tier = "" if an.passed and sure else "verificat"
     text = ranalyze.alert_text(lst, an, search_name=name, marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt,
-                               car=vehicle.label(ad), cars={c["url"]: c["car"] for c in comps})
+                               car=what or vehicle.label(ad), cars={c["url"]: c["car"] for c in comps})
+    if not is_car:
+        text = text.replace("🚗 Mașina:", "🏍 Vehicul:").replace("🔗 Mașini la fel (versiune, motor, putere, cutie)", "🔗 La fel (model, motor, an apropiat)")
+        text += "" if sure else "\nℹ️ Anunțul nu spune kilometrii sau orele: întreabă."
     if tier:
-        text = f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} mașini comparabile, încredere {an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text
+        text = f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini' if is_car else 'vehicule'} comparabile, încredere {an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text
     meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
     return (0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta
+
+
+def repair_item(cfg, ad, working, median, n, room, comps, what=""):
+    """Alertă „🔧 De reparat”; None dacă nu merită sau a mai fost trimisă la prețul ăsta."""
+    r = cfg["defaults"].get("de_reparat") or {}
+    if not repair.worth(ad["price"], working, room, float(r.get("loc_min", 250)), float(r.get("pret_max_din_functional", 0.5))):
+        return None
+    lst = normalize({**ad, "promoted": False, "state": "defect"}, "De reparat")
+    if not lst or DBX.already_alerted(lst.id, lst.price):
+        return None
+    DBX.upsert_listing(lst)
+    txt = repair.text(ad["title"], ad["price"], ad["defect"], working, median, n, room, fmt, ad["url"], ad.get("location", ""), what, comps)
+    return 5000 + room / 100, "De reparat", txt, {"n": "De reparat", "l": lst.id, "a": None, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": working, "pr": room, "v": "reparat"}
+
+
+def repair_product(cfg, ad, dedicated):
+    """Compară un produs defect cu același produs funcțional."""
+    title = repair.clean_title(ad["title"])
+    idt = rident.identify(title)
+    if idt.broken or idt.accessory or idt.high_risk or not idt.identifiable or not idt.query or not idt.codes:
+        return None
+    ok = {**ad, "title": title, "state": "Utilizat"}
+    lst = normalize({**ok, "promoted": False}, "De reparat")
+    if not lst:
+        return None
+    an = with_history(lst, idt, [], ok, cfg, liquidity="medie", category="De reparat")
+    if an.estimate.used < 5 and dedicated["left"] > 0:
+        an = with_history(lst, idt, same_age(ok, model_comparables(cfg, idt.query, dedicated)), ok, cfg, liquidity="medie", category="De reparat")
+    if not an.profit or an.estimate.used < 5:
+        return None
+    ev = sorted((e for e in an.estimate.evidence if e.get("url")), key=lambda e: abs(e["price"] - an.estimate.median))
+    return repair_item(cfg, ad, an.estimate.conservative, an.estimate.median, an.estimate.used, an.profit.profit_net, ev)
+
+
+def repair_searches(cfg, st, dedicated):
+    """Câteva căutări „… defect” pe scanare, pe rând, plus defectele găsite în categorii."""
+    r = cfg["defaults"].get("de_reparat") or {}
+    ads = st.pop("_defecte", [])
+    if not DBX or not r.get("activ"):
+        return []
+    qs, k = r.get("cautari") or [], int(r.get("cautari_pe_scanare", 4))
+    c = st.get("repair_cursor", 0) % max(1, len(qs))
+    st["repair_cursor"] = c + k
+    for q in (qs[c:] + qs[:c])[:k]:
+        ads += [a for a in new_pages(st, "Defect " + q, lambda p, q=q: build_url({"q": q, "min_price": 30}, {}) + (f"&page={p}" if p > 1 else ""), cfg, 1) if a.get("defect") and not a.get("moto")]
+    out, seen = [], set()
+    for ad in ads:
+        if ad["url"] in seen:
+            continue
+        seen.add(ad["url"])
+        q = repair_product(cfg, ad, dedicated)
+        if q:
+            out.append(q)
+    log(f"De reparat: {len(seen)} produse defecte noi, {len(out)} candidate.")
+    return out
+
+
+def moto_segment(cfg, ad, budget):
+    """Același model căutat o dată la 3 zile în categoria lui de pe OLX."""
+    q = moto.query(ad)
+    key = f"motoq:{ad['kind']}:{q}"
+    if DBX.cache_get(key) is not None or budget["left"] <= 0:
+        return False
+    url = f"https://www.olx.ro/{moto.CATS['Scutere și ATV' if ad['kind'] else 'Motociclete']}/q-{slug(q)}/"
+    if not allowed_by_robots(url):
+        return False
+    budget["left"] -= 1
+    try:
+        ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
+    except Exception as e:
+        log("[moto] nu am putut citi piața:", type(e).__name__)
+        return False
+    DBX.cache_put(key, 1)
+    moto.save(DBX, [a for a in ads if a.get("moto") and not moto_junk(a, cfg)])
+    time.sleep(random.uniform(1.5, 2.5))
+    return True
+
+
+def moto_junk(ad, cfg):
+    """„Vând sau schimb” e tot o vânzare; restul regulilor sunt cele obișnuite."""
+    t = re.sub(r"(?i)\b(?:sau|/)?\s*schimb\w*(?:\s+cu\b.*)?", " ", ad["title"]) if re.search(r"(?i)v[aâ]nd|v[aâ]nz|/|\bsau\b", ad["title"]) else ad["title"]
+    return is_junk({**ad, "title": t}, {"min_price": 2000}, cfg["defaults"], False)
+
+
+def wide_motos(cfg, st):
+    """Toate motocicletele, scuterele și ATV-urile noi de pe OLX, fiecare față de același model."""
+    if not DBX or not cfg["defaults"].get("cautare_larga"):
+        return []
+    n = int(cfg["defaults"].get("pagini_moto", 4))
+    first = DBX.c.execute("SELECT COUNT(*) FROM motos").fetchone()[0] < 300      # la început citim mai adânc, ca să avem cu ce compara
+    ads = []
+    for cat, path in moto.CATS.items():
+        ads += [a for a in new_pages(st, "Moto " + cat, olx_category(path, 2000), cfg, 12 if first else n, stop=0 if first else 0.25) if a.get("moto")]
+    good = [a for a in ads if not a.get("defect") and not moto_junk(a, cfg)]
+    new = moto.save(DBX, good)
+    budget = {"left": int(cfg["defaults"].get("piata_moto_pe_scanare", 15))}
+    out, judged_ = [], []
+
+    def market(ad):
+        cs = moto.comps(ad, moto.pool(DBX, ad))
+        if len(cs) < 6 and moto_segment(cfg, ad, budget):
+            cs = moto.comps(ad, moto.pool(DBX, ad))
+        return cs
+    broken = [a for a in ads if a.get("defect") and a.get("mk") and vehicle.num(a.get("year")) and vehicle.num(a.get("cc")) and not a.get("new") and not moto.NOT_IT.search(rident.norm_text(repair.clean_title(a["title"])))]
+    for ad in broken:
+        cs = market(ad)
+        if len(cs) >= 4:
+            med = robust_median([c["price"] for c in cs])
+            q = repair_item(cfg, ad, med * 0.9, med, len(cs), med * 0.85 - ad["price"] - 300, sorted(cs, key=lambda c: abs(c["price"] - med)), moto.label(ad))
+            if q:
+                out.append(q)
+    todo = moto.cheap_first(DBX, moto.waiting(DBX))
+    for i, ad in enumerate(todo):
+        if i % 25 == 0:
+            pulse(st)
+        cs = market(ad)
+        if len(cs) < 5:
+            continue
+        judged_.append(ad["url"])
+        q = judge_car(cfg, ad, cs, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=bool(ad.get("km")))
+        if q:
+            out.append(q)
+    moto.done(DBX, judged_)
+    log(f"Moto și ATV: {len(ads)} anunțuri noi ({new} cu date complete, {len(broken)} defecte), {len(todo)} de judecat, {len(judged_)} judecate, {len(out)} candidate.")
+    return out
 
 
 def wide_products(cfg, st, dedicated):
@@ -2345,6 +2481,9 @@ def wide_products(cfg, st, dedicated):
         name = "Categorie " + cat
         good = []
         for ad in ads:
+            if ad.get("defect"):
+                st.setdefault("_defecte", []).append(ad)
+                continue
             if is_junk(ad, {"min_price": 150}, cfg["defaults"], False):
                 continue
             idt = rident.identify(ad["title"])
@@ -2458,7 +2597,7 @@ def second_look(cfg, st, limit=700):
     if not DBX or st["settings"].get("pauza"):
         return []
     auto = {(x.get("name") or x.get("q")): x for x in cfg.get("autopilot", [])}
-    skip = tuple(k for k, x in auto.items() if x.get("group_by_year")) + ("motocicleta", "atv")
+    skip = tuple(k for k, x in auto.items() if x.get("group_by_year")) + ("motocicleta", "atv", "segway atv", "ATV CFMoto", "ATV Can-Am", "ATV Polaris", "Scutere", "yamaha mt", "yamaha r6", "honda cbr", "ktm exc")   # vehiculele se judecă doar în wide_motos
     out, rows = [], DBX.to_look_again(skip, limit=limit)
     for x in rows:
         pulse(st)
@@ -2506,6 +2645,8 @@ def check_before_send(meta):
         return True, ""
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
+    if meta.get("v") == "reparat":
+        return (True, "") if repair.check(meta.get("t", ""), d["desc"]) else (False, "nu mai e de reparat")
     hard, warn = adcheck.judge(d["desc"], meta.get("t", ""))
     if hard:
         return False, hard
@@ -2728,8 +2869,11 @@ def scan_once(cfg, st):
     max_hour = int(st["settings"].get("max_pe_ora", cfg.get("defaults", {}).get("max_alerte_pe_ora", 20)))
     tier2 = st.setdefault("tier2_times", [])
     tier2[:] = [t for t in tier2 if t > time.time() - 3600]
+    fixes = st.setdefault("fix_times", [])
+    fixes[:] = [t for t in fixes if t > time.time() - 3600]
+    max_fix = int((cfg.get("defaults", {}).get("de_reparat") or {}).get("max_pe_ora", 3))
     max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
-    for part, fn in (("Mașini", wide_cars), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated))):
+    for part, fn in (("Mașini", wide_cars), ("Moto", wide_motos), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated)), ("De reparat", lambda c, s_: repair_searches(c, s_, dedicated))):
         deal_queue += safe(part, fn, cfg, st) or []
     deal_queue += second_look(cfg, st)
     deal_queue += [tuple(x[:4]) for x in st.get("unsent", []) if time.time() - x[4] < 3 * 3600]
@@ -2738,19 +2882,19 @@ def scan_once(cfg, st):
     for score, nm, text, meta in dedupe_queue(deal_queue):
         if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
             continue
-        if meta.get("v"):
-            if len(tier2) >= max_tier2:
-                continue
+        rep = meta.get("v") == "reparat"
+        if meta.get("v") and (len(fixes) >= max_fix if rep else len(tier2) >= max_tier2):
+            continue
         ok, extra = check_before_send(meta)
         if not ok:
             dropped[extra] += 1
             continue
         if extra:
             text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
-            if REPAIR.search(extra) and not extra.startswith("ℹ️"):
+            if not rep and REPAIR.search(extra) and not extra.startswith("ℹ️"):
                 text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
         if meta.get("v"):
-            tier2.append(time.time())
+            (fixes if rep else tier2).append(time.time())
         if send(st, text, deal_buttons(st, meta)) is False:
             log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
             retry.append([score, nm, text, meta, time.time()])

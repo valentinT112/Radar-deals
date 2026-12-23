@@ -1,0 +1,108 @@
+"""Motociclete/ATV pe categorii întregi și alerta „🔧 De reparat”."""
+import pytest
+
+import scanner
+from radar import moto as m, repair as r
+from tests.test_bot_pipeline import CFG, bot  # noqa: F401
+from tests.test_wide import web  # noqa: F401
+
+C = {**CFG, "defaults": {**CFG["defaults"], "cautare_larga": True, "pagini_moto": 2, "piata_moto_pe_scanare": 2, "pagini_categorie": 1,
+                         "de_reparat": {"activ": True, "loc_min": 250, "pret_max_din_functional": 0.5, "cautari": ["makita defect"], "cautari_pe_scanare": 1}}}
+
+
+def olx(title, cat=2845, year="2021", cc="650", **p):
+    return {"title": title, "category": {"id": cat}, "params": [{"key": k, "normalizedValue": v} for k, v in {"year": year, "enginesize": cc, "petrol": "petrol", "state": "used", **p}.items()]}
+
+
+def bike(i, price, title="Yamaha MT-07", model="mt-07", cat=2842, year="2019", cc="689", km="20000", **p):
+    a = {"url": f"https://www.olx.ro/d/oferta/m-ID{i}.html", "title": title, "price": price, "location": "Pitesti", "promoted": False}
+    a.update(m.olx_params(olx(title, cat, year, cc, rulaj_pana=km, engine_power="74", **({"model": model} if model else {}), **p)))
+    return a
+
+
+def test_marca_si_linia_din_titlu():
+    f = lambda t, **k: m.olx_params(olx(t, **k))["mk"]
+    assert f("An Am Outlander Max 700cm", make="polaris") == "can-am/~outlander"
+    assert f("CFMOTO 625 touring", make="cf-moto") == "cf-moto/~cforce" and f("Cfmoto Zforce Buggy 1000", make="cf-moto") == "cf-moto/~zforce"
+    assert f("Atv can-am 570 an 2016", make="can-am") == ""                    # Outlander sau Renegade? nu ghicim
+    assert f("Kymco Xtown 300i Abs 2024", cat=2844, make="kymco") == "kymco/~xtown" and f("Honda X-ADV Honda X-ADV 750", cat=2844, make="honda") == "honda/~xadv"
+    assert f("Yamaha yzf r1 rn22", cat=2842, model="yzf-1000-r1") == "yamaha/yzf-1000-r1"
+    assert m.olx_params({"title": "Skoda", "category": {"id": 203}, "params": []}) == {}
+
+
+def test_vehicule_care_nu_intra():
+    for t in ("Snowmobil Polaris 9 R", "Can Am Spyder RS-S", "Can-Am Sea-Doo GTX", "Can-am renegade 110 atv pentru copii", "Jante ATV Can-am Outlander"):
+        assert not m.usable({**m.olx_params(olx(t, make="can-am")), "title": t})
+    assert not m.usable({**m.olx_params(olx("Can-am Outlander", state="new")), "title": "Can-am Outlander"})
+
+
+def test_comparatia_moto():
+    a = bike("a", 20000)
+    assert m.comparable(a, bike("b", 1, year="2017")) and not m.comparable(a, bike("b", 1, year="2020")) and not m.comparable(a, bike("b", 1, year="2016"))
+    assert not m.comparable(a, bike("b", 1, km="5000")) and not m.comparable(a, bike("b", 1, cc="900")) and not m.comparable(a, bike("b", 1, model="mt-09"))
+    x, y = ({**m.olx_params(olx(t, make="can-am")), "title": t} for t in ("Can-am Outlander 650", "Can-am Outlander MAX 650 XT-P"))
+    assert not m.comparable(x, y) and m.comparable(y, x)
+    assert bike("k", 1, year="2006", km="58")["km"] is None        # „58” = 58.000, nu 58 km
+
+
+def test_motocicleta_ieftina_da_alerta(web):  # noqa: F811
+    st, pages, urls, _ = web
+    pages["motociclete/?"] = [bike("bun", 17000)] + [bike(f"c{i}", 26000 + i * 200) for i in range(8)]
+    q = scanner.wide_motos(C, st)
+    assert len(q) == 1 and "Moto Yamaha MT 07" in q[0][2] and "🏍 Vehicul:" in q[0][2] and "17.000" in q[0][2] and q[0][3]["l"] == "olx.ro:bun"
+
+
+def test_fara_kilometri_e_doar_de_verificat(web):  # noqa: F811
+    st, pages, urls, _ = web
+    pages["motociclete/?"] = [bike("bun", 17000, km="")] + [bike(f"c{i}", 26000 + i * 200) for i in range(8)]
+    q = scanner.wide_motos(C, st)
+    assert q[0][3]["v"] == "verificat" and "întreabă" in q[0][2]
+
+
+@pytest.mark.parametrize("t,d,ok", [
+    ("Trotinetă electrică Segway Ninebot D18 – pentru reparații", "Vând trotinetă. Pană la roata din spate. Nu pornește.", True),
+    ("Stihl ms 201 defect", "Vand drujba Stihl MS 201, este defecta", True),
+    ("iPhone 13 display spart", "Telefonul merge, are ecranul spart.", True),
+    ("Reparații Scutere Si Trotinete Electrice – Orice Marcă", "Vindem trotinete electrice", False),
+    ("Scuter electric harley FULL impecabil fara niciun defect", "Ca nou", False),
+    ("iPhone 13 defect", "Blocat iCloud, pentru piese", False),
+    ("Baterii biciclete electrice, defecte", "nu am incarcator", False),
+    ("Dezmembrez Stihl MS 201 defect", "piese", False),
+    ("Makita DHP486", "Funcționează perfect, se poate testa", False),
+    ("Bormasina Makita", "o bormasina buna", False)])
+def test_ce_e_de_reparat(t, d, ok):
+    assert bool(r.check(t, d)) is ok
+
+
+def test_titlul_curatat():
+    assert r.clean_title("Stihl ms 201 defect") == "Stihl ms 201"
+    assert "Ninebot D18" in r.clean_title("Trotinetă electrică Segway Ninebot D18 – pentru reparații")
+
+
+def test_merita_doar_cu_loc():
+    assert r.worth(300, 1000, 500) and not r.worth(600, 1000, 300) and not r.worth(300, 1000, 200) and not r.worth(10, 1000, 900)
+
+
+def prod(i, p, t="Drujba Stihl MS 261", **k):
+    return {"url": f"https://www.olx.ro/d/oferta/k-ID{i}.html", "title": t, "price": p, "location": "Pitesti", "promoted": False, "state": "folosit", **k}
+
+
+def test_produs_defect_din_categorie(web):  # noqa: F811
+    st, pages, _, _ = web
+    bad = prod("rau", 500, "Drujba Stihl MS 261 defecta", bad="nu funcționează", defect=r.check("Drujba Stihl MS 261 defecta", "Nu mai pornește. O vând așa."))
+    pages["scule-unelte"] = [prod(i, 1700 + i * 5) for i in range(12)] + [bad]
+    scanner.wide_products(C, st, {"left": 0})
+    q = scanner.repair_searches(C, st, {"left": 0})
+    assert len(q) == 1 and "🔧 DE REPARAT" in q[0][2] and "500 lei" in q[0][2] and "Nu mai pornește." in q[0][2] and q[0][3]["v"] == "reparat"
+    assert "_defecte" not in st
+    assert all(x["id"] != "olx.ro:rau" for x in scanner.DBX.to_look_again(()))     # nu mai e judecat ca produs funcțional
+
+
+def test_verificarea_inainte_de_trimitere(monkeypatch):
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    page = lambda d: type("R", (), {"status_code": 200, "url": "https://www.olx.ro/d/oferta/k-IDx1.html", "text": '<script type="application/ld+json">{"@type":"Product","description":"%s","offers":{"price":500,"priceCurrency":"RON"}}</script>' % d})()
+    meta = {"u": "https://www.olx.ro/d/oferta/k-IDx1.html", "t": "Drujba Stihl MS 261 defecta", "p": 500, "v": "reparat"}
+    monkeypatch.setattr(scanner.requests, "get", lambda *a, **k: page("Nu porneste"))
+    assert scanner.check_before_send(meta) == (True, "")
+    monkeypatch.setattr(scanner.requests, "get", lambda *a, **k: page("O dezmembrez la cerere"))
+    assert scanner.check_before_send(meta)[0] is False
