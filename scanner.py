@@ -209,7 +209,9 @@ def add_state(ads, html):
         hard, _ = adcheck.judge(x["desc"])
         if hard:
             a["bad"] = hard
-        declared = "resigilat" if compare.RENEW.search(rident.norm_text(x["desc"][:600])) else x["state"]
+        t = rident.norm_text(a["title"])
+        # magazinele au text standard („vindem noi, resigilate…”): contează doar o afirmație clară, la început, și un titlu care nu zice „nou”
+        declared = "resigilat" if compare.RENEW_DESC.search(rident.norm_text(x["desc"][:350])) and not compare.NEW.search(t) else x["state"]
         a["state"] = "defect" if hard else compare.state_of(a["title"], declared)
     return ads
 
@@ -962,7 +964,7 @@ def estimate_price(st, cfg, q):
 
 def compar_text(cfg, q):
     """/compar: caută acum pe OLX, adaugă istoricul din ultimele 3 zile și magazinele, apoi compară doar în aceeași stare."""
-    q = clean_query(q)
+    q = " ".join(re.sub(r"[^\w\s./+-]", " ", q).split())[:80]
     idt = rident.identify(q)
     if len(q) < 3 or not idt.identifiable:
         return "Scrie marca și modelul exact, de ex: /compar iphone 15 pro 128gb"

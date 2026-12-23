@@ -8,12 +8,13 @@ import statistics
 import time
 
 from . import identify as ident
-from .models import norm_text
+from .models import listing_id, norm_text
 
 STATES = ("nou", "resigilat", "folosit")
 LABEL = {"nou": "Nou", "resigilat": "Resigilat", "folosit": "Folosit"}
 FRESH = 3 * 86400          # o ofertă nevăzută de 3 zile poate fi deja vândută: nu o numim „acum”
 SEALED = re.compile(r"\b(sigilat\w*|nedesfacut\w*|in tipla|cu eticheta|neactivat\w*)\b")
+RENEW_DESC = re.compile(r"\b(?:produs\w*|telefon\w*|laptop\w*|consol\w*|aparat\w*|stare|este|e)\s+(?:este\s+|e\s+)?(?:resigilat\w*|reconditionat\w*|refurbished)\b")
 RENEW = re.compile(r"\b(resigilat\w*|reconditionat\w*|refurbished|renewed|open box|desigilat\w*|reambalat\w*)\b")
 USED = re.compile(r"\b(folosit\w*|second|utilizat\w*|uzat\w*|ca nou|ca noua|impecabil\w*|sh)\b")
 NEW = re.compile(r"\b(nou|noua|noi|nout)\b")
@@ -41,7 +42,8 @@ def market(me, rows, *, now=None, fresh=FRESH) -> dict:
     """{stare: [oferte sortate după preț]} doar pentru produse identice. rows: {url, title, price, state, shop, seen}."""
     now, out, seen = now or time.time(), {s: [] for s in STATES}, set()
     for r in rows:
-        if r["url"] in seen or not r.get("price") or (r.get("seen") and now - r["seen"] > fresh):
+        rid = listing_id(r["url"]) if "olx.ro" in r["url"] else r["url"]      # același anunț își poate schimba textul din link
+        if rid in seen or not r.get("price") or (r.get("seen") and now - r["seen"] > fresh):
             continue
         other = ident.identify(r.get("title", ""))
         if other.broken or other.accessory or other.high_risk or ident.match(me, other)[0] != "exact":
@@ -49,12 +51,14 @@ def market(me, rows, *, now=None, fresh=FRESH) -> dict:
         s = state_of(r["title"], r.get("state", ""))
         if s == "defect":
             continue
-        seen.add(r["url"])
+        seen.add(rid)
         out[s or "folosit"].append({**r, "known": bool(s)})
+    every = [x["price"] for v in out.values() for x in v]
+    floor = 0.25 * statistics.median(every) if every else 0
     for s in out:
         v = sorted(out[s], key=lambda x: x["price"])
         med = statistics.median([x["price"] for x in v]) if v else 0
-        out[s] = [x for x in v if x["price"] >= 0.5 * med]      # sub jumătate din mediană: accesoriu, țeapă sau alt produs
+        out[s] = [x for x in v if x["price"] >= max(0.5 * med, floor)]      # sub jumătate din mediană: accesoriu, țeapă sau alt produs
     return out
 
 
@@ -98,7 +102,7 @@ def report(q, mk, fmt, top=3) -> str:
     """/compar: cele mai ieftine oferte pe fiecare stare și recomandarea."""
     if not any(mk.values()):
         return f"🔎 „{q}”: nu am găsit același produs, sigur identificat. Scrie marca și modelul exact, de ex. /compar iphone 15 pro 128gb"
-    lines, best = [f"📊 {q}: cele mai bune oferte găsite"], []
+    lines, best = [f"📊 {q}: cele mai bune oferte văzute în ultimele 3 zile"], []
     for s in STATES:
         v = mk[s]
         if not v:
@@ -107,9 +111,11 @@ def report(q, mk, fmt, top=3) -> str:
         med = statistics.median(p)
         lines.append(f"\n{LABEL[s].upper()} – {len(v)} oferte, obișnuit {fmt(med)} lei")
         for x in v[:top]:
-            lines.append(f"• {fmt(x['price'])} lei · {x.get('shop') or 'OLX'}" + ("" if x["known"] else " · stare neprecizată") + f"\n  {x['title'][:70]}\n  {x['url']}")
-        if len(v) >= 3:
-            best.append((1 - v[0]["price"] / med, s, v[0]))
+            low = len(v) >= 3 and x["price"] < 0.65 * med
+            lines.append(f"• {fmt(x['price'])} lei · {x.get('shop') or 'OLX'}" + ("" if x["known"] else " · stare neprecizată") + (" · ⚠️ suspect de ieftin" if low else "") + f"\n  {x['title'][:70]}\n  {x['url']}")
+        good = [x for x in v if x["price"] >= 0.65 * med]        # recomandăm doar prețuri credibile
+        if len(v) >= 3 and good:
+            best.append((1 - good[0]["price"] / med, s, good[0]))
     if best:
         d, s, x = max(best, key=lambda b: b[0])
         lines.append(f"\n🏆 Cea mai bună față de piața ei: {LABEL[s].lower()} la {fmt(x['price'])} lei ({x.get('shop') or 'OLX'}), cu {round(d * 100)}% sub prețul obișnuit."

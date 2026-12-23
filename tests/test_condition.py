@@ -99,3 +99,31 @@ def test_starea_se_pastreaza_in_istoric(tmp_path):
     db.upsert_listing(lst(800, "folosit"))
     db.upsert_listing(lst(810, ""))
     assert db.history_comps(["sony", "1000xm5"])[0]["state"] == "folosit"
+
+
+def test_greseli_gasite_pe_anunturi_reale():
+    from radar.identify import match
+    ex = lambda a, b: match(identify(a), identify(b))[0] == "exact"
+    assert not ex("iphone 15 pro 128gb", "Iphone 15 Pro Max 256 - Nou") and ex("iphone 14 128gb", "iPhone 14 128")
+    assert identify("Iphone 12 Pro Max/14/15").accessory and not identify("iPhone 14 Pro 128GB 15 zile garantie").accessory
+    assert identify("Perii Aspirator Dyson seria V10/V11/V12/V15").accessory and not identify("Aspirator Dyson V15 Detect").accessory
+    assert not ex("sony wh-1000xm5", "Sony WF-1000XM5") and ex("sony wh-1000xm5", "Casti Sony WH 1000XM5")
+    assert not ex("rtx 4070 super", "Placa video RTX 4070") and ex("rtx 4070 super", "Gigabyte RTX 4070 Super Winforce")
+    assert identify("Thermomix Friend TM6 pachet complet").accessory and not identify("Thermomix TM6 si Thermomix friend").accessory
+    assert identify("Iphone 14 Black 128Gb doar telefonul MDM").high_risk
+    two = rows([2000], "nou") + [{**rows([2000], "nou")[0], "url": "https://www.olx.ro/d/oferta/alt-text-IDolxnou0.html"}]
+    assert len(compare.market(identify(T), two)["nou"]) == 1
+
+
+def test_recomandarea_ocoleste_preturile_suspecte():
+    mk = compare.market(identify(T), rows([500, 800, 850, 860, 870, 900], "folosit"))
+    r = compare.report("x", mk, scanner.fmt)
+    assert "suspect de ieftin" in r and "folosit la 800 lei" not in r.split("🏆")[0] and ("la 800 lei" in r or "Nicio ofertă" in r)
+
+
+def test_text_standard_de_magazin_nu_inseamna_resigilat():
+    mkh = lambda d: "window.__PRERENDERED_STATE__= " + json.dumps(json.dumps({"listing": {"listing": {"ads": [
+        {"url": "https://www.olx.ro/d/oferta/a-IDaa1.html", "itemCondition": "Nou", "description": d}]}}})) + ";"
+    f = lambda t, d: scanner.add_state([{"url": "https://www.olx.ro/d/oferta/a-IDaa1.html", "title": t, "price": 5}], mkh(d))[0]["state"]
+    assert f("iPhone 15 Pro / Garantie 2 ani", "Comercializăm telefoane noi, resigilate și second hand") == "nou"
+    assert f("Laptop HP", "Produsul este resigilat, garanție 12 luni") == "resigilat"
