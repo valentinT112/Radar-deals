@@ -191,7 +191,7 @@ def test_crawler_full_path(bot):  # noqa: F811
     assert "1 produse găsite" in crawler.report(db, st)
 
 
-@pytest.mark.parametrize("resp", [Resp(403, "x"), Resp(429, "x"), Resp(200, "<title>Just a moment...</title>")])
+@pytest.mark.parametrize("resp", [Resp(403, "x"), Resp(429, "x"), Resp(200, "<html><title>Just a moment...</title></html>")])
 def test_crawler_stops_when_blocked(bot, resp):  # noqa: F811
     s, st = shop(**{W + "/b": resp}), {}
     crawler.add_site(st, "shop.ro")
@@ -386,3 +386,26 @@ def test_2performant_stops_when_api_is_down():
     api.programs = list(range(1, 20))
     st = {}
     assert tp.sync(tp.Client("e", "bun", api, pause=0), st, budget=30, now=T0)[0] == [] and api.asked == 5
+
+
+def test_robots_mentioning_incapsula_is_not_a_block(bot):  # noqa: F811
+    """23.12.2026: decathlon.ro a fost declarat blocat fiindcă robots.txt conține „/_Incapsula_Resource*”."""
+    s = shop()
+    s.pages[W + "/robots.txt"] += "\nDisallow: /_Incapsula_Resource*\nDisallow: /cdn-cgi/challenge-platform/"
+    s.pages[W + "/a"] = ld(PROD) + "<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>" + " " * 9000
+    st, got = {}, []
+    crawler.add_site(st, "shop.ro")
+    for i in range(4):
+        crawler.tick(scanner.DBX, st, lambda *a: got.append(a), session=s, sleep=lambda x: None, now=T0 + 30 * i)
+    assert st["shop.ro"]["status"] == "activ" and len(got) == 1
+
+
+def test_small_incapsula_page_is_a_block():
+    assert crawler.is_challenge('<html><head></head><body><iframe src="/_Incapsula_Resource?x"></iframe></body></html>')
+
+
+def test_site_again_retries_now(bot):  # noqa: F811
+    st, _, _ = bot
+    st["sites"] = {"shop.ro": {"status": "blochează roboții (x)", "next": 9e12, "ok": 0, "alt": 0, "err": 3, "map_at": 5}}
+    scanner.handle_command(st, CFG, "/site shop.ro")
+    assert st["sites"]["shop.ro"]["next"] == 0 and st["sites"]["shop.ro"]["status"] == "nou"

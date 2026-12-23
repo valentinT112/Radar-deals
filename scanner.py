@@ -711,6 +711,7 @@ def site_cmd(st, args):
         return "Ai deja 15 site-uri. Oprește unul sau spune-mi să mărim limita."
     rcrawl.add_site(sites, d)
     sites[d].pop("off", None)
+    sites[d].update(status="nou", next=0, err=0, map_at=0)      # cerută din nou de om: încercăm imediat, nu după pauză
     return f"🕸 Urmăresc {d}. Îi caut singur sitemap-ul și îți scriu ce am găsit. Primele reduceri confirmate apar după cel puțin {shopdb.MIN_DAYS} zile de prețuri."
 
 

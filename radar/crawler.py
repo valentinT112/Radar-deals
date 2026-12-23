@@ -18,7 +18,18 @@ from .shopdb import day
 
 UA = "Mozilla/5.0 (compatible; RadarDealsBot/1.0; +https://github.com/valentinT112/Radar-deals)"
 MAX_URLS, MAX_BYTES = 3000, 30_000_000
-CHALLENGE = re.compile(r"(cf-challenge|challenge-platform|captcha-delivery|px-captcha|_Incapsula_Resource|Just a moment\.\.\.|aws-waf-token)", re.I)
+# pagini care SUNT verificări anti-robot; simpla prezență a unui script Cloudflare/Incapsula într-o pagină normală nu înseamnă blocaj
+CHALLENGE = re.compile(r"(<title>\s*(?:Just a moment|Attention Required|Access Denied|Pardon Our Interruption|Un moment)|cf-chl-|captcha-delivery\.com|px-captcha)", re.I)
+SMALL_CHALLENGE = re.compile(r"(_Incapsula_Resource|challenge-platform|aws-waf-token|/_sec/cp_challenge)", re.I)
+
+
+def is_challenge(text):
+    head = text[:3000].lower()
+    if "<html" not in head and "<!doctype html" not in head and "<head" not in head:
+        return False                                   # robots.txt, sitemap: nu sunt pagini de verificare
+    return bool(CHALLENGE.search(text[:20000]) or (len(text) < 8000 and SMALL_CHALLENGE.search(text)))
+
+
 NOT_PRODUCT = re.compile(r"(image|categor|brand|blog|cms|search|article|store|magazin(?:e|ul)?[-_/]|page)", re.I)
 
 
@@ -66,7 +77,7 @@ def get(url, domain, session=requests):
     if body[:2] == b"\x1f\x8b":
         body = zlib.decompressobj(31).decompress(body, MAX_BYTES)
     text = body.decode("utf-8", "replace")
-    if CHALLENGE.search(text[:20000]) and "<urlset" not in text[:2000]:
+    if is_challenge(text):
         raise Blocked("verificare anti-robot")
     return r.status_code, text
 
