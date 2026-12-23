@@ -155,12 +155,14 @@ def allowed_by_robots(url):
     if base not in _robots:
         rp = urllib.robotparser.RobotFileParser()
         try:
-            rp.parse(requests.get(base + "/robots.txt", headers={"User-Agent": UA}, timeout=20).text.splitlines())
+            r = requests.get(base + "/robots.txt", headers={"User-Agent": UA}, timeout=20)
+            if r.status_code == 429 or r.status_code >= 500:
+                return False                 # nu știm ce permite: nu citim acum, întrebăm din nou la următoarea căutare
+            rp.parse(r.text.splitlines() if r.status_code == 200 else [])     # 404 = site fără reguli
         except Exception:
-            rp = None
+            return False
         _robots[base] = rp
-    rp = _robots[base]
-    return True if rp is None else rp.can_fetch("*", url)
+    return _robots[base].can_fetch("*", url)
 
 
 def parse_price(text, eur_rate):
@@ -209,7 +211,7 @@ def add_state(ads, html):
         x = info.get(k.group(1)) if k else None
         if not x:
             continue
-        hard, _ = adcheck.judge(x["desc"])
+        hard, _ = adcheck.judge(x["desc"], a["title"])
         if hard:
             a["bad"] = hard
         if x["price"].get("currencyCode") == "RON" and isinstance(x["price"].get("value"), (int, float)) and x["price"]["value"] > 0:
@@ -385,7 +387,7 @@ def send(st, text, buttons=None, html=False):
         data.update(text=text, parse_mode="HTML", disable_web_page_preview=True)
     if buttons:
         data["reply_markup"] = buttons
-    tg("sendMessage", **data)
+    return bool(tg("sendMessage", **data).get("ok"))
 
 
 def send_document(chat, filename, content: bytes, caption=""):
@@ -1848,6 +1850,8 @@ def process_updates(st, cfg):
         mcm = u.get("my_chat_member") or {}
         ch = mcm.get("chat") or {}
         if ch.get("type") == "channel":
+            if not owner or str((mcm.get("from") or {}).get("id")) != str(owner):
+                continue                     # oricine poate adăuga botul în canalul lui; doar proprietarul îl schimbă pe al nostru
             status = (mcm.get("new_chat_member") or {}).get("status")
             if status == "administrator":
                 st["channel"] = {"id": ch.get("id"), "username": ch.get("username"), "title": ch.get("title")}
@@ -1855,7 +1859,7 @@ def process_updates(st, cfg):
                 if owner:
                     tg("sendMessage", chat_id=owner, text=f"📢 Sunt admin în canalul „{ch.get('title')}” – {link}.\n"
                        "Voi posta acolo doar oferte din surse care permit publicarea (feed-urile de afiliat), nu anunțuri copiate de pe OLX/Autovit.")
-            elif status in ("left", "kicked"):
+            elif status in ("left", "kicked") and (st.get("channel") or {}).get("id") == ch.get("id"):
                 st.pop("channel", None)
             continue
         msg = u.get("message") or {}
@@ -2310,7 +2314,7 @@ def check_before_send(meta):
         return True, ""
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
-    hard, warn = adcheck.judge(d["desc"])
+    hard, warn = adcheck.judge(d["desc"], meta.get("t", ""))
     if hard:
         return False, hard
     return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""
@@ -2349,6 +2353,9 @@ def scan_once(cfg, st):
             run["errors"] += 1
             continue
         health.success(sid, len(ads))
+        if health.blind(sid) and st.get("blind_day") != today():
+            st["blind_day"] = today()
+            send(st, f"⚠️ {sid} răspunde, dar nu mai găsesc niciun anunț în pagină. Probabil și-a schimbat structura; până la reparare nu primești alerte de acolo.")
         checked += 1
         if search.get("must"):      # titlul trebuie să fie chiar modelul căutat (OLX adaugă și anunțuri vecine)
             ads = [a for a in ads if re.search(search["must"], a["title"], re.I)]
@@ -2531,6 +2538,8 @@ def scan_once(cfg, st):
     tier2[:] = [t for t in tier2 if t > time.time() - 3600]
     max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
     deal_queue += second_look(cfg, st)
+    deal_queue += [tuple(x[:4]) for x in st.get("unsent", []) if time.time() - x[4] < 3 * 3600]
+    retry = st["unsent"] = []
     dropped = Counter()
     for score, nm, text, meta in dedupe_queue(deal_queue):
         if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
@@ -2544,12 +2553,17 @@ def scan_once(cfg, st):
             continue
         if extra:
             text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
+            if re.search(r"defect|spart|crapat|fisur|\\bars|dung|trebuie|necesita|de schimbat|lipse", extra) and not extra.startswith("ℹ️"):
+                text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
         if meta.get("v"):
             tier2.append(time.time())
+        if send(st, text, deal_buttons(st, meta)) is False:
+            log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
+            retry.append([score, nm, text, meta, time.time()])
+            continue
         per[nm] = per.get(nm, 0) + 1
         sent += 1
         hourly.append(time.time())
-        send(st, text, deal_buttons(st, meta))
         if DBX:
             DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
     if dropped:
@@ -2611,26 +2625,64 @@ def _git(*args, check=False, inp=None):
     return r
 
 
+_LOADED = {"listings": 0}
+
+
+def _stop(msg):
+    """Mai bine fără scanare decât cu memoria ștearsă: ieșim cu eroare, iar workflow-ul reîncearcă."""
+    log(msg)
+    time.sleep(120)
+    raise SystemExit(1)
+
+
+def safe(name, fn, *args):
+    """O sursă stricată nu are voie să oprească restul botului."""
+    try:
+        return fn(*args)
+    except Exception as e:
+        log(f"{name}: eroare", type(e).__name__, str(e)[:200])
+        return None
+
+
 def data_pull():
     """La pornire: aduce memoria criptată de pe ramura „data” și o decriptează în data/."""
     global DBX
     if os.environ.get("GITHUB_ACTIONS") and TOKEN:
-        if _git("fetch", "-q", "--depth", "1", "origin", DATA_BRANCH).returncode == 0:
+        for i in range(4):
+            got = _git("fetch", "-q", "--depth", "1", "origin", DATA_BRANCH).returncode == 0
+            if got:
+                break
+            time.sleep(10 * (i + 1))
+        if not got:
+            ls = _git("ls-remote", "--heads", "origin", DATA_BRANCH)
+            if ls.returncode or ls.stdout.strip():
+                _stop("Nu pot aduce memoria de pe GitHub; opresc, ca să nu o suprascriu cu una goală.")
+        if got:
             for name, dest in ENC_FILES.items():
                 r = _git("show", f"FETCH_HEAD:{name}")
                 if r.returncode or not r.stdout:
                     continue
                 target = DATA_DIR / name
                 target.write_bytes(r.stdout)
+                if dest is None:
+                    try:
+                        decrypt(r.stdout, TOKEN)
+                    except Exception:
+                        _stop(f"{name} nu se poate decripta (token schimbat sau fișier stricat); opresc. Copia de siguranță e pe ramura {DATA_BRANCH}-backup.")
                 if dest is not None:
                     try:
                         dest.write_bytes(decrypt(r.stdout, TOKEN))
                     except Exception as e:
-                        log(f"Nu pot decripta {name} (token schimbat?): {e}")
+                        _stop(f"Nu pot decripta {name} (token schimbat?): {type(e).__name__}. Copia de siguranță e pe ramura {DATA_BRANCH}-backup.")
             log("Memoria criptată a fost adusă de pe ramura data.")
         else:
             log("Ramura data nu există încă: pornesc din state.json (migrare).")
     DBX = DB.load_encrypted(DATA_DIR / "radar.db.enc", DB_FILE, TOKEN)
+    _LOADED["listings"] = _count()
+
+
+def _count():
+    return DBX.c.execute("SELECT count(*) FROM listings").fetchone()[0] if DBX else 0
 
 
 def git_save(msg="memorie radar (criptată)"):
@@ -2639,6 +2691,9 @@ def git_save(msg="memorie radar (criptată)"):
     if not os.environ.get("GITHUB_ACTIONS") or not TOKEN:
         if DBX:
             DBX.c.commit()
+        return
+    if DBX and _count() < 0.5 * _LOADED["listings"]:
+        log(f"Nu salvez: memoria a scăzut de la {_LOADED['listings']} la {_count()} anunțuri.")
         return
     try:
         entries = []
@@ -2666,6 +2721,9 @@ def git_save(msg="memorie radar (criptată)"):
         else:
             log("Nu am putut salva memoria (reîncerc la următoarea scanare).")
             return
+        if _LOADED.get("backup") != today():         # o copie pe zi, pe altă ramură, tot criptată
+            if _git("push", "-q", "-f", "origin", f"{commit}:refs/heads/{DATA_BRANCH}-backup").returncode == 0:
+                _LOADED["backup"] = today()
         migrate_plain_state()
     except Exception as e:
         log("Salvarea memoriei a eșuat:", e)
@@ -2699,16 +2757,16 @@ def daemon(cfg, minutes):
         st = load_state()
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
         st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
-        process_updates(st, cfg)
+        safe("Comenzi", process_updates, st, cfg)
         if time.time() >= next_scan:
             next_scan = time.time() + interval
             update_eur_rate(st)
-            n = scan_once(cfg, st)
+            n = safe("Scanare", scan_once, cfg, st)
             pulse(st)
-            scan_shops(cfg, st)
-            scan_feeds(cfg, st)
+            safe("Magazine", scan_shops, cfg, st)
+            safe("Feed-uri", scan_feeds, cfg, st)
             pulse(st)
-            scan_auto_sources(eff_cfg(cfg, st), st)
+            safe("Surse auto", scan_auto_sources, eff_cfg(cfg, st), st)
             try:
                 scan_eu_auctions(cfg, st)
             except Exception as e:

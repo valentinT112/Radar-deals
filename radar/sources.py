@@ -92,7 +92,12 @@ class Health:
 
     def success(self, sid, items=0, now=None):
         g = self._g(sid)
-        g.update(ok=g["ok"] + 1, consec=0, last_ok=int(now or time.time()), open_until=0, items=g["items"] + items)
+        g.update(ok=g["ok"] + 1, consec=0, last_ok=int(now or time.time()), open_until=0, items=g["items"] + items,
+                 zero=0 if items else g.get("zero", 0) + 1)
+
+    def blind(self, sid, limit=8) -> bool:
+        """Pagina răspunde, dar nu mai găsim niciun anunț în mai multe căutări la rând: probabil s-a schimbat structura."""
+        return self._g(sid).get("zero", 0) >= limit
 
     def failure(self, sid, msg="", now=None):
         now = now or time.time()

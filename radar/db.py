@@ -69,6 +69,22 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
+        self._drop_year_prices()
+
+    def _drop_year_prices(self):
+        """O singură dată: șterge anunțurile al căror preț fusese citit din titlu („2017 euro 6” → 2.017 €)."""
+        if self.c.execute("SELECT 1 FROM meta WHERE k='an_pret'").fetchone():
+            return
+        import re
+        bad = []
+        for r in self.c.execute("SELECT id, title, last_price FROM listings WHERE source='olx.ro' AND last_price BETWEEN 9000 AND 11000").fetchall():
+            m = re.search(r"\b((?:19|20)\d\d)\s*,?\s*euro", r["title"] or "", re.I)
+            if m and 4.8 < r["last_price"] / int(m[1]) < 5.4:
+                bad.append((r["id"],))
+        self.c.executemany("DELETE FROM listing_snapshots WHERE listing_id=?", bad)
+        self.c.executemany("DELETE FROM listings WHERE id=?", bad)
+        self.c.execute("INSERT INTO meta(k, v) VALUES('an_pret', ?)", (str(len(bad)),))
+        self.c.commit()
 
     # ---------- persistență criptată ----------
     @classmethod

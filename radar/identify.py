@@ -70,7 +70,7 @@ QTY_AFTER = {"buc", "bucati", "bucata", "acumulatori", "acumulator", "baterii", 
              "persoane", "locuri", "ani", "luni", "km", "zile", "ore", "lei", "ron", "euro", "eur", "set", "seturi", "piese"}
 NO_JOIN = {"cu", "si", "de", "la", "in", "pt", "din", "nr", "set", "buc", "pe", "si", "x", "ani", "an", "sau"}
 UNIT_TOKEN = re.compile(r"^(?!\d{4}x$)\d+(?:\.\d+)?(?:mm|cm|m|w|kw|ah|mah|kg|g|l|cc|cp|hp|nm|rpm|bar|inch|x|pcs|ml|hz|mp|k)$")
-CHIP = re.compile(r"^m[1-5]$")
+CHIP = re.compile(r"^m[1-9]$")
 STORAGE = re.compile(r"^\d+(?:gb|tb)$")
 VOLTS = re.compile(r"^\d+v$")
 BODY_RE = re.compile(r"\b(doar corp|corp|solo|body only|tool only|bare tool|fara acumulator\w*|fara baterie|fara baterii)\b")
@@ -105,6 +105,7 @@ class Identity:
     accessory: str = ""                          # cuvântul de accesoriu, dacă anunțul E un accesoriu
     bundle: str = ""                             # corp | kit | ""
     system: str = ""                             # calculator | laptop | placa: sistemul întreg ≠ piesa din el
+    mac: tuple = ()                              # MacBook: (mărime, an, cip, variantă cip)
     query: str = ""                              # interogare scurtă pentru o căutare dedicată
 
     @property
@@ -117,6 +118,8 @@ class Identity:
 
     @property
     def identifiable(self) -> bool:
+        if self.mac and not self.accessory and not (self.mac[1] or self.mac[2]):
+            return False                         # „MacBook Pro” fără an și fără cip poate valora 800 sau 8.000 lei
         return bool(self.brand and (self.codes or self.variants))
 
     def label(self) -> str:
@@ -316,6 +319,13 @@ def identify(title: str, description: str = "") -> Identity:
     idt.accessories = [a for a in idt.accessories if a not in gone]
     _signature(idt, t)
     _computer(idt, t)
+    if "macbook" in t:
+        size = re.search(r"\b(1[1-7])(?: ?(?:inch\w*|inchi))?\b", re.sub(r"\b(macbook|i[579]|a\d{4})\b", " ", t))
+        year, chip = re.search(r"\b(20[012]\d)\b", t), re.search(r"\bm([1-9])\b(?: (pro|max|ultra)\b)?", t)
+        idt.mac = (size and size[1] or "", year and int(year[1]) or 0, chip and chip[1] or "", chip and chip[2] or "")
+    # „Motor complet … Passat B6 (2005 - 2010)”: intervalul de ani e al mașinii căreia i se potrivește piesa
+    if re.search(r"\((?:19|20)\d\d ?- ?(?:(?:19|20)\d\d|prezent)\)", title or "") and not idt.accessory:
+        idt.accessory = "piesa auto"
     return idt
 
 
@@ -332,6 +342,15 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.05              # accesoriu ≠ produsul întreg
     if a.accessory and a.accessory != b.accessory:
         return "different", 0.05              # volan ≠ card de memorie, chiar dacă ambele sunt „pentru PS5”
+    if bool(a.mac) != bool(b.mac) and "apple" in (a.brand, b.brand):
+        return "different", 0.1
+    if a.mac and b.mac and not a.accessory:
+        (s1, y1, c1, v1), (s2, y2, c2, v2) = a.mac, b.mac
+        if c1 != c2 or v1 != v2 or s1 and s2 and s1 != s2 or not c1 and abs(y1 - y2) > 1:
+            return "different", 0.15          # Intel ≠ M1 ≠ M1 Pro; 13 ≠ 16 inch; 2014 ≠ 2019
+        if ("air" in a.tokens) != ("air" in b.tokens):
+            return "different", 0.15
+        return "exact", 0.85
     if {a.bundle, b.bundle} == {"corp", "kit"}:
         return "different", 0.1               # doar corp ≠ kit cu acumulatori
     if a.variants != b.variants:

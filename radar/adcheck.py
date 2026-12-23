@@ -14,8 +14,12 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("ecran spart", r"\b(?:display\w*|ecran\w*|sticla) (?:e |este |are )?(?:spart\w*|crapat\w*|fisurat\w*)\b"),
     ("nu e produsul întreg", r"\b(doar cuti[ae]|numai cuti[ae]|doar carcasa|cutie goala|vand doar (?:husa|carcasa|incarcator\w*))\b"),
     ("cerere sau închiriere", r"\b(cumpar (?:telefoane|console|laptop\w*|orice)|inchiriez|de inchiriat|ofer spre inchiriere)\b"),
-    ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|1 1 cu originalul)\b")]]
-SOFT = re.compile(NEG + r"\b(defect\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|necesita|trebuie (?:schimbat|reparat|inlocuit)\w*|"
+    ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|1 1 cu originalul|(?:arata |e |este )?(?:1 1|identic\w*|exact) ca (?:cel|cea|un|o) original\w*)\b"),
+    ("doar o parte din pachet", r"\b(?:se vinde|vand|vind) (?:doar|numai) (?:drona|aparatul fara|consola fara)\b"),
+    ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
+PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
+BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
+SOFT = re.compile(NEG + r"\b(defect\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|trebuie (?:schimbat|reparat|inlocuit)\w*|"
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp)|rate|leasing|avans|schimb)\b")
 
 
@@ -38,13 +42,24 @@ def parse_detail(html: str) -> dict:
     return {}
 
 
-def judge(desc: str) -> tuple[str, list]:
+def _phones(t):
+    return {(m[1] or "samsung", m[2] or m[3]) for m in PHONE.finditer(t)}
+
+
+def judge(desc: str, title: str = "") -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
     t = norm_text(desc)
     for name, rx in HARD:
         if rx.search(t):
             return name, []
+    mine, theirs = _phones(norm_text(title)), _phones(t[:130])
+    # „S26 Ultra” în titlu, dar descrierea începe cu „vând S23 Ultra”; modelele cerute la schimb apar mai târziu sau alături de cel vândut
+    if mine and theirs and not mine & theirs and not re.search(r"\bschimb", t[:130]):
+        return "descrierea spune alt model", []
     warn, last = [], -99
+    b = BATTERY.search(desc or "")
+    if b and int(b[1] or b[2]) < 80:
+        warn.append(f"baterie {b[1] or b[2]}% (de schimbat)")
     for m in SOFT.finditer(t):
         if m.start() - last < 40:
             continue
