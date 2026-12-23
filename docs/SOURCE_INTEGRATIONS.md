@@ -23,3 +23,9 @@ Nu se ocolesc CAPTCHA, autentificări, Cloudflare sau limite de acces.
 | eLicitații ANAF | MANUAL_IMPORT | – | – | termenii nu permit monitorizare automată |
 
 Orice sursă fără integrare automată se poate analiza cu `/import LINK` (doar sursele ACTIVE) sau `/import PREȚ titlu`.
+
+## Surse automate (23.12.2026)
+- **2Performant** (`radar/twoperformant.py`): email + parolă din secretele `TWOP_EMAIL`, `TWOP_PASSWORD`; tokenul stă doar în memorie. La 6 ore caută magazine aprobate noi; citește 30 de pagini de produse pe scanare și continuă de unde a rămas.
+- **Crawler** (`radar/crawler.py`): `/site domeniu`. robots.txt → sitemap → JSON-LD/microdata. Se oprește la 401/403/429 și la verificări anti-robot, cu pauză crescătoare. Rezultatele sunt private, în afară de magazinele afiliate.
+- **RSS public** (`radar/public_feeds.py`): Gadget.ro, Fly4free, GamerPower, mydealz, Dealabs. Doar în botul privat. API-urile GamerPower și CheapShark nu sunt folosite: robots.txt interzice `/api`.
+- **Memoria de prețuri** (`radar/shopdb.py`): o reducere se anunță doar cu minimum 7 zile de istoric, sub minimul pe 30 de zile și cu minimum 20% sub mediană.

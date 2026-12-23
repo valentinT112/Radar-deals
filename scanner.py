@@ -26,10 +26,14 @@ import yaml
 from bs4 import BeautifulSoup
 
 from radar import analyze as ranalyze
+from radar import crawler as rcrawl
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import identify as rident
+from radar import public_feeds as rfeeds
 from radar import scoring as rscoring
+from radar import shopdb
+from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
 from radar.models import normalize
 from radar.sources import Health, by_host
@@ -92,7 +96,10 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 🔘 Sub fiecare alertă: 👍 Bun · 👎 Fals (cu motiv) · ⭐ Salvez · 🛒 Cumpărat · 🙈 Ignor
 
 🛒 MAGAZINE
-/feed LINK – feed 2Performant (oferte automate în canal)
+/magazine – magazinele 2Performant găsite automat (/magazine 3 on|off = postare în canal)
+/site altex.ro – urmăresc singur prețurile unui magazin (/site = listă, /site altex.ro off)
+/oferte – ultimele oferte din surse publice (zboruri, jocuri, gadgeturi, Amazon)
+/feed LINK – feed adăugat manual
 /status – ultima scanare"""
 
 
@@ -559,6 +566,160 @@ def scan_feeds(cfg, st):
         if post_channel(st, f"🔥 -{drop}% reducere reală\n\n{title[:150]}\n💰 {price:.2f} lei (de obicei {ref:.2f} lei)\n\n👉 {link}",
                         daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8)), kind="feed", ref=link):
             st.setdefault("ch_posted", []).append(link)
+
+
+# ---------------- surse automate: 2Performant, crawler, RSS ----------------
+_TP = {"cli": None}
+
+
+def tp_client():
+    email, pwd = os.environ.get("TWOP_EMAIL"), os.environ.get("TWOP_PASSWORD")
+    if not email or not pwd:
+        return None
+    if _TP["cli"] is None:
+        _TP["cli"] = tp2.Client(email, pwd)
+    return _TP["cli"]
+
+
+def queue_drop(st, d, public):
+    """Scădere confirmată de istoric. Peste 70% e probabil o greșeală de preț: doar în privat, niciodată în canal."""
+    d = {**d, "public": bool(public and d["drop"] <= 70), "ts": int(time.time())}
+    q = [x for x in st.setdefault("shop_drops", []) if x["pid"] != d["pid"] and time.time() - x["ts"] < 2 * 86400]
+    st["shop_drops"] = sorted(q + [d], key=lambda x: -x["drop"])[:100]
+
+
+def scan_2performant(cfg, st):
+    cli, health = tp_client(), Health(st)
+    if not cli or not DBX or not health.allowed("2performant"):
+        return 0
+    state = st.setdefault("tp", {})
+    try:
+        rows, new, gone = tp2.sync(cli, state, budget=int(cfg.get("defaults", {}).get("tp_pagini_pe_scanare", 30)))
+    except tp2.AuthError as e:
+        health.failure("2performant", e)
+        if st.get("tp_auth_day") != today():
+            st["tp_auth_day"] = today()
+            send(st, "⚠️ 2Performant: nu pot intra în cont. Verifică secretele TWOP_EMAIL și TWOP_PASSWORD din GitHub.")
+        return 0
+    except Exception as e:
+        health.failure("2performant", type(e).__name__)
+        log("2Performant: eroare", type(e).__name__)
+        return 0
+    health.success("2performant", len(rows))
+    if new or gone:
+        send(st, "🏬 2Performant\n" + "".join(f"➕ {p['name']}" + ("" if p["public"] else " – termenii par să limiteze rețelele sociale: nu postez în canal până nu confirmi din /magazine") + "\n" for p in new[:30])
+             + "".join(f"➖ {n}\n" for n in gone[:30]) + "Urmăresc prețurile lor automat.")
+    eur, drop_min = float(cfg["defaults"].get("eur_to_lei", 5.0)), int(cfg["defaults"].get("feed_scadere_min", 20))
+    for x in rows:
+        prog = state["programs"].get(x["_prog"])
+        price = rcrawl._num(x.get("price"))
+        if not prog or not price or not x.get("title") or not str(x.get("url") or "").startswith("http") or prog["cur"] not in ("RON", "EUR"):
+            continue
+        price *= eur if prog["cur"] == "EUR" else 1
+        link = tp2.quicklink(x["url"], state.get("aff") or cfg.get("afiliere", {}).get("cod", ""), prog["unique"])
+        d = shopdb.record(DBX, f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}", prog["name"], str(x["title"]), link, round(price, 2), min_drop=drop_min)
+        if d:
+            queue_drop(st, d, prog["public"])
+    log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite")
+    return len(rows)
+
+
+def crawl_step(cfg, st, budget=4):
+    """Rulează între scanări, câteva pagini odată, ca botul să răspundă în continuare la comenzi."""
+    sites = st.setdefault("sites", {})
+    if not sites or not DBX:
+        return 0
+    eur, drop_min = float(cfg["defaults"].get("eur_to_lei", 5.0)), int(cfg["defaults"].get("feed_scadere_min", 20))
+    progs = {p["host"]: p for p in st.get("tp", {}).get("programs", {}).values() if p.get("host")}
+
+    def on_product(domain, url, p):
+        if p["currency"] not in ("RON", "LEI", "EUR"):
+            return
+        price = p["price"] * (eur if p["currency"] == "EUR" else 1)
+        prog = progs.get(domain)
+        aff = st.get("tp", {}).get("aff")
+        link = tp2.quicklink(url, aff, prog["unique"]) if prog and aff else url
+        d = shopdb.record(DBX, f"web:{url}", domain, p["name"], link, round(price, 2), p["ean"], min_drop=drop_min)
+        if d:
+            queue_drop(st, d, bool(prog and aff and prog["public"]))
+    before = {k: v["status"] for k, v in sites.items()}
+    n = rcrawl.tick(DBX, sites, on_product, budget)
+    for k, v in sites.items():
+        if v["status"] != before.get(k):
+            log(f"[site {k}] {v['status']}")
+            send(st, f"🕸 {k}: {v['status']}" + (". Nu ocolesc blocajul; dacă magazinul e în 2Performant sau Profitshare, îl iau de acolo." if "blochează" in v["status"] else ""))
+    return n
+
+
+def publish_drops(cfg, st):
+    """Canal: cel mult o scădere pe scanare, doar magazine afiliate. Privat: până la 5 pe scanare, fiecare o singură dată."""
+    q = st.get("shop_drops", [])
+    line = lambda d: (f"{d['title']}\n💰 {d['price']:.2f} lei · {d['shop']}\n📉 -{d['drop']}% față de prețul obișnuit ({d['med30']:.2f} lei); "
+                      f"minimul văzut de noi în {d['days']} zile era {d['min30']:.2f} lei\n👉 {d['link']}")
+    fresh = [d for d in q if not d.get("priv")][:5]
+    if fresh and not st["settings"].get("pauza"):
+        for d in fresh:
+            d["priv"] = True
+        send(st, "🛍 Reduceri confirmate de istoric\n\n" + "\n\n".join(("⚠️ Posibilă greșeală de preț\n" if d["drop"] > 70 else "") + line(d) for d in fresh))
+    for d in [x for x in q if x["public"] and not x.get("posted")][:1]:
+        if post_channel(st, "🔥 " + line(d) + "\n\n#publicitate – link de afiliat", kind="feed", ref=d["link"],
+                        daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8))):
+            d["posted"] = True
+
+
+def scan_public(st):
+    state = st.setdefault("rss", {})
+    n = rfeeds.collect(state, fetch, allowed_by_robots, Health(st), log)
+    if n:
+        log(f"RSS public: {n} oferte noi")
+    if ro_hour() >= 13 and st.get("rss_day") != today() and not st["settings"].get("pauza"):
+        st["rss_day"] = today()
+        t = rfeeds.digest(state)
+        if t:
+            send(st, t)
+
+
+def scan_auto_sources(cfg, st):
+    for name, fn in (("2Performant", lambda: scan_2performant(cfg, st)), ("RSS", lambda: scan_public(st)), ("reduceri", lambda: publish_drops(cfg, st))):
+        try:
+            fn()
+        except Exception as e:
+            log(f"{name}: eroare", type(e).__name__, e if name != "2Performant" else "")
+
+
+def site_cmd(st, args):
+    sites = st.setdefault("sites", {})
+    if not args:
+        return "🕸 SITE-URI URMĂRITE\n" + rcrawl.report(DBX, sites)
+    d = rcrawl.clean_domain(args[0])
+    if not d:
+        return "Scrie doar domeniul, de ex: /site altex.ro"
+    src = by_host(d)
+    if src:
+        return f"{src.name}: nu îl citesc cu crawlerul. {src.access}"
+    if len(args) > 1 and args[1].lower() in ("off", "stop"):
+        if d not in sites:
+            return f"{d} nu e în listă."
+        sites[d]["off"] = True
+        return f"⏹ Nu mai urmăresc {d}. Îl repornești cu /site {d}"
+    if d not in sites and len(sites) >= 15:
+        return "Ai deja 15 site-uri. Oprește unul sau spune-mi să mărim limita."
+    rcrawl.add_site(sites, d)
+    sites[d].pop("off", None)
+    return f"🕸 Urmăresc {d}. Îi caut singur sitemap-ul și îți scriu ce am găsit. Primele reduceri confirmate apar după cel puțin {shopdb.MIN_DAYS} zile de prețuri."
+
+
+def magazine_cmd(st, args):
+    progs = sorted(st.get("tp", {}).get("programs", {}).items(), key=lambda x: x[1]["name"].lower())
+    if not progs:
+        return ("Încă nu am magazine 2Performant." if tp_client() else
+                "2Performant nu e conectat. Adaugă în GitHub (Settings → Secrets → Actions) TWOP_EMAIL și TWOP_PASSWORD. Nu le trimite aici.")
+    if len(args) == 2 and args[0].isdigit() and 1 <= int(args[0]) <= len(progs) and args[1].lower() in ("on", "off"):
+        p = progs[int(args[0]) - 1][1]
+        p["public"] = args[1].lower() == "on"
+        return f"{p['name']}: postare în canal {'pornită' if p['public'] else 'oprită'}."
+    cnt = shopdb.counts(DBX) if DBX else {}
+    return "🏬 MAGAZINE 2PERFORMANT\n" + "\n".join(f"{i}. {'📢' if p['public'] else '🔕'} {p['name']} · {fmt(cnt.get(p['name'], 0))} produse" for i, (_, p) in enumerate(progs, 1)) + "\n\n/magazine 3 off = nu posta în canal"
 
 
 def scan_shops(cfg, st):
@@ -1254,6 +1415,12 @@ def handle_command(st, cfg, text):
     if cmd == "/porneste":
         s["pauza"] = False
         return "▶️ Alerte pornite."
+    if cmd in ("/site", "/siteuri"):
+        return site_cmd(st, args)
+    if cmd == "/magazine":
+        return magazine_cmd(st, args)
+    if cmd == "/oferte":
+        return rfeeds.digest(st.get("rss", {}), only_new=False) or "Încă nu am oferte din sursele publice."
     if cmd == "/feed":
         if not args or not args[0].startswith("http"):
             return ("Trimite linkul feed-ului de pe 2Performant așa:\n/feed https://...\n"
@@ -2000,6 +2167,7 @@ def daemon(cfg, minutes):
             n = scan_once(cfg, st)
             scan_shops(cfg, st)
             scan_feeds(cfg, st)
+            scan_auto_sources(eff_cfg(cfg, st), st)
             try:
                 scan_eu_auctions(cfg, st)
             except Exception as e:
@@ -2013,8 +2181,13 @@ def daemon(cfg, minutes):
             git_save()
             log(f"Gata: {n} alerte. Următoarea scanare în {interval // 60} minute.")
         else:
+            t0 = time.time()
+            try:
+                crawl_step(eff_cfg(cfg, st), st)
+            except Exception as e:
+                log("Crawler: eroare", type(e).__name__, e)
             save_state(st)
-            time.sleep(20)
+            time.sleep(max(2, 20 - (time.time() - t0)))
     save_state(st)
     git_save()
 

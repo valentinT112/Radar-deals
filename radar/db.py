@@ -65,6 +65,8 @@ class DB:
         self.c = sqlite3.connect(self.path)
         self.c.row_factory = sqlite3.Row
         self.c.executescript(SCHEMA)
+        from . import shopdb
+        self.c.executescript(shopdb.SCHEMA)
 
     # ---------- persistență criptată ----------
     @classmethod
@@ -100,6 +102,8 @@ class DB:
         self.c.execute("DELETE FROM listing_snapshots WHERE ts < ?", (cut,))
         self.c.execute("DELETE FROM listings WHERE last_seen < ? AND alerted_price IS NULL", (cut,))
         self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (cut,))
+        from . import shopdb
+        shopdb.prune(self)
         self.c.commit()
 
     # ---------- anunțuri ----------
