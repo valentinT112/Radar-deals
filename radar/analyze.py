@@ -121,7 +121,7 @@ def query_coverage(me: ident.Identity, query: str) -> float:
     return hit / len(q)
 
 
-def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_drop=None, fmt=lambda n: f"{n:,.0f}".replace(",", ".")):
+def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_drop=None, car="", cars=None, fmt=lambda n: f"{n:,.0f}".replace(",", ".")):
     pr, est, sc, me = a.profit, a.estimate, a.score, a.identity
     head = ("📉 PREȚ SCĂZUT" if price_drop else sc.clasa) + f" · scor {sc.total}/100"
     lines = [head, listing.title[:150],
@@ -132,6 +132,7 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
              f"🧮 Încredere {round(est.confidence * 100)}% · {est.used} anunțuri comparabile"
              + (f" în aceeași stare ({est.basis})" if est.basis in compare.STATES else " (nou/resigilat comparat și cu folosite, deci prudent)" if est.basis == "mixt" else "")
              + (" · ⚠️ ESTIMARE NESIGURĂ" if est.low_confidence else ""),
+             f"🚗 Mașina: {car}" if car else
              f"🔎 Produs: {me.label()} · stare: {(compare.state_of(listing.title, (listing.extra or {}).get('state', '')) or 'neprecizată') if not me.broken else 'defect'}"
              + (f" · are: {', '.join(me.accessories)}" if me.accessories else "")
              + (f" · lipsă: {', '.join(me.missing)}" if me.missing else "")]
@@ -146,6 +147,6 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
     lines.append(listing.url)
     ev = sorted([e for e in est.evidence if e.get("url")], key=lambda e: abs(e["price"] - (est.median or 0)))[:3]
     if ev:   # după linkul anunțului, ca previzualizarea Telegram să rămână a anunțului
-        lines.append("🔗 Produse identice folosite la preț:")
-        lines += [f"• {fmt(e['price'])} lei – {e['url']}" for e in ev]
+        lines.append("🔗 Mașini la fel (versiune, motor, putere, cutie), folosite la preț:" if car else "🔗 Produse identice folosite la preț:")
+        lines += [f"• {fmt(e['price'])} lei – " + (f"{cars[e['url']]}\n" if (cars or {}).get(e["url"]) else "") + e["url"] for e in ev]
     return "\n".join(lines)

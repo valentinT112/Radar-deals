@@ -26,7 +26,7 @@ def test_vehicle_comps_filters():
             car("benzina", 39000, fuel="petrol"), car("putere", 52000, hp=184), car("farakm", 40000, km=None),
             car("partial", 41000, fuel="", hp=None)]
     got = {c["url"].split("ID")[1]: c["match"] for c in scanner.vehicle_comps(me, pool)}
-    assert got == {"ok.html": 0.85, "partial.html": 0.6}
+    assert got == {"ok.html": 0.85}                          # fără combustibil și putere nu știm dacă e aceeași mașină
     assert scanner.vehicle_comps({**me, "km": None}, pool) == []
 
 

@@ -103,7 +103,7 @@ def test_olx_cars_use_year_and_km(bot):  # noqa: F811
     cfg = {**CFG, "searches": [{"q": "volkswagen golf", "name": "OLX VW Golf", "group_by_year": True, "deal_pct": 20, "max_below": 50, "min_profit": 1500,
                                 "min_roi": 15, "must": r"\bgolf\b", "cerere": "mare"}]}
     car = lambda i, p, km=200000, t="Vand Golf 7 stare buna": {"url": f"https://www.olx.ro/d/oferta/g-ID{i}.html", "title": t, "price": p, "location": "Pitesti",
-                                                                "promoted": False, "year": "2014", "km": km}
+                                                                "promoted": False, "year": "2014", "km": km, "fuel": "diesel", "hp": 110}
     base = [car(i, p) for i, p in enumerate([35000, 36000, 34500, 37000, 35500, 36500, 34000, 35000, 35200, 34800])]
     pg["ads"] = base
     scanner.scan_once(cfg, st)

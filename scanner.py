@@ -34,6 +34,7 @@ from radar import eu_auctions as reu
 from radar import guard
 from radar import identify as rident
 from radar import marketprice as mprice
+from radar import vehicle
 from radar import public_feeds as rfeeds
 from radar import scoring as rscoring
 from radar import shopdb
@@ -196,7 +197,7 @@ def olx_state(html):
     for a in ads if isinstance(ads, list) else []:
         k = re.search(r"-ID([A-Za-z0-9]+)\.html", str(a.get("url") or ""))
         if k:
-            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000]}
+            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a)}
     return out
 
 
@@ -211,6 +212,9 @@ def add_state(ads, html):
         hard, _ = adcheck.judge(x["desc"])
         if hard:
             a["bad"] = hard
+        if x.get("car"):
+            a.update({k: v for k, v in x["car"].items() if v not in (None, "")})
+            vehicle.enrich(a, x["desc"])
         t = rident.norm_text(a["title"])
         # magazinele au text standard („vindem noi, resigilate…”): contează doar o afirmație clară, la început, și un titlu care nu zice „nou”
         declared = "resigilat" if compare.RENEW_DESC.search(rident.norm_text(x["desc"][:350])) and not compare.NEW.search(t) else x["state"]
@@ -298,8 +302,10 @@ def parse_autovit(html, eur_rate):
             out.append({"url": n.get("url", "").split("?")[0], "title": (n.get("title") or "")[:140], "price": round(price),
                         "location": city, "year": str(yr or ""),
                         "km": params.get("mileage"), "fuel": str(params.get("fuel_type") or "").lower(),
-                        "hp": params.get("engine_power"), "promoted": bool(n.get("isPremiumTopAd"))})
-    return [a for a in out if a["url"]]
+                        "hp": params.get("engine_power"), "cc": params.get("engine_capacity"), "version": params.get("version"),
+                        "gear": {"automatic": "automata", "manual": "manuala"}.get(str(params.get("gearbox") or "").lower(), ""),
+                        "desc": n.get("shortDescription") or "", "promoted": bool(n.get("isPremiumTopAd"))})
+    return [vehicle.enrich(a, a.pop("desc")) for a in out if a["url"]]
 
 
 def get_listings(html, url, eur_rate):
@@ -2071,16 +2077,23 @@ def _num(x):
     return int(d) if d else None
 
 
+VEH_KEYS = ("url", "title", "price", "year", "km", "fuel", "hp", "cc", "gear", "body", "sport", "sport_desc", "var", "rhd")
+
+
 def vehicle_pool(name, ads, now=None):
-    """Anunțurile Autovit văzute în ultimele 45 de zile pentru același model (max. 250), ca să avem cu ce compara."""
+    """Mașinile văzute în ultimele 45 de zile pentru același model, de pe OLX și Autovit la un loc (max. 500)."""
     now = int(now or time.time())
-    key = "veh:" + name
-    pool = {x["url"]: x for x in ((DBX.cache_get(key, 45 * 86400, now) or []) if DBX else []) if now - x.get("ts", 0) <= 45 * 86400}
+    model = re.sub(r"^(OLX|Autovit) ", "", name)
+    pool = {}
+    for key in ("veh:Autovit " + model, "veh:OLX " + model, "veh2:" + model):
+        for x in (DBX.cache_get(key, 45 * 86400, now) or []) if DBX else []:
+            if now - x.get("ts", 0) <= 45 * 86400:
+                pool[x["url"]] = x if "sport" in x else vehicle.enrich(x)      # listele vechi nu aveau versiunea
     for a in ads:
-        pool[a["url"]] = {**{k: a.get(k) for k in ("url", "title", "price", "year", "km", "fuel", "hp")}, "ts": now}
-    out = sorted(pool.values(), key=lambda x: -x["ts"])[:250]
+        pool[a["url"]] = {**{k: a.get(k) for k in VEH_KEYS}, "ts": now}
+    out = sorted(pool.values(), key=lambda x: -x["ts"])[:500]
     if DBX:
-        DBX.cache_put(key, out, now)
+        DBX.cache_put("veh2:" + model, out, now)
     return out
 
 
@@ -2089,23 +2102,20 @@ def normalize_source(url):
 
 
 def vehicle_comps(ad, pool):
-    """Mașini comparabile: același model (din căutare), an ±1, kilometri ±35%, același combustibil, putere ±15%.
-    An și kilometri sunt obligatorii; combustibilul și puterea se verifică atunci când le dau ambele anunțuri."""
-    km, hp = _num(ad.get("km")), _num(ad.get("hp"))
-    if not km or not _num(ad.get("year")):
+    """Mașini comparabile: același model, an ±1, kilometri ±35% și aceeași versiune, motor, putere și cutie (radar/vehicle.py).
+    Dacă sunt destule din același an, rămân doar ele."""
+    km = _num(ad.get("km"))
+    if not vehicle.complete(ad):
         return []
     out = []
     for c in same_age(ad, pool, strict=True):
-        ck, ch = _num(c.get("km")), _num(c.get("hp"))
-        if c["url"] == ad["url"] or not ck or abs(ck - km) > max(0.35 * km, 15000):
+        ck = _num(c.get("km"))
+        if c["url"] == ad["url"] or not ck or abs(ck - km) > max(0.35 * km, 15000) or not vehicle.comparable(ad, c):
             continue
-        if ad.get("fuel") and c.get("fuel") and ad["fuel"] != c["fuel"]:
-            continue
-        if hp and ch and abs(ch - hp) > 0.15 * hp:
-            continue
-        full = bool(ad.get("fuel") and c.get("fuel") and hp and ch)
-        out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85 if full else 0.6})
-    return out
+        out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85,
+                    "year": str(c.get("year") or ""), "car": vehicle.label(c)})
+    same = [c for c in out if c["year"] == str(ad.get("year"))]
+    return same if len(same) >= 6 else out
 
 
 def with_history(lst, idt, comps, ad, cfg, min_used=8, own="", **kw):
@@ -2458,13 +2468,14 @@ def scan_once(cfg, st):
                 continue
             text = ranalyze.alert_text(lst, an, search_name=name + (f" · {grp}" if grp else ""),
                                        marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source),
-                                       price_drop=drops.get(ad["url"]), fmt=fmt)
+                                       price_drop=drops.get(ad["url"]), fmt=fmt,
+                                       car=vehicle.label(ad) if vpool is not None else "", cars={x["url"]: x["car"] for x in comps if x.get("car")})
             cb = compare_block(lst, an)
             text += ("\n\n" + cb) if cb else ""
             if ai:
                 text = text.replace(lst.url, f"🤖 {ai.get('verdict')} · {ai.get('motiv', '')}\n{lst.url}")
             if tier:
-                text = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} produse identice, încredere "
+                text = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini comparabile' if vpool is not None else 'produse identice'}, încredere "
                         f"{an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text)
             meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url,
                     "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
