@@ -9,7 +9,7 @@ from urllib.parse import quote, urlparse
 import requests
 
 BASE = "https://api.2performant.com"
-TOTAL = 36000          # produse urmărite zilnic, împărțite între magazine (sub limita memoriei de prețuri)
+TOTAL = 60000          # produse urmărite zilnic, împărțite între magazine (sub limita memoriei de prețuri)
 
 
 class AuthError(RuntimeError):
@@ -69,8 +69,20 @@ class Client:
                 continue
             ok[str(p["id"])] = {"name": str(p.get("name") or p.get("slug") or p["id"]).strip().rstrip("/"), "unique": p.get("unique_code") or "",
                                 "host": host_of(p.get("main_url") or p.get("base_url") or ""), "tos": str(p.get("tos") or "")[:4000],
-                                "cur": str(p.get("currency") or "RON").upper()}
+                                "cur": str(p.get("currency") or "RON").upper(), "social": social_rule(p), "cat": category(p)}
         return ok
+
+    def suggestions(self):
+        """Magazine de profil la care nu ești înscris: cu feed, cu „Other socials” acceptat și fără problemă de plată semnalată."""
+        out = []
+        for p in self.pages("/affiliate/programs", "programs", max_pages=150):
+            n = int(p.get("products_count") or 0)
+            if (p.get("affrequest") or p.get("status") != "active" or n < 100 or category(p) not in PROFILE or social_rule(p) != "yes"
+                    or p.get("balance_indicator") == "red" or social_doubt(p.get("tos"))):
+                continue
+            out.append({"name": str(p.get("name") or "").strip().rstrip("/"), "cat": category(p), "n": n, "com": float(p.get("default_sale_commission_rate") or 0),
+                        "ok": float(p.get("approved_commission_count_rate") or 0), "auto": bool(p.get("auto_approve_affiliates"))})
+        return sorted(out, key=lambda x: (-x["auto"], -x["com"] * x["ok"]))
 
     def feeds(self):
         return [{"id": str(f["id"]), "prog": str((f.get("program") or {}).get("id") or ""), "name": f.get("name") or "",
@@ -114,6 +126,32 @@ def social_doubt(tos):
     return False
 
 
+PROFILE = ("Electronics", "Automotive", "Sports & outdoors", "Online Mall", "Home & Garden", "Games", "Watches")
+
+
+def category(p):
+    c = p.get("category")
+    return str(c.get("name") if isinstance(c, dict) else c or "")
+
+
+def social_rule(p):
+    """„Other socials” din regulile de trafic ale programului (acolo intră Telegram): yes, maybe sau no; None dacă programul nu spune."""
+    for t in p.get("advertiser_traffic_sources") or []:
+        if t.get("name") == "Other socials" and t.get("status") == "active":
+            return t.get("usage")
+    return None
+
+
+def may_post(p):
+    return p.get("social") in (None, "yes") and not social_doubt(p.get("tos"))
+
+
+def quotas(feeds, progs, total=None):
+    """Câte produse pe zi din fiecare feed: magazinele de profil primesc de trei ori mai mult decât restul."""
+    w = {f["id"]: 3 if progs.get(f["prog"], {}).get("cat") in PROFILE + ("", None) else 1 for f in feeds}
+    return {k: max(400, int((total or TOTAL) * v / max(1, sum(w.values())))) for k, v in w.items()}
+
+
 def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
     """Descoperă magazinele aprobate și citește `budget` pagini de produse, continuând de unde a rămas.
     Întoarce (produse, magazine noi, magazine dispărute)."""
@@ -125,7 +163,8 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
         new = [k for k in progs if k not in old]
         gone = [old[k]["name"] for k in old if k not in progs]
         for k, p in progs.items():
-            p["public"] = old[k]["public"] if k in old else not social_doubt(p.pop("tos", ""))
+            o = old.get(k) or {}
+            p["public"] = may_post(p) and o.get("public", True)       # dacă regula programului se schimbă, oprim singuri postarea
             p.pop("tos", None)
         state["programs"] = progs
         state["feeds"] = [f for f in cli.feeds() if f["prog"] in progs]
@@ -136,7 +175,7 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
     # Fiecare feed are o cotă, ca aceleași produse să fie recitite zilnic (altfel nu se strânge istoric de preț).
     feeds, out = state.get("feeds", []), []
     cur, today_ = state.setdefault("pos", {}), int(now // 86400)
-    quota = max(400, TOTAL // max(1, len(feeds)))
+    quota = quotas(feeds, state.get("programs", {}))
     for k in [k for k in cur if k not in {f["id"] for f in feeds}]:
         cur.pop(k)
     start, idle, bad, errors = state.get("rr", 0), 0, 0, {}
@@ -167,7 +206,7 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
             continue
         out += [{**r, "_prog": f["prog"]} for r in rows]
         c.update(page=c["page"] + 1, n=c["n"] + len(rows), first=first)
-        if c["n"] >= quota:
+        if c["n"] >= quota[f["id"]]:
             c.update(page=1, n=0, first=None, done=today_)
     state["rr"] = start % len(feeds) if feeds else 0
     state["errors"] = errors

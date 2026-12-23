@@ -49,7 +49,7 @@ ACC_WORDS = {"husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarca
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
              "bratara", "dock", "stand", "suport", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
              "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
-             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "jocuri", "joc", "manual", "valiza", "bol"}
+             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "jocuri", "joc", "manual", "valiza", "bol"}
 CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 # accesorii scrise ca expresie, oriunde în titlu (dacă nu sunt „cu/și/plus …”)
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
@@ -65,7 +65,7 @@ LEAD_OK = {"apple", "sony", "microsoft", "vorwerk", "schimb", "ofer", "telefonul
 QTY_AFTER = {"buc", "bucati", "bucata", "acumulatori", "acumulator", "baterii", "controllere", "controller", "jocuri",
              "persoane", "locuri", "ani", "luni", "km", "zile", "ore", "lei", "ron", "euro", "eur", "set", "seturi", "piese"}
 NO_JOIN = {"cu", "si", "de", "la", "in", "pt", "din", "nr", "set", "buc", "pe", "si", "x", "ani", "an", "sau"}
-UNIT_TOKEN = re.compile(r"^\d+(?:\.\d+)?(?:mm|cm|m|w|kw|ah|mah|kg|g|l|cc|cp|hp|nm|rpm|bar|inch|x|pcs|ml|hz|mp|k)$")
+UNIT_TOKEN = re.compile(r"^(?!\d{4}x$)\d+(?:\.\d+)?(?:mm|cm|m|w|kw|ah|mah|kg|g|l|cc|cp|hp|nm|rpm|bar|inch|x|pcs|ml|hz|mp|k)$")
 CHIP = re.compile(r"^m[1-5]$")
 STORAGE = re.compile(r"^\d+(?:gb|tb)$")
 VOLTS = re.compile(r"^\d+v$")
@@ -100,6 +100,7 @@ class Identity:
     line: str = ""                               # primul cuvânt de linie după marcă (switch, fenix, marlin)
     accessory: str = ""                          # cuvântul de accesoriu, dacă anunțul E un accesoriu
     bundle: str = ""                             # corp | kit | ""
+    system: str = ""                             # calculator | laptop | placa: sistemul întreg ≠ piesa din el
     query: str = ""                              # interogare scurtă pentru o căutare dedicată
 
     @property
@@ -121,6 +122,7 @@ class Identity:
 # linii de produs fără cod numeric, dar care identifică produsul („Dyson Airwrap”, „DeLonghi Magnifica S”)
 LINES = {
     "dyson": {"supersonic", "airwrap", "airstrait", "corrale"},
+    "dji": {"mobile", "pocket", "action", "ronin"},
     "delonghi": {"magnifica", "dedica", "eletta", "dinamica", "lattissima", "primadonna", "rivelia", "specialista"},
 }
 LINE_TRIM = {"evo", "start", "smart", "s", "explore", "touch", "arte", "maestro", "prestigio", "one", "complete", "long", "origin"}
@@ -156,6 +158,23 @@ def _accessory_context(words: list) -> str:
         if len(extra) >= 2:
             return "context"
     return ""
+
+
+PC_WORDS = re.compile(r"\b(pc|desktop|calculator|sistem|unitate|laptop|notebook|workstation)\b")
+GPU_RE, CPU_RE = re.compile(r"\b(rtx|gtx|radeon|rx ?\d{3,4})\b"), re.compile(r"\b(ryzen|intel|i[3579])\b")
+
+
+def _computer(idt: Identity, t: str):
+    """Placa video sau procesorul singur ≠ calculatorul care le conține; „Ryzen 7” fără model nu identifică nimic."""
+    if idt.brand not in ("amd", "nvidia", "intel"):
+        if re.search(r"\bplaca video\b", t):
+            idt.system = "placa"               # Asus RTX 3070 (placă) ≠ laptop Asus cu RTX 3070
+        return
+    if "ryzen" in t:
+        idt.codes -= {"3", "5", "7", "9"}
+    lap = re.search(r"\b(laptop|notebook)\b", t)
+    if lap or PC_WORDS.search(t) or (GPU_RE.search(t) and CPU_RE.search(t)):
+        idt.system = "laptop" if lap else "calculator"
 
 
 def _signature(idt: Identity, t: str):
@@ -276,6 +295,7 @@ def identify(title: str, description: str = "") -> Identity:
     gone = {miss_map.get(m, "acumulator" if m.startswith("acumulator") else m) for m in idt.missing}
     idt.accessories = [a for a in idt.accessories if a not in gone]
     _signature(idt, t)
+    _computer(idt, t)
     return idt
 
 
@@ -304,6 +324,8 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.2               # 41mm ≠ 45mm
     if a.gen != b.gen:
         return "different", 0.15              # R6 ≠ R6 Mark II
+    if a.system != b.system:
+        return "different", 0.1               # RTX 3070 singură ≠ PC cu RTX 3070 ≠ laptop cu RTX 3070
     ca, cb = a.codes, b.codes
     if {c for c in ca if CHIP.match(c)} != {c for c in cb if CHIP.match(c)}:
         return "different", 0.15              # MacBook Intel ≠ M1 ≠ M4; lipsa cipului nu e potrivire

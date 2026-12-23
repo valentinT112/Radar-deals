@@ -598,7 +598,7 @@ def scan_2performant(cfg, st):
         return 0
     state = st.setdefault("tp", {})
     try:
-        rows, new, gone = tp2.sync(cli, state, budget=int(cfg.get("defaults", {}).get("tp_pagini_pe_scanare", 30)))
+        rows, new, gone = tp2.sync(cli, state, budget=int(cfg.get("defaults", {}).get("tp_pagini_pe_scanare", 45)))
     except tp2.AuthError as e:
         health.failure("2performant", e)
         if st.get("tp_auth_day") != today():
@@ -612,7 +612,7 @@ def scan_2performant(cfg, st):
         return 0
     health.success("2performant", len(rows))
     if new or gone:
-        send(st, "🏬 2Performant\n" + "".join(f"➕ {p['name']}" + ("" if p["public"] else " – termenii par să limiteze rețelele sociale: nu postez în canal până nu confirmi din /magazine") + "\n" for p in new[:30])
+        send(st, "🏬 2Performant\n" + "".join(f"➕ {p['name']}" + ("" if p["public"] else " – regulile lui nu acceptă clar Telegram: îl urmăresc doar pentru tine") + "\n" for p in new[:30])
              + "".join(f"➖ {n}\n" for n in gone[:30]) + "Urmăresc prețurile lor automat.")
     eur, drop_min = float(cfg["defaults"].get("eur_to_lei", 5.0)), int(cfg["defaults"].get("feed_scadere_min", 20))
     for x in rows:
@@ -777,17 +777,37 @@ def site_cmd(st, args):
     return f"🕸 Urmăresc {d}. Îi caut singur sitemap-ul și îți scriu ce am găsit. Primele reduceri confirmate apar după cel puțin {shopdb.MIN_DAYS} zile de prețuri."
 
 
+def shop_ideas():
+    cli = tp_client()
+    if not cli:
+        return "2Performant nu e conectat."
+    try:
+        rows = tp2.suggestions(cli)
+    except Exception as e:
+        log("2Performant sugestii: eroare", type(e).__name__)
+        return "Nu am putut citi lista de programe acum. Încearcă mai târziu."
+    if not rows:
+        return "Nu am găsit magazine noi de profil."
+    return ("🏬 MAGAZINE DE PROFIL la care nu ești înscris\n(acceptă rețele sociale, au listă de produse)\n\n"
+            + "\n".join(f"• {r['name']} · {r['com']:g}% · {fmt(r['n'])} produse" + (" · aprobare automată" if r["auto"] else "") for r in rows[:25])
+            + "\n\nTe înscrii din 2Performant → Programe. După aprobare le preiau singur, în cel mult 6 ore.")
+
+
 def magazine_cmd(st, args):
+    if args and args[0].lower() in ("noi", "nou"):
+        return shop_ideas()
     progs = sorted(st.get("tp", {}).get("programs", {}).items(), key=lambda x: x[1]["name"].lower())
     if not progs:
         return ("Încă nu am magazine 2Performant." if tp_client() else
                 "2Performant nu e conectat. Adaugă în GitHub (Settings → Secrets → Actions) TWOP_EMAIL și TWOP_PASSWORD. Nu le trimite aici.")
     if len(args) == 2 and args[0].isdigit() and 1 <= int(args[0]) <= len(progs) and args[1].lower() in ("on", "off"):
         p = progs[int(args[0]) - 1][1]
+        if args[1].lower() == "on" and p.get("social") not in (None, "yes"):
+            return f"{p['name']} nu acceptă clar promovarea pe alte rețele sociale (Telegram), așa că nu postez în canal."
         p["public"] = args[1].lower() == "on"
         return f"{p['name']}: postare în canal {'pornită' if p['public'] else 'oprită'}."
     cnt = shopdb.counts(DBX) if DBX else {}
-    return "🏬 MAGAZINE 2PERFORMANT\n" + "\n".join(f"{i}. {'📢' if p['public'] else '🔕'} {p['name']} · {fmt(cnt.get(p['name'], 0))} produse" for i, (_, p) in enumerate(progs, 1)) + "\n\n/magazine 3 off = nu posta în canal"
+    return "🏬 MAGAZINE 2PERFORMANT\n" + "\n".join(f"{i}. {'📢' if p['public'] else '🔕'} {p['name']} · {fmt(cnt.get(p['name'], 0))} produse" for i, (_, p) in enumerate(progs, 1)) + "\n\n/magazine 3 off = nu posta în canal\n/magazine noi = magazine de profil la care te poți înscrie"
 
 
 def scan_shops(cfg, st):
@@ -1740,8 +1760,13 @@ def check_alerted(st, limit=6):
 
 
 # ---------------- logica de deal ----------------
+FAKE = re.compile(r"\b(?:nu (?:sunt|e|este|is|îs) (?:un )?original|neorigin|tip original|calitate aaa|1:1\b|clona\b|clonă\b)")
+
+
 def is_junk(ad, search, defaults, check_promoted=True):
     t = ad["title"].lower()
+    if FAKE.search(t):
+        return True
     if any(str(w).lower() in t for w in defaults.get("exclude", []) + search.get("exclude", [])):
         return True
     if search.get("min_price") and ad["price"] < search["min_price"]:
@@ -1848,6 +1873,9 @@ def second_tier_ok(an, cfg):
     (încredere scăzută și/sau scor sub prag din cauza ei). Niciodată cu blocaje, risc mare sau prea puține dovezi."""
     t = (cfg.get("defaults", {}) or {}).get("de_verificat") or {}
     if not t.get("activ", True) or not an.profit or not an.score or an.blockers or an.identity.high_risk:
+        return False
+    # sub un sfert din prețul pieței, cu estimare nesigură: aproape mereu copie, piesă sau alt produs
+    if getattr(an.estimate, "median", None) and an.profit.pret_cumparare < float(t.get("pret_min_din_piata", 0.25)) * an.estimate.median:
         return False
     soft = [m for m in an.score.motive_respins if m == "încredere scăzută" or m.startswith("scor sub")]
     if len(soft) != len(an.score.motive_respins) or not soft:

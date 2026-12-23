@@ -111,3 +111,45 @@ def test_olx_cars_use_year_and_km(bot):  # noqa: F811
     scanner.scan_once(cfg, st)
     a = alerts(sent)
     assert len(a) == 1 and "IDbun" in a[0]["text"]
+
+
+def _prog(i, usage="yes", **k):
+    return {"id": i, "name": f"m{i}.ro ", "status": "active", "products_count": 500, "default_sale_commission_rate": "5.0", "approved_commission_count_rate": "90",
+            "auto_approve_affiliates": True, "category": {"name": "Automotive"}, "balance_indicator": "green",
+            "advertiser_traffic_sources": [{"name": "Other socials", "usage": usage, "status": "active"}], **k}
+
+
+def test_regula_other_socials_si_sugestii():
+    from radar import twoperformant as tp
+    assert tp.social_rule(_prog(1)) == "yes" and tp.social_rule({}) is None
+    assert tp.may_post({"social": "yes", "tos": ""}) and not tp.may_post({"social": "maybe"}) and not tp.may_post({"social": "yes", "tos": "Telegram este interzis"})
+    c = tp.Client("a", "b")
+    c.pages = lambda *a, **k: [_prog(1), _prog(2, "maybe"), _prog(3, affrequest={"status": "accepted"}), _prog(4, category={"name": "Beauty"}),
+                               _prog(5, balance_indicator="red"), _prog(6, auto_approve_affiliates=False)]
+    assert [x["name"] for x in c.suggestions()] == ["m1.ro", "m6.ro"]
+
+
+def test_magazinele_de_profil_primesc_cota_mai_mare():
+    from radar import twoperformant as tp
+    q = tp.quotas([{"id": "a", "prog": "1"}, {"id": "b", "prog": "2"}], {"1": {"cat": "Electronics"}, "2": {"cat": "Books"}}, 40000)
+    assert q == {"a": 30000, "b": 10000}
+
+
+def test_calculatorul_nu_e_placa_si_false_excluse():
+    from radar.identify import identify as I, match
+    assert match(I("Desktop Ryzen 7 2700x"), I("Calculator Ryzen 7 5800x RTX 3070"))[0] == "different"
+    assert not I("Desktop Ryzen 7").identifiable
+    assert match(I("Placa video RTX 5070"), I("PC gaming RTX 5070 Ryzen 7 7800x3d"))[0] == "different"
+    assert match(I("Placa video Asus RTX 3070"), I("Laptop Asus ROG RTX 3070"))[0] == "different"
+    assert match(I("DJI Osmo Mobile 6"), I("DJI Osmo Pocket 6"))[0] == "different"
+    assert I("Grip Sony VG-C3EM pentru A9").accessory
+    ad = lambda t: {"title": t, "price": 500, "promoted": False}
+    assert scanner.is_junk(ad("Casti Sony WH-1000XM5 nu sunt originale"), {}, {}) and not scanner.is_junk(ad("Casti Sony WH-1000XM5 originale"), {}, {})
+
+
+def test_configul_are_filtre_valide():
+    import re, yaml
+    c = yaml.safe_load(open("config.yaml"))
+    for x in c["autopilot"]:
+        if x.get("must"):
+            assert re.search(x["must"], (x.get("name") or x["q"]).lower().replace("olx ", "").replace("autovit ", "")), x["must"]

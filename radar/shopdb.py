@@ -7,7 +7,7 @@ import json
 import statistics
 import time
 
-WINDOW, MIN_DAYS, MAX_PRODUCTS = 30, 7, 40000
+WINDOW, MIN_DAYS, MAX_PRODUCTS = 30, 7, 65000
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shop_products(pid TEXT PRIMARY KEY, shop TEXT, title TEXT, link TEXT, ean TEXT, price REAL,
   first_day INTEGER, last_day INTEGER, hist TEXT);
