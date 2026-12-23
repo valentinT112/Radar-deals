@@ -31,6 +31,26 @@ def test_mesajul_se_trimite_rar_si_fara_repetari(tmp_path, monkeypatch):
     assert scanner.show_declared(st) == 0 and len(sent) == 1
     st["decl_at"] = 0
     scanner.show_declared(st)
-    assert not any(x["pid"] in st["decl_seen"] for x in st["decl_pool"])
+    assert len(st["decl_seen"]) == 3 and len(st["decl_pool"]) == 6             # rămân pentru canal
     monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
     assert scanner.show_declared({"settings": {}, "decl_pool": [offer(row(i), 600, 1000) for i in range(6)]}) == 0
+
+
+def test_canalul_roteste_magazinele(tmp_path, monkeypatch):
+    monkeypatch.setattr(scanner, "DBX", DB(tmp_path / "r.db"))
+    out = []
+    monkeypatch.setattr(scanner, "post_channel", lambda st, t, **k: out.append((t, k)) or True)
+    pub = {**PROG, "public": True}
+    pool = [offer(row(i, structured_image_urls=["https://cdn/x.jpg"]), 500, 1000, pub) for i in range(3)] + [offer(row(9), 700, 1000, {**pub, "name": "scule365.ro"}), offer(row(8), 100, 390)]
+    st = {"decl_pool": pool}
+    for _ in range(3):
+        assert scanner.post_declared({}, st) == 1
+    shops = ["scule365" in t for t, _ in out]
+    assert shops.count(True) == 1 and shops[2] is False and shops[0] is False
+    assert out[0][1]["image"] == "https://cdn/x.jpg" and "#publicitate" in out[0][0] and "Vezi oferta" in out[0][0]
+    assert not any("model8" in t for t, _ in out)            # magazin fără acord pentru social: niciodată în canal
+
+
+def test_titlul_cartii_vine_din_a_doua_ancora_sau_din_poza():
+    html = """<div><a href="/p/1/carte"><img alt="O vara italiana"></a><div><a href="/p/1/carte">O vara italiana</a><span>52.80 lei</span><span>15.00 lei</span></div></div>"""
+    assert scanner.parse_shop(html, "https://www.librarie.net/", r"/p/\d+/")[0]["title"] == "O vara italiana"

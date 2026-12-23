@@ -424,7 +424,7 @@ Aici primești cele mai bune oferte și reduceri reale din România: electronice
 🔔 Activează notificările ca să prinzi ofertele înainte să dispară."""
 
 
-def post_channel(st, text, daily_limit=None, kind="licitatii", ref=""):
+def post_channel(st, text, daily_limit=None, kind="licitatii", ref="", html=False, image=""):
     """Publică în canalul public, dacă botul e admin.
     Limita zilnică se consumă doar la o postare REUȘITĂ, postările sunt răspândite între 08 și 22 (ora României),
     la cel puțin `min_gap` minute pe tip, și fiecare încercare se înregistrează (audit M1, M2)."""
@@ -443,7 +443,11 @@ def post_channel(st, text, daily_limit=None, kind="licitatii", ref=""):
     cnt = st.setdefault("ch_counts", {})
     if daily_limit is not None and cnt.get(kind, 0) >= daily_limit:
         return False
-    r = tg("sendMessage", chat_id=ch["id"], text=text[:4000], disable_web_page_preview=False)
+    if html:
+        prev = {"url": image, "prefer_large_media": True, "show_above_text": True} if image else {"is_disabled": True}
+        r = tg("sendMessage", chat_id=ch["id"], text=text, parse_mode="HTML", link_preview_options=prev)
+    else:
+        r = tg("sendMessage", chat_id=ch["id"], text=text[:4000], disable_web_page_preview=False)
     ok = bool(r.get("ok"))
     if DBX:
         DBX.log_channel(kind, ok, ref, "" if ok else str(r.get("description") or "fără răspuns"))
@@ -539,9 +543,9 @@ def parse_shop(html, page_url, link_re):
                 old, new = max(prices[:2]), min(prices[:2])
                 if 0 < new < old:
                     title = (a.get("title") or a.get_text(" ", strip=True) or "").strip()
-                    if len(title) < 4:
-                        h = node.find(["h2", "h3", "h4", "a"])
-                        title = h.get_text(" ", strip=True) if h else ""
+                    if len(title) < 4:                       # linkul e pe poză: numele e în altă ancoră sau în textul alternativ
+                        names = [h.get_text(" ", strip=True) for h in node.find_all(["h2", "h3", "h4", "a"])] + [im.get("alt") or "" for im in node.find_all("img")]
+                        title = next((n.strip() for n in names if len(n.strip()) >= 4 and not SHOP_PRICE.search(n)), "")
                     seen.add(url)
                     out.append({"url": url, "title": title[:150], "old": old, "price": new,
                                 "disc": round((1 - new / old) * 100)})
@@ -646,7 +650,7 @@ def declared_offer(x, prog, price, old, cond, link, min_drop=25):
     # întâi produse cu model clar, apoi reducerea și banii economisiți
     score = drop + min(40, (old - price) / 25) + (25 if idt.identifiable and idt.codes and not idt.accessory else 0) + (10 if cond == "resigilat" else 0)
     return {"pid": shop_key(x), "t": str(x["title"])[:110], "p": round(price, 2), "o": round(old, 2), "d": drop, "s": prog["name"], "u": link, "c": cond,
-            "k": round(score), "ts": int(time.time())}
+            "k": round(score), "ts": int(time.time()), "pub": bool(prog.get("public")), "img": first_image(x)}
 
 
 def show_declared(st, per_shop=3, top=8, gap=5 * 3600):
@@ -655,9 +659,15 @@ def show_declared(st, per_shop=3, top=8, gap=5 * 3600):
     seen = st["decl_seen"] = {k: t for k, t in st.get("decl_seen", {}).items() if now - t < 7 * 86400}
     best = {}
     for x in st.get("decl_pool", []):
-        if now - x["ts"] < 86400 and x["pid"] not in seen:
+        if now - x["ts"] < 86400:
             best[x["pid"]] = x
-    pool = st["decl_pool"] = sorted(best.values(), key=lambda x: -x["k"])[:120]
+    keep, per = [], {}
+    for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 25 de magazin, ca toate să aibă loc
+        per[x["s"]] = per.get(x["s"], 0) + 1
+        if per[x["s"]] <= 25:
+            keep.append(x)
+    st["decl_pool"] = keep[:300]
+    pool = [x for x in keep if x["pid"] not in seen]
     if st["settings"].get("pauza") or not 8 <= ro_hour() <= 21 or now - st.get("decl_at", 0) < gap or len(pool) < 4:
         return 0
     pick, shops, names = [], {}, set()
@@ -680,6 +690,38 @@ def show_declared(st, per_shop=3, top=8, gap=5 * 3600):
         f"<b>-{x['d']}%</b> · {fmt(x['p'])} lei (de la {fmt(x['o'])})" + (" · 📦 resigilat" if x["c"] == "resigilat" else "")
         + f"\n<a href=\"{escape(x['u'])}\">{escape(x['t'])}</a>\n🏬 {escape(x['s'])}" for x in pick), html=True)
     return len(pick)
+
+
+def channel_card(title, price, old, disc, shop, link, cond="nou", paid=True):
+    """Postare scurtă pentru canal: linkul stă pe text, nu întins pe zece rânduri."""
+    from html import escape
+    return (f"🔥 <b>-{disc}%</b> · {escape(title)}" + ("\n📦 Produs resigilat" if cond == "resigilat" else "")
+            + f"\n\n💰 <b>{price:.2f} lei</b> (preț vechi afișat de magazin: {old:.2f} lei)\n🏬 {escape(shop)}\n\n👉 <a href=\"{escape(link)}\">Vezi oferta</a>"
+            + ("\n\n#publicitate – link de afiliat" if paid else ""))
+
+
+def post_declared(cfg, st):
+    """O reducere pe postare, prin rotație: magazinul care nu a mai apărut de cel mai mult timp are prioritate."""
+    seen, turn, now = st.setdefault("decl_ch", {}), st.setdefault("decl_turn", {}), time.time()
+    for k in [k for k, t in seen.items() if now - t > 14 * 86400]:
+        seen.pop(k)
+    pool = [x for x in st.get("decl_pool", []) if x.get("pub") and x["pid"] not in seen and now - x["ts"] < 86400]
+    for x in sorted(pool, key=lambda x: (turn.get(x["s"], 0), -x["k"]))[:5]:
+        if cheaper_elsewhere({"pid": x["pid"], "title": x["t"], "price": x["p"], "state": x["c"]}):
+            seen[x["pid"]] = now
+            continue
+        if post_channel(st, channel_card(x["t"], x["p"], x["o"], x["d"], x["s"], x["u"], x["c"]), kind="reduceri", ref=x["u"], html=True, image=x.get("img", ""),
+                        daily_limit=int(cfg.get("defaults", {}).get("canal_reduceri_pe_zi", 9))):
+            seen[x["pid"]] = turn[x["s"]] = now
+            return 1
+        return 0
+    return 0
+
+
+def first_image(x):
+    v = x.get("structured_image_urls") or x.get("image_urls") or ""
+    m = re.search(r"https?://[^\s'\",\]]+", v[0] if isinstance(v, list) and v else str(v))
+    return m.group(0) if m else ""
 
 
 def shop_state(x):
@@ -748,6 +790,7 @@ def scan_2performant(cfg, st):
         if o and not d:
             st.setdefault("decl_pool", []).append(o)
     shown = show_declared(st)
+    post_declared(cfg, st)
     if new or not st.get("tp_promo_at") or time.time() - st["tp_promo_at"] > 12 * 3600:
         try:
             show_promotions(cfg, st, cli, state)
@@ -953,14 +996,13 @@ def scan_shops(cfg, st):
         except Exception as e:
             log(f"[{shop['name']}] nu am putut citi:", e)
             continue
-        good = [i for i in items if i["disc"] >= int(shop.get("min_reducere", 25)) and i["url"] not in posted]
+        good = [i for i in items if i["disc"] >= int(shop.get("min_reducere", 25)) and i["url"] not in posted and len(i["title"]) >= 4]
         good.sort(key=lambda i: -i["disc"])
         log(f"[{shop['name']}] {len(items)} produse cu reducere, {len(good)} eligibile")
         for i in good[:1]:  # una pe scanare, ca să nu inundăm canalul
-            text = (f"🔥 -{i['disc']}% la {shop['name']}\n\n{i['title']}\n"
-                    f"💰 {i['price']:.2f} lei (în loc de {i['old']:.2f} lei)\n\n"
-                    f"👉 {affiliate_link(cfg, shop['afiliere'], i['url'])}")
-            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6)), kind="magazine", ref=i["url"]):
+            link = affiliate_link(cfg, shop["afiliere"], i["url"])
+            text = channel_card(i["title"], i["price"], i["old"], i["disc"], shop["name"], link, paid=link != i["url"])
+            if post_channel(st, text, daily_limit=int(cfg.get("defaults", {}).get("canal_magazine_pe_zi", 6)), kind="magazine", ref=i["url"], html=True):
                 st.setdefault("ch_posted", []).append(i["url"])
                 sent += 1
         time.sleep(3)
