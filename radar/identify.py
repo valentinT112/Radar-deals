@@ -16,8 +16,10 @@ stihl husqvarna karcher worx black decker parkside knipex wera dyson roborock ir
 thermomix lego trek specialized cube giant scott cannondale merida canyon santa cruz orbea ktm husqvarna yamaha honda
 suzuki kawasaki polaris can am cfmoto segway linhai tgb bmw audi mercedes volkswagen vw skoda dacia renault ford opel
 toyota hyundai kia peugeot citroen volvo mazda nissan seat porsche tesla rolex omega tissot seiko casio cybex stokke
-bugaboo maxi cosi britax chicco ikea weber traeger nvidia rtx amd ryzen intel""".split()
-MULTI = {"black decker": "black+decker", "can am": "can-am", "maxi cosi": "maxi-cosi", "santa cruz": "santa cruz",
+bugaboo maxi cosi britax chicco ikea weber traeger nvidia rtx amd ryzen intel
+dreame ecovacs rowenta cecotec eufy ninebot kukirin aovo aovopro dualtron aprilia piaggio vespa malaguti kymco sym triumph
+ducati benelli keeway""".split()
+MULTI = {"e twow": "e-twow", "sur ron": "sur-ron", "black decker": "black+decker", "can am": "can-am", "maxi cosi": "maxi-cosi", "santa cruz": "santa cruz",
          "steam deck": "steam deck"}
 
 CONDITION = [  # ordinea contează: prima potrivire câștigă
@@ -116,7 +118,13 @@ class Identity:
         return " ".join(x for x in (self.brand, self.model) if x) or "neidentificat"
 
 
-ALIAS = {"iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
+# linii de produs fără cod numeric, dar care identifică produsul („Dyson Airwrap”, „DeLonghi Magnifica S”)
+LINES = {
+    "dyson": {"supersonic", "airwrap", "airstrait", "corrale"},
+    "delonghi": {"magnifica", "dedica", "eletta", "dinamica", "lattissima", "primadonna", "rivelia", "specialista"},
+}
+LINE_TRIM = {"evo", "start", "smart", "s", "explore", "touch", "arte", "maestro", "prestigio", "one", "complete", "long", "origin"}
+ALIAS = {"ninebot": "segway", "aovopro": "aovo", "iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
          "playstation": "sony", "ps5": "sony", "ps4": "sony", "vw": "volkswagen", "rtx": "nvidia", "ryzen": "amd",
          "pixel": "google", "switch": "nintendo"}
 UNIT_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s+(gb|tb|cc|cp|hp|w|v|mah|mm|inch|kg|ah)\b")
@@ -215,6 +223,10 @@ def _signature(idt: Identity, t: str):
             idt.codes.add(w)                       # Series X ≠ Series S, Series 8 ≠ Series 7
         elif w in VARIANTS:
             idt.variants.add(w)
+        elif w in LINES.get(idt.brand, ()):
+            idt.codes.add(w)
+        elif w in LINE_TRIM and prev in LINES.get(idt.brand, ()):
+            idt.codes.add(prev + "-" + w)          # Magnifica S ≠ Magnifica Evo
     if bi is not None:
         after = [w for w in words[bi + 1:] if w.isalpha() and w not in FILLER and w not in VARIANTS
                  and w not in BRANDS and w not in ACC_WORDS and len(w) > 2]
@@ -235,7 +247,7 @@ def _signature(idt: Identity, t: str):
 
 
 def identify(title: str, description: str = "") -> Identity:
-    raw = f"{title} {description}".replace("+", " plus ")
+    raw = re.sub(r"(?i)de['’` ]\s*longhi", "delonghi", f"{title} {description}").replace("+", " plus ")
     t = UNIT_RE.sub(r"\1\2", norm_text(raw))
     idt = Identity()
     for k, v in MULTI.items():
@@ -295,6 +307,9 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
     ca, cb = a.codes, b.codes
     if {c for c in ca if CHIP.match(c)} != {c for c in cb if CHIP.match(c)}:
         return "different", 0.15              # MacBook Intel ≠ M1 ≠ M4; lipsa cipului nu e potrivire
+    if {c for c in ca if "-" in c and c.split("-")[0] in LINES.get(a.brand, ())} != \
+            {c for c in cb if "-" in c and c.split("-")[0] in LINES.get(b.brand, ())}:
+        return "different", 0.15              # Magnifica S ≠ Magnifica Evo ≠ Magnifica nespecificat
     if a.accessory:                           # la accesorii codul e de obicei al aparatului, deci cerem și același text
         ta, tb = set(a.tokens), set(b.tokens)
         if ca != cb or len(ta & tb) / max(1, len(ta | tb)) < 0.5:

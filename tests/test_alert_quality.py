@@ -65,3 +65,20 @@ def test_one_listing_from_many_searches_is_sent_once(bot):  # noqa: F811
     page["ads"] = market([cheap, {**cheap, "url": "https://www.olx.ro/d/oferta/x-IDdup2.html"}])
     scanner.scan_once(cfg, st)
     assert len(alerts(sent)) == 1
+
+
+@pytest.mark.parametrize("a,b,same", [
+    ("Dyson Airwrap Complete", "Vand Dyson Airwrap Complete ca nou", True), ("Dyson Supersonic", "Dyson Airstrait", False),
+    ("Espressor De’Longhi Magnifica S", "Delonghi Magnifica S negru", True), ("DeLonghi Magnifica S", "DeLonghi Magnifica Evo", False),
+    ("DeLonghi Magnifica", "DeLonghi Magnifica Evo", False), ("Robot aspirator Dreame D9", "Aspirator robot Dreame D9 alb", True),
+    ("Robot aspirator Dreame D9", "Dreame L10 Plus", False), ("Trotineta Aovopro ES80", "Aovo ES80 trotineta", True)])
+def test_new_brands_and_lines(a, b, same):
+    assert (match(identify(a), identify(b))[0] == "exact") == same
+
+
+def test_repair_poc():
+    from radar import repair
+    assert repair.fault("iPhone 13 Pro display spart") == "ecran" and repair.fault("Thermomix TM5 defect") == "nespecificat"
+    for t in ("Ecran iPhone 13 defect", "iPhone 12 blocat icloud defect", "iPhone 13 impecabil", "PS5 defect pentru piese"):
+        assert not repair.fault(t)
+    assert repair.repair_budget(500, 1500) == 725
