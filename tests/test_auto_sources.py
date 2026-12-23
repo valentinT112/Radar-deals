@@ -24,7 +24,7 @@ class Resp:
 
     def raise_for_status(self):
         if self.status_code >= 400:
-            raise scanner.requests.HTTPError(str(self.status_code))
+            raise scanner.requests.HTTPError(str(self.status_code), response=self)
 
     def iter_content(self, n):
         yield self._b
@@ -357,3 +357,32 @@ def test_robots_falls_back_and_explains(bot):  # noqa: F811
     crawler.add_site(st, "shop.ro")
     crawler.tick(scanner.DBX, st, lambda *a: None, session=s, sleep=lambda x: None, now=T0)
     assert st["shop.ro"]["status"] == "eroare: robots.txt: nu răspunde la timp / prea multe redirecționări"
+
+
+def test_2performant_one_broken_feed_does_not_stop_the_rest():
+    """23.12.2026: HTTPError la o pagină a anulat toată citirea."""
+    class Broken(FakeTP):
+        def get(self, url, params=None, headers=None, timeout=0):
+            assert "perpage" not in params
+            return Resp(422, js={}) if "/12/products" in url else super().get(url, params, headers, timeout)
+    api = Broken()
+    api.programs = [1, 2, 3]
+    cli, st = tp.Client("e", "bun", api, pause=0), {}
+    rows = tp.sync(cli, st, budget=20, now=T0)[0]
+    assert {r["_prog"] for r in rows} == {"1", "3"} and st["errors"] == {"422": 1}
+    assert not tp.sync(cli, st, budget=20, now=T0 + 60)[0] and st["errors"] == {}   # nu insistă azi pe feedul stricat
+
+
+def test_2performant_stops_when_api_is_down():
+    class Down(FakeTP):
+        asked = 0
+
+        def get(self, url, params=None, headers=None, timeout=0):
+            if "/products.json" in url:
+                self.asked += 1
+                return Resp(500, js={})
+            return super().get(url, params, headers, timeout)
+    api = Down()
+    api.programs = list(range(1, 20))
+    st = {}
+    assert tp.sync(tp.Client("e", "bun", api, pause=0), st, budget=30, now=T0)[0] == [] and api.asked == 5

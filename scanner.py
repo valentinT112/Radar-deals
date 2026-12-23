@@ -604,8 +604,9 @@ def scan_2performant(cfg, st):
             send(st, "⚠️ 2Performant: nu pot intra în cont. Verifică secretele TWOP_EMAIL și TWOP_PASSWORD din GitHub.")
         return 0
     except Exception as e:
-        health.failure("2performant", type(e).__name__)
-        log("2Performant: eroare", type(e).__name__)
+        code = getattr(getattr(e, "response", None), "status_code", "")     # doar codul: adresa sau corpul pot conține date de cont
+        health.failure("2performant", f"{type(e).__name__} {code}")
+        log("2Performant: eroare", type(e).__name__, code)
         return 0
     health.success("2performant", len(rows))
     if new or gone:
@@ -622,7 +623,8 @@ def scan_2performant(cfg, st):
         d = shopdb.record(DBX, f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}", prog["name"], str(x["title"]), link, round(price, 2), min_drop=drop_min)
         if d:
             queue_drop(st, d, prog["public"])
-    log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite")
+    log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite din {len({x['_prog'] for x in rows})} magazine"
+        + (f"; feed-uri cu erori: {state['errors']}" if state.get("errors") else ""))
     return len(rows)
 
 

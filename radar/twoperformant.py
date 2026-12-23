@@ -77,7 +77,7 @@ class Client:
                  "n": int(f.get("products_count") or 0)} for f in self.pages("/affiliate/product_feeds", "product_feeds")]
 
     def products(self, feed_id, page):
-        return self.get(f"/affiliate/product_feeds/{feed_id}/products", page=page, perpage=100).get("products") or []
+        return self.get(f"/affiliate/product_feeds/{feed_id}/products", page=page).get("products") or []
 
 
 def host_of(url):
@@ -130,7 +130,7 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
     quota = max(400, TOTAL // max(1, len(feeds)))
     for k in [k for k in cur if k not in {f["id"] for f in feeds}]:
         cur.pop(k)
-    start, idle = state.get("rr", 0), 0
+    start, idle, bad, errors = state.get("rr", 0), 0, 0, {}
     while feeds and budget > 0 and idle < len(feeds):
         f = feeds[start % len(feeds)]
         start += 1
@@ -138,9 +138,20 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
         if c["done"] == today_:
             idle += 1
             continue
-        rows = cli.products(f["id"], c["page"])
         budget -= 1
         idle = 0
+        try:
+            rows = cli.products(f["id"], c["page"])
+            bad = 0
+        except requests.RequestException as e:                    # un feed stricat nu le oprește pe celelalte
+            code = getattr(getattr(e, "response", None), "status_code", None) or type(e).__name__
+            errors[str(code)] = errors.get(str(code), 0) + 1
+            if isinstance(code, int) and 400 <= code < 500 and code != 429:   # refuz clar: nu mai încercăm azi feedul; restul e trecător
+                c.update(page=1, n=0, first=None, done=today_)
+            bad += 1
+            if bad >= 5:                                          # cinci la rând: problema e la API, nu la un feed
+                break
+            continue
         first = rows[0].get("id") if rows else None
         if not rows or first == c["first"]:                       # sfârșit de feed: pagină goală sau repetată
             c.update(page=1, n=0, first=None, done=today_)
@@ -150,4 +161,5 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
         if c["n"] >= quota:
             c.update(page=1, n=0, first=None, done=today_)
     state["rr"] = start % len(feeds) if feeds else 0
+    state["errors"] = errors
     return out, [state["programs"][k] for k in new], gone
