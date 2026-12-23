@@ -154,11 +154,11 @@ def test_own_roi_threshold_for_cars(bot, roi, expected):  # noqa: F811
     assert len([1 for m, d in sent if m == "sendMessage" and "reply_markup" in d]) == expected
 
 
-def test_only_autovit_has_lower_roi():
+def test_only_cars_have_lower_roi():
     import yaml
     auto = yaml.safe_load(scanner.CONFIG_FILE.read_text(encoding="utf-8"))["autopilot"]
-    assert [x.get("min_roi") for x in auto if x.get("autovit")] == [15] * 12
-    assert not [x for x in auto if x.get("min_roi") and not x.get("autovit")]
+    assert [x.get("min_roi") for x in auto if x.get("autovit")] == [15] * 38
+    assert all(x.get("group_by_year") for x in auto if x.get("min_roi"))
 
 
 def test_morning_message_always_and_near_misses(bot, monkeypatch):  # noqa: F811
