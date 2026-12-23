@@ -69,6 +69,8 @@ def normalize(raw: dict, search: str = "") -> Listing | None:
     l = Listing(url=url, title=title[:300], price=round(price, 2), location=loc[:120],
                 year=str(raw.get("year") or ""), km=str(raw.get("km") or ""),
                 promoted=bool(raw.get("promoted")), search=search)
+    if raw.get("state"):
+        l.extra["state"] = str(raw["state"])[:40]
     l.source = source_of(url)
     l.id = listing_id(url)
     # amprentă pentru același produs repostat cu alt link (titlu + preț rotunjit + oraș)

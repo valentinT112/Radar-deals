@@ -11,7 +11,7 @@ DEFAULT = {
     "categorii": {},   # ex: {"Auto": {"profit_net_min": 1500}}
 }
 LIQ = {"mare": 1.0, "medie": 0.65, "mica": 0.35}
-COND = {"nou": 1.0, "ca_nou": 0.9, "folosit": 0.7, "necunoscut": 0.6, "defect": 0.1}
+COND = {"nou": 1.0, "resigilat": 0.9, "ca_nou": 0.9, "folosit": 0.7, "necunoscut": 0.6, "defect": 0.1}
 
 
 @dataclass

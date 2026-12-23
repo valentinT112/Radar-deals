@@ -17,6 +17,34 @@ CREATE INDEX IF NOT EXISTS ix_crawl ON crawl_pages(site, next_day);
 """
 
 
+def migrate(c):
+    if "state" not in {r[1] for r in c.execute("PRAGMA table_info(shop_products)")}:
+        c.execute("ALTER TABLE shop_products ADD COLUMN state TEXT DEFAULT 'nou'")
+
+
+def find(db, me, ean="", exclude="", days=3, now=None, limit=200):
+    """Același produs în magazine (EAN identic sau potrivire exactă pe marcă și model), văzut în ultimele zile."""
+    from . import identify as ident
+    words = [w for w in (me.query or "").split() if len(w) >= 2][:6]
+    rows = []
+    if ean:
+        rows += db.c.execute("SELECT * FROM shop_products WHERE ean=? AND last_day>=?", (ean, day(now) - days)).fetchall()
+    if len(words) >= 2:
+        rows += db.c.execute("SELECT * FROM shop_products WHERE last_day>=?" + " AND title LIKE ?" * len(words) + " LIMIT ?",
+                             (day(now) - days, *[f"%{w}%" for w in words], limit)).fetchall()
+    out, seen = [], set()
+    for r in rows:
+        if r["pid"] == exclude or r["pid"] in seen:
+            continue
+        if not (ean and r["ean"] == ean):
+            o = ident.identify(r["title"])
+            if o.accessory or o.broken or ident.match(me, o)[0] != "exact":
+                continue
+        seen.add(r["pid"])
+        out.append({"url": r["link"], "title": r["title"], "price": r["price"], "shop": r["shop"], "state": r["state"] or "nou", "pid": r["pid"]})
+    return sorted(out, key=lambda x: x["price"])
+
+
 def day(now=None):
     return int((now or time.time()) // 86400)
 
@@ -34,13 +62,13 @@ def stats(first_day, hist, today):
     return (len(daily), min(daily), statistics.median(daily)) if daily else (0, None, None)
 
 
-def record(db, pid, shop, title, link, price, ean="", now=None, min_drop=20):
+def record(db, pid, shop, title, link, price, ean="", now=None, min_drop=20, state="nou"):
     """Salvează prețul de azi. Întoarce o scădere confirmată de istoric sau None. Aceeași scădere se raportează o dată."""
     t = day(now)
     r = db.c.execute("SELECT * FROM shop_products WHERE pid=?", (pid,)).fetchone()
     if r is None:
-        db.c.execute("INSERT INTO shop_products VALUES(?,?,?,?,?,?,?,?,?)",
-                     (pid, shop, title[:160], link, ean or "", price, t, t, json.dumps([[t, price]])))
+        db.c.execute("INSERT INTO shop_products(pid,shop,title,link,ean,price,first_day,last_day,hist,state) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                     (pid, shop, title[:160], link, ean or "", price, t, t, json.dumps([[t, price]]), state))
         return None
     if t - r["last_day"] > 5:      # nu l-am mai văzut de mult: istoricul nu mai dovedește nimic, îl reluăm
         db.c.execute("UPDATE shop_products SET price=?, first_day=?, last_day=?, hist=? WHERE pid=?", (price, t, t, json.dumps([[t, price]]), pid))
@@ -52,7 +80,7 @@ def record(db, pid, shop, title, link, price, ean="", now=None, min_drop=20):
         n, low, med = stats(r["first_day"], hist, t)
         if n >= MIN_DAYS and price < low and price <= med * (1 - min_drop / 100):
             out = {"pid": pid, "shop": shop, "title": title[:160], "link": link, "price": price, "min30": low, "med30": med,
-                   "days": n, "drop": round((1 - price / med) * 100)}
+                   "days": n, "drop": round((1 - price / med) * 100), "ean": ean or r["ean"] or "", "state": state}
         if hist and hist[-1][0] == t:
             hist[-1][1] = price
         else:

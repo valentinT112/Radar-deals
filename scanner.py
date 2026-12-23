@@ -27,6 +27,7 @@ from bs4 import BeautifulSoup
 
 from radar import adcheck
 from radar import analyze as ranalyze
+from radar import compare
 from radar import crawler as rcrawl
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
@@ -87,6 +88,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /import LINK – analizez un anunț OLX/Autovit
 /import 2500 iPhone 14 Pro – orice produs (Facebook, Vinted, licitații)
 /pret bormasina bosch gsr 18v – cât se vinde pe OLX
+/compar iphone 15 pro 128gb – cele mai bune oferte: nou, resigilat, folosit
 /anunt iPhone 14 Pro 128GB, ca nou, cutie – anunț OLX gata de copiat, cu preț
 /anunt 3 – anunț pentru produsul nr. 3 din jurnal, cu profitul
 /palet 5200 + lista de produse (sau fișier CSV cu legenda „/palet 5200”)
@@ -179,6 +181,39 @@ def fmt(n):
 
 
 # ---------------- citirea paginilor ----------------
+def olx_state(html):
+    """{cale anunț: {state, desc, business}} din datele JSON ale paginii OLX. Gol dacă structura se schimbă: restul merge ca înainte."""
+    m = re.search(r'window\.__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")', html)
+    if not m:
+        return {}
+    try:
+        ads = json.loads(json.loads(m.group(1)))["listing"]["listing"]["ads"]
+    except (ValueError, KeyError, TypeError):
+        return {}
+    out = {}
+    for a in ads if isinstance(ads, list) else []:
+        k = re.search(r"-ID([A-Za-z0-9]+)\.html", str(a.get("url") or ""))
+        if k:
+            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000]}
+    return out
+
+
+def add_state(ads, html):
+    """Pune pe fiecare anunț starea (nou / resigilat / folosit / defect), din titlu, din câmpul „Stare” și din descriere."""
+    info = olx_state(html)
+    for a in ads:
+        k = re.search(r"-ID([A-Za-z0-9]+)\.html", a["url"])
+        x = info.get(k.group(1)) if k else None
+        if not x:
+            continue
+        hard, _ = adcheck.judge(x["desc"])
+        if hard:
+            a["bad"] = hard
+        declared = "resigilat" if compare.RENEW.search(rident.norm_text(x["desc"][:600])) else x["state"]
+        a["state"] = "defect" if hard else compare.state_of(a["title"], declared)
+    return ads
+
+
 def parse_listings(html, page_url, eur_rate):
     pat = AD_LINK.get(site_of(page_url))
     soup = BeautifulSoup(html, "html.parser")
@@ -268,7 +303,8 @@ def get_listings(html, url, eur_rate):
         ads = parse_autovit(html, eur_rate)
         if ads:
             return ads
-    return parse_listings(html, url, eur_rate)
+    ads = parse_listings(html, url, eur_rate)
+    return add_state(ads, html) if site_of(url) == "olx.ro" else ads
 
 
 def fetch(url):
@@ -585,9 +621,28 @@ def tp_client():
     return _TP["cli"]
 
 
+def shop_state(x):
+    """Starea unui produs din feed: titlul sau numele listei („Produse resigilate”)."""
+    return "resigilat" if compare.RENEW.search(rident.norm_text(f"{x.get('title')} {x.get('_feed') or ''}")) else "nou"
+
+
+def cheaper_elsewhere(d):
+    """Același produs, aceeași stare, mai ieftin în alt magazin: atunci reducerea nu e cea mai bună ofertă."""
+    if not DBX:
+        return None
+    idt = rident.identify(d["title"])
+    if not d.get("ean") and not idt.identifiable:
+        return None
+    o = [x for x in shopdb.find(DBX, idt, d.get("ean", ""), exclude=d["pid"]) if x["state"] == d.get("state", "nou") and 0.4 * d["price"] <= x["price"] < d["price"]]
+    return o[0] if o else None
+
+
 def queue_drop(st, d, public):
     """Scădere confirmată de istoric. Peste 70% e probabil o greșeală de preț: doar în privat, niciodată în canal."""
-    d = {**d, "public": bool(public and d["drop"] <= 70), "ts": int(time.time())}
+    better = cheaper_elsewhere(d)
+    d = {**d, "public": bool(public and d["drop"] <= 70 and not better), "ts": int(time.time())}
+    if better:
+        d["better"] = f"{better['price']:.2f} lei la {better['shop']}"
     q = [x for x in st.setdefault("shop_drops", []) if x["pid"] != d["pid"] and time.time() - x["ts"] < 2 * 86400]
     st["shop_drops"] = sorted(q + [d], key=lambda x: -x["drop"])[:100]
 
@@ -622,7 +677,9 @@ def scan_2performant(cfg, st):
             continue
         price *= eur if prog["cur"] == "EUR" else 1
         link = tp2.quicklink(x["url"], state.get("aff") or cfg.get("afiliere", {}).get("cod", ""), prog["unique"])
-        d = shopdb.record(DBX, f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}", prog["name"], str(x["title"]), link, round(price, 2), min_drop=drop_min)
+        cond = shop_state(x)
+        d = shopdb.record(DBX, f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}" + ("" if cond == "nou" else ":r"), prog["name"], str(x["title"]), link,
+                          round(price, 2), str(x.get("gtin") or "").strip(), min_drop=drop_min, state=cond)
         if d:
             queue_drop(st, d, prog["public"])
     if new or not st.get("tp_promo_at") or time.time() - st["tp_promo_at"] > 12 * 3600:
@@ -672,14 +729,16 @@ def shop_resale(cfg, st, rows, state, limit=80):
             continue
         n += 1
         DBX.looked([key])
-        lst = normalize({"url": x["url"], "title": f"{x['title']} nou sigilat", "price": round(price, 2), "location": ""}, "magazin")
+        cond = shop_state(x)
+        lst = normalize({"url": x["url"], "title": f"{x['title']} {'nou sigilat' if cond == 'nou' else 'resigilat'}", "price": round(price, 2), "location": ""}, "magazin")
         if not lst or DBX.already_alerted(lst.id, lst.price):
             continue
-        an = with_history(lst, idt, [], {"title": x["title"]}, cfg, liquidity="medie", category="Magazine")
+        an = with_history(lst, idt, [], {"title": x["title"]}, cfg, liquidity="medie", category="Magazine",
+                          own=key + ("" if cond == "nou" else ":r"))
         if an.passed and an.estimate.used >= 5:
             DBX.upsert_listing(lst)
             aid = DBX.save_analysis(lst.id, "Magazine", "Magazine", lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
-            found.append(alert_item(lst, an, "Magazine", aid, cfg, note="🏬 Produs NOU din magazin, sub prețul de revânzare de pe OLX.", shop=prog["name"]))
+            found.append(alert_item(lst, an, "Magazine", aid, cfg, note=f"🏬 Produs {cond.upper()} din magazin, sub prețul de revânzare de pe OLX pentru aceeași stare.", shop=prog["name"]))
     for _, _, text, meta in sorted(found, key=lambda q: -q[0])[:2]:
         send(st, text, deal_buttons(st, meta))
         DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
@@ -717,7 +776,8 @@ def publish_drops(cfg, st):
     """Canal: cel mult o scădere pe scanare, doar magazine afiliate. Privat: până la 5 pe scanare, fiecare o singură dată."""
     q = st.get("shop_drops", [])
     line = lambda d: (f"{d['title']}\n💰 {d['price']:.2f} lei · {d['shop']}\n📉 -{d['drop']}% față de prețul obișnuit ({d['med30']:.2f} lei); "
-                      f"minimul văzut de noi în {d['days']} zile era {d['min30']:.2f} lei\n👉 {d['link']}")
+                      f"minimul văzut de noi în {d['days']} zile era {d['min30']:.2f} lei"
+                      + ("\n📦 Produs resigilat" if d.get("state") == "resigilat" else "") + (f"\nℹ️ Mai ieftin acum: {d['better']}" if d.get("better") else "") + f"\n👉 {d['link']}")
     fresh = [d for d in q if not d.get("priv")][:5]
     if fresh and not st["settings"].get("pauza"):
         for d in fresh:
@@ -900,6 +960,22 @@ def estimate_price(st, cfg, q):
     return med, n
 
 
+def compar_text(cfg, q):
+    """/compar: caută acum pe OLX, adaugă istoricul din ultimele 3 zile și magazinele, apoi compară doar în aceeași stare."""
+    q = clean_query(q)
+    idt = rident.identify(q)
+    if len(q) < 3 or not idt.identifiable:
+        return "Scrie marca și modelul exact, de ex: /compar iphone 15 pro 128gb"
+    try:
+        rows, _ = olx_comparables(cfg, q)
+    except Exception as e:
+        log("compar: OLX", type(e).__name__)
+        rows = []
+    if DBX:
+        rows = rows + DBX.history_comps((idt.query or q).split(), days=3) + shopdb.find(DBX, idt)
+    return compare.report(q, compare.market(idt, rows), fmt)
+
+
 def pret_text(st, cfg, q):
     q = clean_query(q)
     if len(q) < 3:
@@ -914,7 +990,7 @@ def pret_text(st, cfg, q):
             f"👉 Merită dacă îl iei sub {fmt(med * 0.6)} lei (îți rămâne loc de profit + transport)\n{link}")
 
 
-COND_LABEL = {"nou": "nou, sigilat", "ca_nou": "ca nou, fără urme de utilizare", "folosit": "folosit, în stare bună de funcționare",
+COND_LABEL = {"nou": "nou, sigilat", "ca_nou": "ca nou, fără urme de utilizare", "resigilat": "resigilat", "folosit": "folosit, în stare bună de funcționare",
               "defect": "defect / pentru piese", "necunoscut": "folosit, funcțional"}
 
 
@@ -956,7 +1032,7 @@ def anunt_text(st, cfg, args):
     if not est or not est.median:
         return f"🔎 Prea puține anunțuri comparabile pe OLX pentru „{q}” ca să recomand un preț.\n{link}"
     cond = idt.condition
-    factor = {"nou": 1.05, "ca_nou": 1.0, "folosit": 0.95, "necunoscut": 0.95, "defect": 0.45}[cond]
+    factor = {"nou": 1.05, "resigilat": 1.0, "ca_nou": 1.0, "folosit": 0.95, "necunoscut": 0.95, "defect": 0.45}[cond]
     listed = nice_price(est.median * factor)
     floor = nice_price(est.conservative * (factor if cond == "defect" else 1))
     floor = min(floor, listed)
@@ -1206,7 +1282,7 @@ def olx_comparables(cfg, q):
         return [], url
     ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
     return [{"url": a["url"], "title": a["title"], "price": a["price"], "source": "olx.ro",
-             "year": a.get("year", "")} for a in ads
+             "year": a.get("year", ""), "state": a.get("state", "")} for a in ads
             if not is_junk(a, {}, cfg["defaults"], check_promoted=False) and a["price"] >= 10], url
 
 
@@ -1398,7 +1474,8 @@ def needs_pickup(search, name):
 def model_comparables(cfg, q, budget):
     """Anunțuri OLX pentru exact modelul identificat; cache 3 zile în baza de date (audit H1)."""
     if DBX:
-        hit = DBX.cache_get(q)
+        q_key = "stare:" + q                      # cheie nouă: listele vechi nu aveau starea
+        hit = DBX.cache_get(q_key)
         if hit is not None:
             return hit
     if budget["left"] <= 0:
@@ -1410,9 +1487,9 @@ def model_comparables(cfg, q, budget):
         log(f"[model {q}] nu am putut citi:", e)
         return []
     comps = [{"url": c["url"], "title": c["title"][:120], "price": c["price"], "source": "olx.ro",
-              "year": c.get("year", "")} for c in comps][:40]
+              "year": c.get("year", ""), "state": c.get("state", ""), "seen": int(time.time())} for c in comps][:40]
     if DBX:
-        DBX.cache_put(q, comps)
+        DBX.cache_put(q_key, comps)
     time.sleep(random.uniform(1.5, 2.5))
     return comps
 
@@ -1548,6 +1625,8 @@ def handle_command(st, cfg, text):
         return top_text(st, cfg) or "Încă nu am oferte azi. Revin."
     if cmd == "/status":
         return st.get("last_status", "Încă nu am rulat.")
+    if cmd in ("/compar", "/compara"):
+        return compar_text(cfg, " ".join(args))
     if cmd == "/pret":
         return pret_text(st, cfg, " ".join(args))
     if cmd == "/palet":
@@ -1605,7 +1684,7 @@ def process_updates(st, cfg):
                 tg("sendMessage", chat_id=owner, text=f"Nu am putut citi fișierul: {e}")
                 continue
         if text.startswith("/"):
-            if text.lower().startswith(("/palet", "/pret")) and len(text.split()) > 1:
+            if text.lower().startswith(("/palet", "/pret", "/compar")) and len(text.split()) > 1:
                 tg("sendMessage", chat_id=owner, text="⏳ Verific prețurile pe OLX, durează 1–2 minute...")
             if text.lower().split()[0].split("@")[0] in ("/dashboard", "/raport"):
                 if not DBX:
@@ -1765,7 +1844,7 @@ FAKE = re.compile(r"\b(?:nu (?:sunt|e|este|is|îs) (?:un )?original|neorigin|tip
 
 def is_junk(ad, search, defaults, check_promoted=True):
     t = ad["title"].lower()
-    if FAKE.search(t):
+    if FAKE.search(t) or ad.get("bad"):       # „bad” = descrierea spune defect, piese, blocat sau copie
         return True
     if any(str(w).lower() in t for w in defaults.get("exclude", []) + search.get("exclude", [])):
         return True
@@ -1840,10 +1919,12 @@ def vehicle_comps(ad, pool):
     return out
 
 
-def with_history(lst, idt, comps, ad, cfg, min_used=8, **kw):
+def with_history(lst, idt, comps, ad, cfg, min_used=8, own="", **kw):
     """Analiza obișnuită; dacă are sub 8 comparabile, o reface adăugând istoricul propriu de anunțuri OLX."""
-    an = ranalyze.analyze(lst, comps, cfg=cfg, **kw)
-    if not DBX or an.estimate.used >= min_used or not idt.query:
+    offers = shopdb.find(DBX, idt, exclude=own) if DBX and idt.query and idt.identifiable else []
+    an = ranalyze.analyze(lst, comps, cfg=cfg, offers=offers, **kw)
+    an.rows = list(comps) + offers
+    if not DBX or not idt.query or (an.estimate.used >= min_used and an.estimate.basis != "mixt"):
         return an
     have = {c["url"] for c in comps}
     extra = [c for c in DBX.history_comps(idt.query.split(), lst.id) if c["url"] not in have
@@ -1851,8 +1932,18 @@ def with_history(lst, idt, comps, ad, cfg, min_used=8, **kw):
     extra = same_age(ad, extra, strict=False)
     if not extra:
         return an
-    an2 = ranalyze.analyze(lst, comps + extra, cfg=cfg, **kw)
-    return an2 if an2.estimate.used > an.estimate.used else an
+    an2 = ranalyze.analyze(lst, comps + extra, cfg=cfg, offers=offers, **kw)
+    an2.rows = an.rows = an.rows + extra
+    better = an2.estimate.used > an.estimate.used or (an.estimate.basis == "mixt" and an2.estimate.basis not in ("", "mixt"))
+    return an2 if better else an
+
+
+def compare_block(lst, an):
+    """Același produs pe stări și locul ofertei între ele; "" la mașini sau când nu avem cu ce compara."""
+    if not getattr(an, "rows", None):
+        return ""
+    mk = compare.market(an.identity, an.rows)
+    return compare.block(compare.state_of(lst.title, (lst.extra or {}).get("state", "")) or "folosit", lst.price, mk, fmt, lst.url)
 
 
 def dedupe_queue(queue):
@@ -1925,6 +2016,7 @@ def pulse(st, every=8):
 def alert_item(lst, an, name, aid, cfg, *, tier="", note="", shop=""):
     """Mesaj + metadate pentru coada de alerte."""
     text = ranalyze.alert_text(lst, an, search_name=name, marketplace=shop or (by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt)
+    text += ("\n\n" + cb) if (cb := compare_block(lst, an)) else ""
     head = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} produse identice, încredere {an.estimate.confidence:.2f}).\n\n" if tier else "")
     meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative,
             "pr": an.profit.profit_net, "v": tier}
@@ -1947,7 +2039,7 @@ def second_look(cfg, st, limit=400):
         idt = rident.identify(x["title"])
         if idt.broken or idt.accessory or not idt.identifiable or not idt.query or DBX.already_alerted(x["id"], x["price"]):
             continue
-        lst = normalize({"url": x["url"], "title": x["title"], "price": x["price"], "location": x["location"]}, x["search"])
+        lst = normalize({"url": x["url"], "title": x["title"], "price": x["price"], "location": x["location"], "state": x["state"]}, x["search"])
         if not lst:
             continue
         an = with_history(lst, idt, [], ad, cfg, liquidity=s.get("cerere", "medie"), category=x["search"])
@@ -2126,7 +2218,7 @@ def scan_once(cfg, st):
                 continue   # același produs repostat cu alt link
             comps = [] if search.get("ref") else [
                 {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source,
-                 "year": x.get("year", "")}
+                 "year": x.get("year", ""), "state": x.get("state", "")}
                 for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
             idt = rident.identify(lst.title)
             if idt.broken or (vpool is None and not idt.identifiable):
@@ -2178,6 +2270,8 @@ def scan_once(cfg, st):
             text = ranalyze.alert_text(lst, an, search_name=name + (f" · {grp}" if grp else ""),
                                        marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source),
                                        price_drop=drops.get(ad["url"]), fmt=fmt)
+            cb = compare_block(lst, an)
+            text += ("\n\n" + cb) if cb else ""
             if ai:
                 text = text.replace(lst.url, f"🤖 {ai.get('verdict')} · {ai.get('motiv', '')}\n{lst.url}")
             if tier:

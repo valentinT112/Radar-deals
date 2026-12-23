@@ -35,6 +35,7 @@ class MarketEstimate:
     low_confidence: bool = True
     dispersion: float | None = None
     evidence_type: str = ACTIVE
+    basis: str = ""                                  # starea cu care s-a comparat: nou | resigilat | folosit | mixt
     evidence: list = field(default_factory=list)  # max 10 observații, pentru trasabilitate
 
     def as_dict(self):

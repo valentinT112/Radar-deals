@@ -68,6 +68,7 @@ class DB:
         self.c.executescript(SCHEMA)
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
+        shopdb.migrate(self.c)
 
     # ---------- persistență criptată ----------
     @classmethod
@@ -122,7 +123,7 @@ class DB:
                               currency, fingerprint, first_seen, last_seen, brand, model, condition)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            (l.id, l.source, l.url, l.title, l.search, l.location, l.price, l.price, l.price, l.currency,
-                            l.fingerprint, now, now, idt and idt.brand, idt and idt.model, idt and idt.condition))
+                            l.fingerprint, now, now, idt and idt.brand, idt and idt.model, (l.extra or {}).get("state") or None))
             self.c.execute("INSERT INTO listing_snapshots VALUES(?,?,?)", (l.id, l.price, now))
         else:
             old = row["last_price"]
@@ -130,8 +131,8 @@ class DB:
                 res["price_change"] = round((l.price - old) / old * 100, 1)
                 res["old_price"] = old
                 self.c.execute("INSERT INTO listing_snapshots VALUES(?,?,?)", (l.id, l.price, now))
-            self.c.execute("UPDATE listings SET last_price=?, min_price=MIN(min_price, ?), last_seen=?, active=1, title=? WHERE id=?",
-                           (l.price, l.price, now, l.title, l.id))
+            self.c.execute("UPDATE listings SET last_price=?, min_price=MIN(min_price, ?), last_seen=?, active=1, title=?, condition=COALESCE(?, condition) WHERE id=?",
+                           (l.price, l.price, now, l.title, (l.extra or {}).get("state") or None, l.id))
         return res
 
     def already_alerted(self, listing_id, price) -> bool:
@@ -150,7 +151,7 @@ class DB:
         if not words:
             return []
         cut = int(now or time.time()) - days * 86400
-        sql = "SELECT id, url, title, last_price, last_seen FROM listings WHERE source='olx.ro' AND last_seen>=? AND id<>?"
+        sql = "SELECT id, url, title, last_price, last_seen, condition FROM listings WHERE source='olx.ro' AND last_seen>=? AND id<>?"
         rows = self.c.execute(sql + " AND title LIKE ?" * len(words) + " ORDER BY last_seen DESC LIMIT ?",
                               (cut, exclude_id, *[f"%{w}%" for w in words], limit))
         out, seen = [], set()
@@ -159,7 +160,8 @@ class DB:
             if k in seen or not r["last_price"]:
                 continue
             seen.add(k)
-            out.append({"url": r["url"], "title": r["title"], "price": r["last_price"], "source": "olx.ro", "year": ""})
+            out.append({"url": r["url"], "title": r["title"], "price": r["last_price"], "source": "olx.ro", "year": "",
+                        "state": r["condition"] or "", "seen": r["last_seen"]})
         return out
 
     def to_look_again(self, skip_searches=(), fresh_h=30, every_h=48, min_price=150, limit=400, now=None):
@@ -167,7 +169,7 @@ class DB:
         now = int(now or time.time())
         marks = ",".join("?" * len(skip_searches))
         return [dict(r) for r in self.c.execute(
-            f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen FROM listings l LEFT JOIN looks k ON k.id=l.id
+            f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state FROM listings l LEFT JOIN looks k ON k.id=l.id
                 WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
                 {f'AND l.search NOT IN ({marks})' if skip_searches else ''} ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
             (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]

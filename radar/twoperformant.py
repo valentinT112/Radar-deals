@@ -204,7 +204,7 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
         if not rows or first == c["first"]:                       # sfârșit de feed: pagină goală sau repetată
             c.update(page=1, n=0, first=None, done=today_)
             continue
-        out += [{**r, "_prog": f["prog"]} for r in rows]
+        out += [{**r, "_prog": f["prog"], "_feed": f["name"]} for r in rows]
         c.update(page=c["page"] + 1, n=c["n"] + len(rows), first=first)
         if c["n"] >= quota[f["id"]]:
             c.update(page=1, n=0, first=None, done=today_)

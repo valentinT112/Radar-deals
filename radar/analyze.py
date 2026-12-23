@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 
 from . import identify as ident
-from . import pricing, profit, scoring
+from . import compare, pricing, profit, scoring
 
 
 @dataclass
@@ -23,7 +23,7 @@ class Analysis:
 
 
 def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict | None = None,
-            history_prices=(), query: str = "", now=None, max_below: float = 85.0, vehicle: bool = False) -> Analysis:
+            history_prices=(), query: str = "", now=None, max_below: float = 85.0, vehicle: bool = False, offers=()) -> Analysis:
     """comparables: listă de dict {url, title, price, source}.
     La preț intră DOAR produsele identice (potrivire „exact”), separat pe stare (nou / folosit) când sunt destule.
     history_prices e ignorat: prețurile fără titlu nu pot fi verificate ca fiind același produs (audit C1)."""
@@ -37,6 +37,9 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
         blockers.append("produs stricat sau pentru piese")
     if not vehicle and not me.identifiable:
         blockers.append("produs neidentificabil (fără marcă și model)")
+    mine = compare.state_of(listing.title, (listing.extra or {}).get("state", "")) or "folosit"   # neprecizat = tratat prudent ca folosit
+    if mine == "defect" and not me.broken:
+        blockers.append("descrierea spune că e stricat sau blocat")
     exact, seen = [], set()
     for c in comparables:
         if c.get("url") == listing.url or c.get("url") in seen:
@@ -51,15 +54,25 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
         seen.add(c.get("url"))
         exact.append(pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""),
                                          observed_at=now, match_conf=conf,
-                                         condition="nou" if other.condition == "nou" else "folosit"))
-    group = "nou" if me.condition == "nou" else "folosit"
-    same = [o for o in exact if o.condition == group]
-    obs = same if len(same) >= 5 else exact           # aceeași stare când avem destule (audit H2)
+                                         condition="" if vehicle else compare.state_of(c.get("title", ""), c.get("state", "")) or "folosit"))
+    exact = [o for o in exact if o.condition != "defect"]
+    # Nou cu nou, resigilat cu resigilat, folosit cu folosit. Când nu sunt destule în aceeași stare, coborâm DOAR spre stări
+    # mai slabe (un produs nou valorează cel puțin cât unul folosit); un produs folosit nu se compară niciodată cu unele noi.
+    lower = {"nou": ("nou", "resigilat", "folosit"), "resigilat": ("resigilat", "folosit")}.get(mine, ("folosit",))
+    same = exact if vehicle else [o for o in exact if o.condition == mine]
+    obs = same if len(same) >= 4 or len(lower) == 1 else [o for o in exact if o.condition in lower]
     est = pricing.estimate(obs, active_discount=float(pcfg.get("reducere_preturi_cerute", 0.10)),
                            min_confidence=float(scoring.merge(cfg.get("scor"))["praguri"]["incredere_min"]))
-    if obs is exact and len(same) < len(exact) and est.confidence:
+    est.basis = "" if vehicle else mine if obs is same or len(obs) == len(same) else "mixt"
+    if est.basis == "mixt" and est.confidence:
         est.confidence = round(est.confidence * 0.8, 2)   # comparabile în altă stare: încredere mai mică
         est.low_confidence = est.low_confidence or est.confidence < scoring.merge(cfg.get("scor"))["praguri"]["incredere_min"]
+    ref_new, _ = (None, "") if vehicle else compare.new_reference(offers, [c for c in comparables if c.get("url") in seen])
+    if ref_new and est.conservative and ref_new >= 0.4 * est.conservative:
+        # nimeni nu dă pe unul folosit cât costă nou în magazin
+        cap = ref_new * {"nou": 0.95, "resigilat": 0.88}.get(mine, 0.80)
+        if cap < est.conservative:
+            est.conservative = round(cap, 2)
     if not est.conservative:
         why = blockers or [f"prea puține produse identice pe piață ({len(obs)})"]
         return Analysis(me, est, None, None, 0.0, why)
@@ -117,8 +130,9 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
              f"🎯 Revânzare prudentă: {fmt(est.conservative)} lei (mediană {fmt(est.median)} · sus {fmt(est.upper)})",
              f"📈 Profit net ~{fmt(pr.profit_net)} lei · ROI {pr.roi:.0f}% · max. de plătit {fmt(pr.pret_maxim_recomandat)} lei",
              f"🧮 Încredere {round(est.confidence * 100)}% · {est.used} anunțuri comparabile"
+             + (f" în aceeași stare ({est.basis})" if est.basis in compare.STATES else " (nou/resigilat comparat și cu folosite, deci prudent)" if est.basis == "mixt" else "")
              + (" · ⚠️ ESTIMARE NESIGURĂ" if est.low_confidence else ""),
-             f"🔎 Produs: {me.label()} · stare: {me.condition.replace('_', ' ')}"
+             f"🔎 Produs: {me.label()} · stare: {(compare.state_of(listing.title, (listing.extra or {}).get('state', '')) or 'neprecizată') if not me.broken else 'defect'}"
              + (f" · are: {', '.join(me.accessories)}" if me.accessories else "")
              + (f" · lipsă: {', '.join(me.missing)}" if me.missing else "")]
     if listing.location:

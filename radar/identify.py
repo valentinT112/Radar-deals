@@ -24,6 +24,7 @@ MULTI = {"e twow": "e-twow", "sur ron": "sur-ron", "black decker": "black+decker
 
 CONDITION = [  # ordinea contează: prima potrivire câștigă
     ("defect", r"\b(defect\w*|nu (porneste|functioneaza)|pentru piese|piese|dezmembr\w*|blocat\w*|icloud|spart\w*|ars\w*)\b"),
+    ("resigilat", r"\b(resigilat\w*|reconditionat\w*|refurbished|renewed|open box|desigilat\w*|reambalat\w*)\b"),
     ("ca_nou", r"\b(ca nou(a)?|impecabil\w*|stare perfecta|fara urme)\b"),
     ("nou", r"\b(nou(a|t)?|sigilat\w*|nedesfacut\w*|in tipla|cu eticheta)\b"),
     ("folosit", r"\b(folosit\w*|second|utilizat\w*|uzat\w*)\b"),
