@@ -901,7 +901,7 @@ def scan_2performant(cfg, st):
         price *= eur if prog["cur"] == "EUR" else 1
         link = tp2.quicklink(x["url"], state.get("aff") or cfg.get("afiliere", {}).get("cod", ""), prog["unique"])
         cond = shop_state(x)
-        d = shopdb.record(DBX, shop_key(x) + ("" if cond == "nou" else ":r"), prog["name"], str(x["title"]), link,
+        d = None if x.get("_explore") else shopdb.record(DBX, shop_key(x) + ("" if cond == "nou" else ":r"), prog["name"], str(x["title"]), link,
                           round(price, 2), str(x.get("gtin") or "").strip(), min_drop=drop_min, state=cond)
         if d:
             queue_drop(st, d, prog["public"])
@@ -919,7 +919,7 @@ def scan_2performant(cfg, st):
         st["tp_promo_at"] = int(time.time())
     shop_resale(cfg, st, rows, state)
     log(f"Reduceri afișate de magazine: {len(st.get('decl_pool', []))} în așteptare, {shown} trimise; verificări web azi {st.get('web_q', {}).get('n', 0)}, cu rezultat {st.get('web_q', {}).get('ok', 0)}" + ("" if os.environ.get("BRAVE_KEY") else " (fără cheie)"))
-    log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite din {len({x['_prog'] for x in rows})} magazine"
+    log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite ({sum(1 for x in rows if x.get('_explore'))} noi, dincolo de cele urmărite zilnic) din {len({x['_prog'] for x in rows})} magazine"
         + (f"; feed-uri cu erori: {state['errors']}" if state.get("errors") else ""))
     return len(rows)
 

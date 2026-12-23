@@ -162,6 +162,46 @@ def quotas(feeds, progs, total=None):
     return {k: max(400, int((total or TOTAL) * v / max(1, sum(w.values())))) for k, v in w.items()}
 
 
+PAGE = 20
+
+
+def explore(cli, state, feeds, quota, budget, today_, errors):
+    """După ce s-a recitit partea urmărită zilnic, cererile rămase caută reduceri mai departe în listele mari.
+    Produsele de aici nu intră în istoricul de prețuri (ar umple memoria); listele fără prețuri vechi se sar 3 zile."""
+    cur, out, bad = state.setdefault("pos", {}), [], 0
+    deep = [f for f in feeds if f["n"] > quota[f["id"]]]
+    i, idle = state.get("xr", 0), 0
+    while deep and budget > 0 and idle < len(deep) and bad < 5:
+        f = deep[i % len(deep)]
+        i += 1
+        c = cur.setdefault(f["id"], {"page": 1, "n": 0, "first": None, "done": -1})
+        if c.get("xskip", -1) >= today_:
+            idle += 1
+            continue
+        budget, idle = budget - 1, 0
+        page = c.get("xpage") or quota[f["id"]] // PAGE + 1
+        try:
+            rows = cli.products(f["id"], page)
+            bad = 0
+        except requests.RequestException as e:
+            code = getattr(getattr(e, "response", None), "status_code", None) or type(e).__name__
+            errors[str(code)] = errors.get(str(code), 0) + 1
+            bad += 1
+            if isinstance(code, int) and 400 <= code < 500 and code != 429:
+                c.update(xpage=None, xskip=today_)
+            continue
+        first = rows[0].get("id") if rows else None
+        if not rows or first == c.get("xfirst"):                  # capătul listei: data viitoare o luăm de la început
+            c.update(xpage=None, xfirst=None, xskip=today_)
+            continue
+        old = sum(1 for r in rows if r.get("old_price") not in (None, "", "None", "0", "0.0", 0))
+        dry = 0 if old else c.get("xdry", 0) + 1
+        c.update(xpage=page + 1, xfirst=first, xdry=0 if dry >= 8 else dry, xskip=today_ + 2 if dry >= 8 else -1)
+        out += [{**r, "_prog": f["prog"], "_feed": f["name"], "_explore": True} for r in rows]
+    state["xr"] = i % len(deep) if deep else 0
+    return out
+
+
 def sync(cli, state, budget=30, every_s=2 * 3600, now=None):
     """Descoperă magazinele aprobate și citește `budget` pagini de produse, continuând de unde a rămas.
     Întoarce (produse, magazine noi, magazine dispărute)."""
@@ -219,5 +259,7 @@ def sync(cli, state, budget=30, every_s=2 * 3600, now=None):
         if c["n"] >= quota[f["id"]]:
             c.update(page=1, n=0, first=None, done=today_)
     state["rr"] = start % len(feeds) if feeds else 0
+    if budget > 0 and bad < 5:
+        out += explore(cli, state, feeds, quota, budget, today_, errors)
     state["errors"] = errors
     return out, [state["programs"][k] for k in new], gone
