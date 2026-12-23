@@ -13,7 +13,7 @@ from .models import norm_text
 
 URL = "https://api.search.brave.com/res/v1/web/search"
 MIN_SAME, MIN_VS_NEW = 0.10, 0.25          # cât de jos sub cel mai ieftin din aceeași stare; resigilat față de nou
-SPEC = re.compile(r"^(\d+x\d+.*|\d+[.,]?\d*(cm|mm|inch|in|ms|hz|ghz|mhz|mah|ah|wh|w|kw|v|gb|tb|mp|kg|g|l|ml|nm|rpm|cp|buc|bar|m|mbps|lm|k)|ddr\d.*|ip\d+|wifi\d.*|usb.*|[a-z]+\d{1,2}|\d+|\d{4}mhz.*|core.*|m2.*|pcie.*|rtx.*|gtx.*|rx\d+.*|i[3579]\d+\w*|\d+bit|full.*|ultra.*)$")
+SPEC = re.compile(r"^(\d+x\d+.*|\d+[.,]?\d*(cm|mm|inch|in|ms|hz|ghz|mhz|mah|ah|wh|w|kw|v|gb|tb|mp|kg|g|l|ml|nm|rpm|cp|buc|bar|m|mbps|lm|k|cmc|cc|cp|rot|rot/min|curse\w*|bpm|psi|ppm|pcs|piese|trepte|rpm\w*)|ddr\d.*|ip\d+|wifi\d.*|usb.*|[a-z]+\d{1,2}|\d+|\d{4}mhz.*|core.*|m2.*|pcie.*|rtx.*|gtx.*|rx\d+.*|i[3579]\d+\w*|\d+bit|full.*|ultra.*)$")
 SKIP = re.compile(r"\b(toner\w*|cartus\w*|unitate\w* (de )?imagin\w*|cilindr\w*|drum|developer|ribon\w*|consumabil\w*)\b")
 KIT = re.compile(r"\b(kit|set|pachet|bundle|combo)\b|\+")
 YEARS = re.compile(r"\b(19|20)\d\d\s*[-–]\s*(19|20)?\d\d\b")          # piese „pentru Opel 2011 - 2015”: modelul e al mașinii, nu al piesei

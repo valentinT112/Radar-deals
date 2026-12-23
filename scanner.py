@@ -649,7 +649,7 @@ def declared_offer(x, prog, price, old, cond, link, min_drop=25):
         return None                                   # l-am văzut deja la prețul ăsta: „reducerea” nu e nouă
     # întâi produse pe care le putem compara (cod de producător), apoi reducerea și banii economisiți
     score = drop + min(40, (old - price) / 25) + (40 if mprice.checkable(str(x["title"])) else 0) + (10 if cond == "resigilat" else 0)
-    return {"pid": shop_key(x), "t": str(x["title"])[:110], "p": round(price, 2), "o": round(old, 2), "d": drop, "s": prog["name"], "u": link, "c": cond,
+    return {"pid": shop_key(x), "t": str(x["title"])[:110], "f": str(x["title"])[:240], "p": round(price, 2), "o": round(old, 2), "d": drop, "s": prog["name"], "u": link, "c": cond,
             "k": round(score), "ts": int(time.time()), "pub": bool(prog.get("public")), "img": first_image(x)}
 
 
@@ -695,7 +695,7 @@ def judged(st, x, web=True):
     m = x.get("mk") or {}
     if m.get("v") in ("bun", "slab") or m.get("web") and time.time() - m["ts"] < 86400:
         return m
-    x["mk"] = m = {**market_check(st, x["t"], x["p"], x["s"], x["c"], web=web), "web": bool(web and os.environ.get("BRAVE_KEY"))}
+    x["mk"] = m = {**market_check(st, x.get("f") or x["t"], x["p"], x["s"], x["c"], web=web), "web": bool(web and os.environ.get("BRAVE_KEY"))}
     return m
 
 
@@ -731,7 +731,7 @@ def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
         n = " ".join(rident.norm_text(x["t"]).split()[:5])      # aceeași serie de produse: una singură în mesaj
         if shops.get(x["s"], 0) >= per_shop or n in names or len(good) >= top or tried >= 14:
             continue
-        known = mprice.checkable(x["t"])
+        known = mprice.checkable(x.get("f") or x["t"])
         if not known and len(open_) >= unsure:
             continue
         tried += known
@@ -756,7 +756,7 @@ def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
             f"<b>{fmt(x['p'])} lei</b>{box(x)}\n{link(x)}\n{market_line(x['mk'], x['c'])}" for x in sorted(good, key=lambda x: -x["mk"]["save"])))
     if open_:
         parts.append("❔ <b>Neverificate</b>\nMagazinul spune că e reducere, dar n-am găsit prețul în altă parte. Compară înainte să cumperi.\n\n" + "\n\n".join(
-            f"<b>{fmt(x['p'])} lei</b>{box(x)} · preț vechi după magazin: {fmt(x['o'])}\n{link(x)}\n🔎 <a href=\"{escape(mprice.google_link(x['t']))}\">Vezi prețurile pe Google</a>" for x in open_))
+            f"<b>{fmt(x['p'])} lei</b>{box(x)} · preț vechi după magazin: {fmt(x['o'])}\n{link(x)}\n🔎 <a href=\"{escape(mprice.google_link(x.get('f') or x['t']))}\">Vezi prețurile pe Google</a>" for x in open_))
     send(st, "\n\n".join(parts), html=True)
     return len(good) + len(open_)
 
@@ -784,7 +784,7 @@ def post_declared(cfg, st):
     pool = [x for x in st.get("decl_pool", []) if x.get("pub") and x["pid"] not in seen and now - x["ts"] < 86400]
     if now - st.get("ch_last", {}).get("reduceri", 0) < int(st.get("settings", {}).get("canal_pauza_min", 90)) * 60:
         return 0                                             # nu consumăm verificări cât timp oricum nu putem posta
-    pool = [x for x in pool if mprice.checkable(x["t"]) and (x.get("mk") or {}).get("v") != "slab"]
+    pool = [x for x in pool if mprice.checkable(x.get("f") or x["t"]) and (x.get("mk") or {}).get("v") != "slab"]
     pool.sort(key=lambda x: ((x.get("mk") or {}).get("v") != "bun", bool((x.get("mk") or {}).get("web")), turn.get(x["s"], 0), -x["k"]))
     for x in pool[:4]:
         if judged(st, x)["v"] != "bun":

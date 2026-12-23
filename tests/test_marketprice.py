@@ -11,6 +11,12 @@ def test_acelasi_produs_dupa_codul_producatorului():
     assert not m.same("Panou sigurante Opel Antara 1 (2011 - 2015)", "Usa stanga Opel Antara 1 (2011 - 2015)")
 
 
+def test_specificatiile_nu_sunt_coduri():
+    for t in ("Malaxor 1600W, 950rot/min", "Fierastrau sabie 3000curse/min", "Motor 196cmc 3600rpm", "Monitor 3840x2160 144Hz"):
+        assert m.code_of(t) == "", t
+    assert m.code_of("Polizor 12.000rot/min, KRAFTNER KF-3058") == "kf3058"
+
+
 def test_ce_se_poate_verifica():
     assert m.checkable(TV) and m.checkable("Telefon Samsung Galaxy S24 128GB")
     assert not m.checkable("Konica Minolta IUP36K unitate imagine") and not m.checkable("Bicicleta MTB 29 inch") and not m.checkable("Usa Opel Antara 1 (2011 - 2015)")
