@@ -78,3 +78,14 @@ def test_piata_masinii_se_cauta_filtrat_o_data(bot, monkeypatch):  # noqa: F811
         assert [x["price"] for x in scanner.car_market(cfg, "OLX Skoda Octavia", car("me", 1), b)] == [38000]
     assert len(urls) == 1 and "skoda/octavia/de-la-2014?" in urls[0] and "to%5D=2015" in urls[0] and "from%5D=132" in urls[0] and b["left"] == 0
     assert scanner.car_market(cfg, "OLX Alta", car("me", 1), {"left": 1}) == []
+
+
+def test_anul_din_titlu_nu_e_pret():
+    card = lambda i, t, p: f'<div><div><a href="/d/oferta/x-ID{i}.html"><h4>{t}</h4></a><p>{p}</p><p>Ploiesti - Azi la 10:00</p><span>2015 - 243 756 km</span></div></div>'
+    html = card("a", "Opel Astra J 1.6 Cdti 2015 EURO 6", "3 890 €") + card("b", "Golf 2010 EURO 5", "Schimb") + card("c", "Golf 7", "20 000 lei")
+    ads = {a["url"][-6]: a["price"] for a in scanner.parse_listings(f"<html><body>{html}</body></html>", "https://www.olx.ro/oferte/q-x/", 5.0)}
+    assert ads == {"a": 19450, "c": 20000}
+
+
+def test_aceeasi_masina_pe_celalalt_site_nu_e_comparabila():
+    assert scanner.vehicle_comps(car("me", 1, km=243756), [car(1, 19450, km=243756), car(2, 20000, km=250000)])[0]["price"] == 20000

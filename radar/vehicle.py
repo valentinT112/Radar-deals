@@ -13,7 +13,7 @@ SPORT = [(n, re.compile(rx)) for n, rx in [
     ("ST", r"\bst ?(170|180|200|225)?\b"), ("AMG", r"\bamg\b"), ("M", r"\bm ?[2-6]\b|\bm ?(competition|performance)\b|\b(m1[34]0|m2[34]0|m3[34]0|m5[45]0)[id]?\b"),
     ("S", r"\bs ?[3-8]\b"), ("R", r"\b(golf|passat|polo|tiguan) ?[5-8]? r\b|\br32\b|\br36\b"), ("N", r"\bi[23]0 n\b"), ("Type R", r"\btype ?r\b"), ("GR", r"\bgr (yaris|corolla|sport)\b"),
     ("Abarth", r"\babarth\b")]]
-VARIANT = re.compile(r"\b(plus|sportsvan|cross|scout|alltrack|allroad|cabrio\w*|coupe|allspace|sportback|stepway|scenic|grand|gran turismo|gt|long|7 locuri)\b")
+VARIANT = re.compile(r"\b(plus|cc|sportsvan|cross|scout|alltrack|allroad|cabrio\w*|coupe|allspace|sportback|stepway|scenic|grand|gran turismo|gt|long|7 locuri)\b")
 AWD = re.compile(r"\b(4 ?x ?4|x ?drive|quattro|4 ?motion|4 ?matic|awd|4wd|all ?grip|all4|e ?four|tod)\b")
 AUTO = re.compile(r"\b(dsg|automat\w*|autimatic|automatic|s ?tronic|tiptronic|edc|powershift|cvt|e ?cvt|steptronic|multitronic|dct)\b")
 MANUAL = re.compile(r"\b(manual\w*|[56] (?:trepte|viteze))\b")

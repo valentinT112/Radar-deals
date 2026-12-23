@@ -197,7 +197,7 @@ def olx_state(html):
     for a in ads if isinstance(ads, list) else []:
         k = re.search(r"-ID([A-Za-z0-9]+)\.html", str(a.get("url") or ""))
         if k:
-            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a)}
+            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a), "price": (a.get("price") or {}).get("regularPrice") or {}}
     return out
 
 
@@ -212,6 +212,8 @@ def add_state(ads, html):
         hard, _ = adcheck.judge(x["desc"])
         if hard:
             a["bad"] = hard
+        if x["price"].get("currencyCode") == "RON" and isinstance(x["price"].get("value"), (int, float)) and x["price"]["value"] > 0:
+            a["price"] = round(x["price"]["value"])        # prețul declarat în datele paginii bate textul de pe card
         if x.get("car"):
             a.update({k: v for k, v in x["car"].items() if v not in (None, "")})
             vehicle.enrich(a, x["desc"])
@@ -246,11 +248,13 @@ def parse_listings(html, page_url, eur_rate):
         if card is None:
             continue
         text = card.get_text(" | ", strip=True)
-        price = parse_price(text, eur_rate)
-        if not price:
-            continue
         title_el = card.find(["h4", "h6", "h3", "h2", "h1"]) or a
         title = title_el.get_text(" ", strip=True) or a.get_text(" ", strip=True)
+        # titlul nu e preț: „Opel Astra 2015 EURO 6” nu costă 2.015 euro
+        rest = " | ".join(s for s in card.stripped_strings if s not in title and title not in s)
+        price = parse_price(rest, eur_rate) or (None if re.search(r"(19|20)\d\d\s*euro\b", title, re.I) else parse_price(text, eur_rate))
+        if not price:
+            continue
         m = re.search(r"([A-ZĂÂÎȘȚ][\w\-ăâîșțĂÂÎȘȚ ,]+?)\s+-\s+(Azi|Ieri|Reactualizat|\d{1,2} \w+)", text)
         seen.add(url)
         kmm = re.search(r"(\d{1,3}(?:[ .\u00a0]\d{3})+|\d{4,7})\s*km\b", text)
@@ -2142,6 +2146,8 @@ def vehicle_comps(ad, pool):
     out = []
     for c in same_age(ad, pool, strict=True):
         ck = _num(c.get("km"))
+        if ck == km and ck % 1000 and year == _num(c.get("year")):
+            continue                                       # aceiași kilometri la unitate: aceeași mașină, pusă și pe celălalt site
         if c["url"] == ad["url"] or not ck or not min(0.8 * km, km - 10000) <= ck <= max(1.4 * km, km + 15000) or (_num(c.get("year")) or 0) > year or not vehicle.comparable(ad, c):
             continue
         out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85,
