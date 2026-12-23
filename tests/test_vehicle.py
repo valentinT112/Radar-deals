@@ -55,3 +55,12 @@ def test_alerta_spune_cu_ce_a_comparat(bot):  # noqa: F811
     scanner.scan_once(cfg, st)
     m = [d["text"] for k, d in sent if k == "sendMessage" and "reply_markup" in d]
     assert len(m) == 1 and "150 CP" in m[0] and "Mașini la fel" in m[0] and "210.000 km" in m[0] and "60.0" not in m[0]
+
+
+def test_nimic_care_umfla_pretul():
+    me = car("me", 26250, "Ford Kuga 2.0 TDCi", 163, "2012", 264000)
+    k = lambda i, p, **x: car(i, p, x.pop("title", "Ford Kuga 2.0 TDCi"), 163, x.pop("year", "2012"), x.pop("km", 260000), **x)
+    pool = [k(1, 45000, year="2013"), k(2, 44000, km=150000), k(3, 43000, title="Ford Kuga 2.0 TDCi 4x4"), k(4, 30000), k(5, 29000, year="2011"), k(6, 31000, gear="")]
+    assert {c["price"] for c in scanner.vehicle_comps(me, pool)} == {30000, 29000, 31000}
+    assert not v.comparable(k(1, 1, title="Dacia Sandero"), k(2, 1, title="Dacia Sandero Stepway"))
+    assert not v.comparable(k(1, 1, gear=""), k(2, 1, gear="automata"))

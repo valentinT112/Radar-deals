@@ -2077,7 +2077,7 @@ def _num(x):
     return int(d) if d else None
 
 
-VEH_KEYS = ("url", "title", "price", "year", "km", "fuel", "hp", "cc", "gear", "body", "sport", "sport_desc", "var", "rhd")
+VEH_KEYS = ("url", "title", "price", "year", "km", "fuel", "hp", "cc", "gear", "body", "sport", "sport_desc", "var", "awd", "rhd")
 
 
 def vehicle_pool(name, ads, now=None):
@@ -2088,7 +2088,7 @@ def vehicle_pool(name, ads, now=None):
     for key in ("veh:Autovit " + model, "veh:OLX " + model, "veh2:" + model):
         for x in (DBX.cache_get(key, 45 * 86400, now) or []) if DBX else []:
             if now - x.get("ts", 0) <= 45 * 86400:
-                pool[x["url"]] = x if "sport" in x else vehicle.enrich(x)      # listele vechi nu aveau versiunea
+                pool[x["url"]] = x if "awd" in x else vehicle.enrich(x)      # listele vechi nu aveau versiunea
     for a in ads:
         pool[a["url"]] = {**{k: a.get(k) for k in VEH_KEYS}, "ts": now}
     out = sorted(pool.values(), key=lambda x: -x["ts"])[:500]
@@ -2102,15 +2102,15 @@ def normalize_source(url):
 
 
 def vehicle_comps(ad, pool):
-    """Mașini comparabile: același model, an ±1, kilometri ±35% și aceeași versiune, motor, putere și cutie (radar/vehicle.py).
-    Dacă sunt destule din același an, rămân doar ele."""
-    km = _num(ad.get("km"))
+    """Mașini comparabile: același model, versiune, motor, putere și cutie (radar/vehicle.py), din același an sau cu un an mai veche,
+    cu cel puțin 80% din kilometrii ei. Una mai nouă (poate altă generație) sau mult mai puțin rulată ar umfla prețul."""
+    km, year = _num(ad.get("km")), _num(ad.get("year"))
     if not vehicle.complete(ad):
         return []
     out = []
     for c in same_age(ad, pool, strict=True):
         ck = _num(c.get("km"))
-        if c["url"] == ad["url"] or not ck or abs(ck - km) > max(0.35 * km, 15000) or not vehicle.comparable(ad, c):
+        if c["url"] == ad["url"] or not ck or not min(0.8 * km, km - 10000) <= ck <= max(1.4 * km, km + 15000) or (_num(c.get("year")) or 0) > year or not vehicle.comparable(ad, c):
             continue
         out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85,
                     "year": str(c.get("year") or ""), "car": vehicle.label(c)})
@@ -2459,7 +2459,7 @@ def scan_once(cfg, st):
                                    "loc": ad["location"], "url": ad["url"], "score": an.score.total})
             tier = ""
             if not an.passed:
-                if not second_tier_ok(an, cfg):
+                if not second_tier_ok(an, cfg) or vpool is not None and an.estimate.used < 4:     # trei mașini nu fac o piață
                     continue
                 tier = "verificat"
             ad["median"] = round(an.estimate.median)

@@ -22,7 +22,7 @@ def car(i, price, year="2016", km=150000, fuel="diesel", hp=110, title="Volkswag
 
 def test_vehicle_comps_filters():
     me = car("me", 28000)
-    pool = [me, car("ok", 40000, "2017", 170000), car("an", 60000, "2020"), car("km", 25000, km=290000),
+    pool = [me, car("ok", 40000, "2015", 170000), car("an", 60000, "2020"), car("km", 25000, km=290000),
             car("benzina", 39000, fuel="petrol"), car("putere", 52000, hp=184), car("farakm", 40000, km=None),
             car("partial", 41000, fuel="", hp=None)]
     got = {c["url"].split("ID")[1]: c["match"] for c in scanner.vehicle_comps(me, pool)}

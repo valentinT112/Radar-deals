@@ -13,7 +13,8 @@ SPORT = [(n, re.compile(rx)) for n, rx in [
     ("ST", r"\bst ?(170|180|200|225)?\b"), ("AMG", r"\bamg\b"), ("M", r"\bm ?[2-6]\b|\bm ?(competition|performance)\b|\b(m1[34]0|m2[34]0|m3[34]0|m5[45]0)[id]?\b"),
     ("S", r"\bs ?[3-8]\b"), ("R", r"\b(golf|passat|polo|tiguan) ?[5-8]? r\b|\br32\b|\br36\b"), ("N", r"\bi[23]0 n\b"), ("Type R", r"\btype ?r\b"), ("GR", r"\bgr (yaris|corolla|sport)\b"),
     ("Abarth", r"\babarth\b")]]
-VARIANT = re.compile(r"\b(plus|sportsvan|cross|scout|alltrack|allroad|cabrio\w*|coupe|allspace|sportback|gran turismo|gt|long|7 locuri)\b")
+VARIANT = re.compile(r"\b(plus|sportsvan|cross|scout|alltrack|allroad|cabrio\w*|coupe|allspace|sportback|stepway|scenic|grand|gran turismo|gt|long|7 locuri)\b")
+AWD = re.compile(r"\b(4 ?x ?4|x ?drive|quattro|4 ?motion|4 ?matic|awd|4wd|all ?grip|all4|e ?four|tod)\b")
 AUTO = re.compile(r"\b(dsg|automat\w*|autimatic|automatic|s ?tronic|tiptronic|edc|powershift|cvt|e ?cvt|steptronic|multitronic|dct)\b")
 MANUAL = re.compile(r"\b(manual\w*|[56] (?:trepte|viteze))\b")
 WRECK = re.compile(r"(?<!nu a fost )(?<!nu e )(?<!nu este )(?<!nu are )(?<!fara )(?<!niciodata )(?<!ne)\b(avariat\w*|accidentat\w*|motor(?:ul)? (?:e |este )?(?:defect|batut|gripat|blocat)|cutia? (?:de viteze )?(?:e |este )?defect\w*|dauna totala|nu porneste|fara acte|lovit\w* (?:in |pe )?(?:fata|spate|lateral))\b")
@@ -63,6 +64,7 @@ def enrich(ad: dict, desc: str = "") -> dict:
     ad["var"] = " ".join(sorted(set(m.group(0) for m in VARIANT.finditer(LOOK.sub(" ", n)))))
     if not ad.get("gear"):
         ad["gear"] = "automata" if AUTO.search(n) else "manuala" if MANUAL.search(n) else ""
+    ad["awd"] = bool(AWD.search(n) or AWD.search(d[:400]))
     if WRECK.search(n) or WRECK.search(d):
         ad["bad"] = ad.get("bad") or "avariată, defectă sau fără acte"
     if ad.get("rhd") or re.search(r"\bvolan (?:pe )?(?:partea )?dreapta\b", n + " " + d):
@@ -87,7 +89,10 @@ def comparable(ad: dict, c: dict) -> bool:
     # o versiune sportivă nu intră la prețul uneia obișnuite; una obișnuită nu coboară prețul uneia sportive
     if (c.get("sport") or c.get("sport_desc") or "") != (ad.get("sport") or ""):
         return False
-    if any(ad.get(k) and c.get(k) and ad[k] != c[k] for k in ("gear", "body")) or (ad.get("var") or "") != (c.get("var") or ""):
+    # cutia automată și 4x4 costă mai mult: dacă anunțul nu spune că le are, nu îl ridicăm la prețul celor care le au
+    if c.get("gear") == "automata" and ad.get("gear") != "automata" or ad.get("gear") == "automata" and c.get("gear") == "manuala" or c.get("awd") and not ad.get("awd"):
+        return False
+    if (ad.get("body") or "") != (c.get("body") or "") and ad.get("body") and c.get("body") or (ad.get("var") or "") != (c.get("var") or ""):
         return False
     return bool(ad.get("rhd")) == bool(c.get("rhd"))
 
@@ -95,5 +100,5 @@ def comparable(ad: dict, c: dict) -> bool:
 def label(x: dict) -> str:
     f = lambda n: f"{n:,}".replace(",", ".")
     p = [str(x.get("year") or ""), x.get("sport") or "", FUEL_RO.get(fuel(x.get("fuel")), x.get("fuel") or ""), f"{num(x['cc'])} cmc" if num(x.get("cc")) else "",
-         f"{num(x['hp'])} CP" if num(x.get("hp")) else "", x.get("gear") or "", f"{f(num(x['km']))} km" if num(x.get("km")) else ""]
+         f"{num(x['hp'])} CP" if num(x.get("hp")) else "", x.get("gear") or "", "4x4" if x.get("awd") else "", f"{f(num(x['km']))} km" if num(x.get("km")) else ""]
     return " · ".join(v for v in p if v)
