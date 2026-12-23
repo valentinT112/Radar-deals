@@ -161,3 +161,11 @@ def test_defecte_spuse_altfel():
 def test_schimbul_nu_e_reparatie():
     assert not scanner.REPAIR.search("⚠️ Din descriere: „accept si schimb dau si diferenta”")
     assert scanner.REPAIR.search("⚠️ Din descriere: „trebuie doar schimbata mufa”")
+
+
+def test_defecte_care_mananca_profitul():
+    for d in ("Ecranul e pocnit ( am dat cu catarama). In schimb functioneaza perfect", "ecranul prezintă o dungă albă în partea de jos",
+              "se poate suna, dar nu imi citeste datele (internetul)", "are linii verzi pe ecran"):
+        assert adcheck.judge(d)[0], d
+    for d in ("telefonul nu este spart sau fisurat", "ecranul nu are linii sau pete", "ecran cu margini subtiri, fara dungi"):
+        assert adcheck.judge(d) == ("", []), d

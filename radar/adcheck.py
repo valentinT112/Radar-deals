@@ -15,6 +15,8 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("nu e produsul întreg", r"\b(doar cuti[ae]|numai cuti[ae]|doar carcasa|cutie goala|vand doar (?:husa|carcasa|incarcator\w*))\b"),
     ("cerere sau închiriere", r"\b(cumpar (?:telefoane|console|laptop\w*|orice)|inchiriez|de inchiriat|ofer spre inchiriere)\b"),
     ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|1 1 cu originalul|(?:arata |e |este )?(?:1 1|identic\w*|exact) ca (?:cel|cea|un|o) original\w*)\b"),
+    ("ecran defect", r"\b(?:ecran|display)\w* (?:e |este |are |prezinta )(?:un |o )?(?:pocnit\w*|spart\w*|dung[ai]|lini[ie]|pata|pete|ars\w*)\b|\b(?:dung[ai]|linii|linie) (?:verzi |verde |alb\w* |negre )?pe (?:ecran|display)\w*\b"),
+    ("fără semnal sau date", r"\bnu (?:imi |mai |ii )?(?:citeste|prinde|recunoaste|are) (?:datele|date mobile|cartela|sim\w*|semnal\w*|retea\w*)\b"),
     ("doar o parte din pachet", r"\b(?:se vinde|vand|vind) (?:doar|numai) (?:drona|aparatul fara|consola fara)\b"),
     ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
@@ -42,7 +44,7 @@ def parse_detail(html: str) -> dict:
     return {}
 
 
-NEGATE = re.compile(r"\b(fara|nu (?:prezinta|are|exista|au)|nici un\w*|niciun\w*|zero)\b")
+NEGATE = re.compile(r"\b(fara|nu (?:prezinta|are|exista|au|este|e|sunt)|nici un\w*|niciun\w*|zero)\b")
 BUT = re.compile(r"\b(dar|doar|insa|singur\w*|decat|in afara|cu exceptia)\b")
 
 
