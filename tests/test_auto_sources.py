@@ -335,3 +335,25 @@ def test_oferte_from_telegram_sends_one_message(bot, monkeypatch):  # noqa: F811
     scanner.process_updates(st, CFG)
     msgs = [d for m, d in out if m == "sendMessage"]
     assert len(msgs) == 1 and msgs[0]["text"]
+
+
+def test_robots_falls_back_and_explains(bot):  # noqa: F811
+    """23.12.2026: altex.ro a dat doar „eroare: ValueError”."""
+    class Net(Shop):
+        bad = {}
+
+        def get(self, url, **kw):
+            e = self.bad.get(urlparse(url).netloc)
+            if e == "bucla":
+                return Resp(302, "", {"location": url})
+            if e:
+                raise e
+            return super().get(url, **kw)
+    s = Net({"https://shop.ro/robots.txt": "User-agent: *\nDisallow: /x"})
+    s.bad = {"www.shop.ro": "bucla"}
+    assert crawler.load_robots("shop.ro", s)["base"] == "https://shop.ro"
+    s.bad = {"www.shop.ro": "bucla", "shop.ro": scanner.requests.Timeout()}
+    st = {}
+    crawler.add_site(st, "shop.ro")
+    crawler.tick(scanner.DBX, st, lambda *a: None, session=s, sleep=lambda x: None, now=T0)
+    assert st["shop.ro"]["status"] == "eroare: robots.txt: nu răspunde la timp / prea multe redirecționări"

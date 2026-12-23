@@ -109,16 +109,24 @@ def allowed(rules, url):
 
 
 def load_robots(domain, session=requests):
-    for base in (f"https://www.{domain}", f"https://{domain}"):
+    why, none = [], None
+    for base in (f"https://{domain}", f"https://www.{domain}"):
         try:
             code, txt = get(base + "/robots.txt", domain, session)
-        except requests.RequestException:
+        except (requests.RequestException, ValueError, zlib.error) as e:
+            why.append("nu răspunde la timp" if isinstance(e, requests.Timeout) else "refuză conexiunea" if isinstance(e, requests.ConnectionError)
+                       else str(e)[:60] if isinstance(e, ValueError) and not isinstance(e, requests.RequestException) else type(e).__name__)
             continue
         if code >= 500:
             raise Blocked("robots.txt indisponibil")
-        rules, delay, maps = parse_robots(txt) if code == 200 and "<html" not in txt[:300].lower() else ([], 0.0, [])
+        if code != 200 or "<html" in txt[:300].lower():
+            none = none or {"base": base, "rules": [], "delay": 0.0, "maps": []}   # fără robots.txt aici; poate e pe cealaltă adresă
+            continue
+        rules, delay, maps = parse_robots(txt)
         return {"base": base, "rules": rules, "delay": delay, "maps": maps}
-    raise ValueError("site-ul nu răspunde")
+    if none:
+        return none
+    raise ValueError("robots.txt: " + " / ".join(dict.fromkeys(why)))
 
 
 # ---------------- sitemap ----------------
@@ -289,7 +297,8 @@ def tick(db, state, on_product, budget=4, session=requests, sleep=time.sleep, no
             s.update(status=f"blochează roboții ({e})", next=now + min(30, 2 ** s["err"]) * 86400)
         except (requests.RequestException, ValueError, zlib.error) as e:
             s["err"] = s.get("err", 0) + 1
-            s.update(status=f"eroare: {type(e).__name__}", next=now + min(86400, 300 * 2 ** s["err"]))
+            msg = str(e)[:90] if isinstance(e, ValueError) and not isinstance(e, requests.RequestException) else type(e).__name__
+            s.update(status=f"eroare: {msg}", next=now + min(86400, 300 * 2 ** s["err"]))
     return done
 
 
