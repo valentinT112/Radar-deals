@@ -683,6 +683,7 @@ def scan_public(st):
 
 def scan_auto_sources(cfg, st):
     for name, fn in (("2Performant", lambda: scan_2performant(cfg, st)), ("RSS", lambda: scan_public(st)), ("reduceri", lambda: publish_drops(cfg, st))):
+        pulse(st)
         try:
             fn()
         except Exception as e:
@@ -1238,6 +1239,7 @@ def scan_eu_auctions(cfg, st, now=None):
     sent = checked = 0
     memo, why = {}, Counter()
     for l in cands:
+        pulse(st)
         if checked >= es["max_verificari_olx"]:
             break
         q = reu.market_query(l["title"])
@@ -1807,6 +1809,22 @@ def plan_searches(cfg, st):
     return mine + rot
 
 
+_PULSE = {"cfg": None, "last": 0.0, "busy": False}
+
+
+def pulse(st, every=8):
+    """Citește mesajele Telegram și în mijlocul unei scanări. Activ doar în modul daemon; o eroare aici nu oprește scanarea."""
+    if not _PULSE["cfg"] or _PULSE["busy"] or time.time() - _PULSE["last"] < every:
+        return
+    _PULSE["busy"] = True          # o comandă care citește pagini nu trebuie să pornească altă citire de mesaje
+    try:
+        process_updates(st, _PULSE["cfg"])
+    except Exception as e:
+        log("Mesaje în timpul scanării: eroare", type(e).__name__)
+    finally:
+        _PULSE.update(busy=False, last=time.time())
+
+
 def scan_once(cfg, st):
     cfg = eff_cfg(cfg, st)
     defaults = cfg.get("defaults", {})
@@ -1821,6 +1839,7 @@ def scan_once(cfg, st):
     run = {"listings": 0, "new_listings": 0, "price_drops": 0, "analyses": 0, "errors": 0}
     rid = DBX.run_start() if DBX else None
     for search in plan_searches(cfg, st):
+        pulse(st)
         name = search["name"]
         url = build_url(search, s)
         key = name + "|" + (s.get("zona") or "ro")
@@ -1905,6 +1924,7 @@ def scan_once(cfg, st):
                 if a["url"] not in posted and not is_junk(a, search, defaults, False):
                     channel_pool.append(a)
         for ad in fresh:
+            pulse(st)
             if ad["url"] not in seen:
                 st["seen"][key].append(ad["url"])
             if is_junk(ad, search, defaults):
@@ -2163,6 +2183,7 @@ def daemon(cfg, minutes):
     data_pull()
     interval = int(cfg.get("defaults", {}).get("interval_minute", 20)) * 60
     next_scan = 0
+    _PULSE["cfg"] = cfg
     while time.time() < end:
         st = load_state()
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
@@ -2172,8 +2193,10 @@ def daemon(cfg, minutes):
             next_scan = time.time() + interval
             update_eur_rate(st)
             n = scan_once(cfg, st)
+            pulse(st)
             scan_shops(cfg, st)
             scan_feeds(cfg, st)
+            pulse(st)
             scan_auto_sources(eff_cfg(cfg, st), st)
             try:
                 scan_eu_auctions(cfg, st)
