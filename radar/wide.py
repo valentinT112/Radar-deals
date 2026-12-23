@@ -1,0 +1,105 @@
+"""Căutare largă: anunțurile noi din categorii întregi (orice marcă), nu doar modelele numite în config.
+
+Mașinile stau într-un tabel propriu, cu marcă și model din datele site-ului; fiecare e comparată doar cu aceeași mașină."""
+from __future__ import annotations
+
+import re
+import time
+
+from . import vehicle
+
+MAKES = {181: "alfa-romeo", 182: "audi", 183: "bmw", 184: "chevrolet", 185: "chrysler", 186: "citroen", 187: "daewoo", 188: "fiat", 189: "ford", 190: "honda", 191: "hyundai", 192: "kia",
+         193: "lancia", 194: "mazda", 195: "mercedes-benz", 196: "mitsubishi", 197: "nissan", 198: "opel", 199: "peugeot", 200: "renault", 201: "saab", 202: "seat", 203: "skoda",
+         204: "subaru", 205: "suzuki", 206: "toyota", 207: "volkswagen", 208: "volvo", 296: "rover", 742: "dacia", 760: "smart", 762: "land-rover", 767: "lexus", 768: "jeep",
+         769: "jaguar", 770: "dodge", 823: "ssangyong", 825: "mg", 829: "porsche", 831: "infiniti", 835: "isuzu", 837: "daihatsu", 841: "cadillac", 1638: "tesla"}
+# categoriile OLX citite de la cele mai noi anunțuri în jos
+CATS = {"Telefoane": "electronice-si-electrocasnice/telefoane-mobile", "Laptop și PC": "electronice-si-electrocasnice/laptop-calculator-gaming",
+        "Componente PC": "electronice-si-electrocasnice/componente-laptop-pc", "Periferice": "electronice-si-electrocasnice/periferice-si-accesorii-laptop-pc-gaming",
+        "Tablete": "electronice-si-electrocasnice/tablete", "Foto și gadgeturi": "electronice-si-electrocasnice/gadgets-wearables-si-camere-foto-video",
+        "Drone": "electronice-si-electrocasnice/drone-si-accesorii", "Căști": "electronice-si-electrocasnice/casti-audio", "Audio": "electronice-si-electrocasnice/audio-hi-fi-si-profesionale",
+        "Boxe și cinema": "electronice-si-electrocasnice/home-cinema-si-audio", "Televizoare": "electronice-si-electrocasnice/tv/televizoare", "Videoproiectoare": "electronice-si-electrocasnice/videoproiectoare-si-accesorii/videoproiectoare",
+        "Electrocasnice": "electronice-si-electrocasnice/electrocasnice", "Îngrijire": "electronice-si-electrocasnice/ingrijire-personala", "Scule": "casa-gradina/scule-unelte-feronerie",
+        "Grădină": "casa-gradina/gradina", "Biciclete": "hobby-sport-turism/biciclete-fitness/biciclete", "Biciclete electrice": "hobby-sport-turism/biciclete-fitness/biciclete-electrice",
+        "Trotinete electrice": "hobby-sport-turism/trotinete-role-skateboard/trotinete-electrice", "Ceasuri": "moda-frumusete/ceasuri/ceasuri_barbati", "Cărucioare": "mama-si-copilul/carucioare-si-patuturi"}
+CARS_OLX = "auto-masini-moto-ambarcatiuni/autoturisme"
+
+SCHEMA = """CREATE TABLE IF NOT EXISTS cars(url TEXT PRIMARY KEY, mk TEXT, title TEXT, price REAL, year INTEGER, km INTEGER, fuel TEXT, hp INTEGER, cc INTEGER, gear TEXT, body TEXT,
+  sport TEXT, sport_desc TEXT, var TEXT, awd INTEGER, rhd INTEGER, location TEXT, ts INTEGER, first INTEGER, ev INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_cars ON cars(mk, year);
+CREATE INDEX IF NOT EXISTS ix_cars_ev ON cars(ev, first);"""
+COLS = ("url", "mk", "title", "price", "year", "km", "fuel", "hp", "cc", "gear", "body", "sport", "sport_desc", "var", "awd", "rhd", "location")
+
+
+def family(make, model) -> str:
+    """„skoda/octavia”; OLX și Autovit scriu altfel unele modele (c-class = c, 3-as-sorozat = seria-3, a4-avant = a4)."""
+    m = str(model or "").lower().strip()
+    make = str(make or "").lower().strip()
+    if not m or not make or m in ("other", "altele", "alt-model", "diverse"):
+        return ""
+    m = re.sub(r"^(\d)-[a-zö]{2}-sorozat$", r"seria-\1", m)
+    if make == "mercedes-benz":
+        m = re.sub(r"^([a-z]{1,3})-(?:class|klasse|klass)$", r"\1", m)
+    if make == "volvo":
+        m = re.sub(r"^(xc|v|s|c)(\d0)$", r"\1-\2", m)
+    m = re.sub(r"-(avant|limuzina|sportback|variant|combi|break|touring|estate|allroad)$", "", m)
+    return f"{make}/{m}"
+
+
+def label(mk: str) -> str:
+    return " ".join(w.upper() if len(w) <= 3 and not w.isdigit() else w.capitalize() for w in mk.replace("/", " ").replace("-", " ").split())
+
+
+def limits(price: float) -> dict:
+    """Pragurile pe clase de preț, la fel ca la modelele configurate până acum."""
+    return {"profit_net_min": 1500 if price < 15000 else 2000 if price < 25000 else 3000 if price < 50000 else 4000, "roi_min": 15}
+
+
+def save(db, ads, now=None) -> int:
+    now, n = int(now or time.time()), 0
+    for a in ads:
+        if not a.get("mk") or not vehicle.complete(a) or a.get("bad"):
+            continue
+        v = [a.get(c) for c in COLS]
+        for i, c in enumerate(COLS):
+            if c in ("year", "km", "hp", "cc"):
+                v[i] = vehicle.num(v[i])
+            elif c in ("awd", "rhd"):
+                v[i] = int(bool(v[i]))
+        old = db.c.execute("SELECT price FROM cars WHERE url=?", (a["url"],)).fetchone()
+        if old is None:
+            db.c.execute(f"INSERT INTO cars({','.join(COLS)},ts,first) VALUES({','.join('?' * (len(COLS) + 2))})", (*v, now, now))
+            n += 1
+        else:                                              # la o scădere de cel puțin 5% o judecăm din nou
+            db.c.execute("UPDATE cars SET price=?, ts=?, ev=CASE WHEN ? <= price*0.95 THEN 0 ELSE ev END WHERE url=?", (a["price"], now, a["price"], a["url"]))
+    return n
+
+
+def pool(db, mk, year, days=30, now=None) -> list:
+    cut = int(now or time.time()) - days * 86400
+    return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE mk=? AND year BETWEEN ? AND ? AND ts>=?", (mk, year - 1, year, cut))]
+
+
+def waiting(db, hours=48, now=None, limit=4000) -> list:
+    """Mașini nejudecate încă, din ultimele 48 de ore."""
+    return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit))]
+
+
+def cheap_first(db, ads) -> list:
+    """Cele care par ieftine față de mașini de același an și putere, de orice marcă: pentru ele merită o căutare în plus."""
+    import statistics
+    groups = {}
+    for r in db.c.execute("SELECT year, hp, price FROM cars"):
+        groups.setdefault((r["year"], r["hp"] // 30), []).append(r["price"])
+    med = {k: statistics.median(v) for k, v in groups.items() if len(v) >= 4}
+    return sorted(ads, key=lambda a: a["price"] / med.get((a["year"], a["hp"] // 30), a["price"] / 0.9))
+
+
+def done(db, urls):
+    db.c.executemany("UPDATE cars SET ev=1 WHERE url=?", [(u,) for u in urls])
+
+
+def prune(db, now=None, keep=60000):
+    db.c.execute("DELETE FROM cars WHERE ts<?", (int(now or time.time()) - 45 * 86400,))
+    n = db.c.execute("SELECT COUNT(*) FROM cars").fetchone()[0]
+    if n > keep:
+        db.c.execute("DELETE FROM cars WHERE url IN (SELECT url FROM cars ORDER BY ts LIMIT ?)", (n - keep,))

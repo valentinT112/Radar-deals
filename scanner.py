@@ -35,6 +35,7 @@ from radar import guard
 from radar import identify as rident
 from radar import marketprice as mprice
 from radar import vehicle
+from radar import wide
 from radar import public_feeds as rfeeds
 from radar import scoring as rscoring
 from radar import shopdb
@@ -309,6 +310,7 @@ def parse_autovit(html, eur_rate):
                         "location": city, "year": str(yr or ""),
                         "km": params.get("mileage"), "fuel": str(params.get("fuel_type") or "").lower(),
                         "hp": params.get("engine_power"), "cc": params.get("engine_capacity"), "version": params.get("version"),
+                        "mk": wide.family(params.get("make"), params.get("model")),
                         "gear": {"automatic": "automata", "manual": "manuala"}.get(str(params.get("gearbox") or "").lower(), ""),
                         "desc": n.get("shortDescription") or "", "promoted": bool(n.get("isPremiumTopAd"))})
     return [vehicle.enrich(a, a.pop("desc")) for a in out if a["url"]]
@@ -2218,6 +2220,161 @@ def compare_block(lst, an):
     return compare.block(compare.state_of(lst.title, (lst.extra or {}).get("state", "")) or "folosit", lst.price, mk, fmt, lst.url)
 
 
+def new_pages(st, name, urls_of, cfg, max_pages, stop=0.25):
+    """Citește de la cele mai noi anunțuri în jos, până dă de unele deja văzute. Întoarce doar anunțurile noi."""
+    seen = st.setdefault("wide_seen", {}).setdefault(name, [])
+    known, out = set(seen), []
+    for p in range(1, max_pages + 1):
+        url = urls_of(p)
+        if not allowed_by_robots(url):
+            break
+        try:
+            ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
+        except Exception as e:
+            log(f"[{name}] nu am putut citi pagina {p}:", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+            break
+        fresh = [a for a in ads if a["url"] not in known and not a.get("promoted")]
+        known |= {a["url"] for a in ads}
+        out += fresh
+        time.sleep(random.uniform(2, 3))
+        pulse(st)
+        if len(fresh) < stop * max(1, len(ads)):
+            break
+    st["wide_seen"][name] = (seen + [a["url"] for a in out])[-1500:]
+    return out
+
+
+def olx_category(path, min_price):
+    return lambda p: f"https://www.olx.ro/{path}/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D={min_price}" + (f"&page={p}" if p > 1 else "")
+
+
+CAR_JUNK = {"exclude": ["piese", "dezmembrez", "dezmembrari", "motor complet", "cutie viteze", "jante", "anvelope"], "min_price": 6000, "max_km": 300000}
+
+
+def segment(cfg, mk, year, fuel_, hp, budget):
+    """Aceeași mașină pe Autovit: marcă, model, an sau cu unul mai veche, combustibil, putere ±12%. O dată la 3 zile."""
+    key = f"seg:{mk}:{year}:{fuel_}:{round(hp / 5) * 5}"
+    if not DBX or DBX.cache_get(key) is not None or budget["left"] <= 0:
+        return False
+    f = lambda k, v: f"&search%5Bfilter_{k}%5D={v}"
+    url = (f"https://www.autovit.ro/autoturisme/{mk}/de-la-{year - 1}?" + f("float_year%3Ato", year).lstrip("&") + f("enum_fuel_type", AUTOVIT_FUEL.get(fuel_, fuel_))
+           + f("float_engine_power%3Afrom", int(hp * 0.88)) + f("float_engine_power%3Ato", round(hp * 1.12)))
+    if not allowed_by_robots(url):
+        return False
+    budget["left"] -= 1
+    try:
+        ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
+    except requests.HTTPError as e:                       # model scris altfel pe Autovit: nu mai întrebăm 3 zile
+        if e.response is not None and e.response.status_code == 404:
+            DBX.cache_put(key, 0)
+        return False
+    except Exception:
+        return False
+    DBX.cache_put(key, 1)
+    wide.save(DBX, [a for a in ads if not is_junk(a, CAR_JUNK, cfg["defaults"], False)])
+    time.sleep(random.uniform(1.5, 2.5))
+    return True
+
+
+def wide_cars(cfg, st):
+    """Mașinile noi de orice marcă, de pe OLX și Autovit, fiecare judecată față de aceeași mașină. Întoarce alerte pentru coadă."""
+    if not DBX or not cfg["defaults"].get("cautare_larga"):
+        return []
+    n = int(cfg["defaults"].get("pagini_masini", 5))
+    ads = new_pages(st, "Mașini OLX", olx_category(wide.CARS_OLX, 6000), cfg, n)
+    ads += new_pages(st, "Mașini Autovit", lambda p: "https://www.autovit.ro/autoturisme?search%5Border%5D=created_at_first%3Adesc" + (f"&page={p}" if p > 1 else ""), cfg, n)
+    ads = [a for a in ads if not is_junk(a, CAR_JUNK, cfg["defaults"], False)]
+    new = wide.save(DBX, ads)
+    budget = {"left": int(cfg["defaults"].get("piata_masini_pe_scanare", 30))}
+    todo = wide.cheap_first(DBX, wide.waiting(DBX))
+    out, judged_, asked = [], [], 0
+    for i, ad in enumerate(todo):
+        if i % 50 == 0:
+            pulse(st)
+        comps = vehicle_comps(ad, wide.pool(DBX, ad["mk"], ad["year"]))
+        if len(comps) < 6 and segment(cfg, ad["mk"], ad["year"], ad["fuel"], ad["hp"], budget):
+            asked += 1
+            comps = vehicle_comps(ad, wide.pool(DBX, ad["mk"], ad["year"]))
+        if len(comps) < 4:
+            continue                                        # rămâne în așteptare: poate apar destule mașini la fel
+        judged_.append(ad["url"])
+        q = judge_car(cfg, ad, comps)
+        if q:
+            out.append(q)
+    wide.done(DBX, judged_)
+    log(f"Mașini, toate mărcile: {len(ads)} anunțuri noi ({new} cu date complete), {len(todo)} de judecat, {len(judged_)} judecate, {asked} căutări de piață, {len(out)} candidate.")
+    return out
+
+
+def judge_car(cfg, ad, comps, deal_pct=20, max_below=50):
+    name = "Mașini " + wide.label(ad["mk"])
+    med = robust_median([c["price"] for c in comps])
+    below = (med - ad["price"]) / med * 100
+    if not deal_pct <= below < max_below:
+        return None
+    ad = {**ad, "promoted": False, "year": str(ad["year"])}
+    lst = normalize(ad, name)
+    idt = rident.identify(ad["title"])
+    if not lst or idt.broken or DBX.already_alerted(lst.id, lst.price):
+        return None
+    sc = dict(cfg.get("scor") or {})
+    sc["categorii"] = {**(sc.get("categorii") or {}), name: wide.limits(ad["price"])}
+    acfg = {**cfg, "scor": sc, "profit": {**(cfg.get("profit") or {}), "curier": 0}}
+    an = ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, liquidity="medie", category=name, query=name)
+    if not an.profit or not an.passed and not second_tier_ok(an, cfg):
+        return None
+    DBX.upsert_listing(lst)
+    aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
+    tier = "" if an.passed else "verificat"
+    text = ranalyze.alert_text(lst, an, search_name=name, marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt,
+                               car=vehicle.label(ad), cars={c["url"]: c["car"] for c in comps})
+    if tier:
+        text = f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} mașini comparabile, încredere {an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text
+    meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
+    return (0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta
+
+
+def wide_products(cfg, st, dedicated):
+    """Anunțurile noi din categoriile OLX, orice marcă și model. Păstrăm doar produsele pe care le putem identifica precis."""
+    if not DBX or not cfg["defaults"].get("cautare_larga"):
+        return []
+    out, total, kept, judged_ = [], 0, 0, 0
+    for cat, path in wide.CATS.items():
+        ads = new_pages(st, "Categorie " + cat, olx_category(path, 150), cfg, int(cfg["defaults"].get("pagini_categorie", 3)))
+        total += len(ads)
+        name = "Categorie " + cat
+        good = []
+        for ad in ads:
+            if is_junk(ad, {"min_price": 150}, cfg["defaults"], False):
+                continue
+            idt = rident.identify(ad["title"])
+            if idt.broken or idt.accessory or not idt.identifiable or not idt.query or not idt.codes:
+                continue
+            lst = normalize(ad, name)
+            if not lst:
+                continue
+            r = DBX.upsert_listing(lst)
+            kept += 1
+            if r["new"] and not r["dup_of"] and not DBX.already_alerted(lst.id, lst.price):
+                good.append((ad, idt, lst))
+        for ad, idt, lst in good:
+            pulse(st)
+            an = with_history(lst, idt, [], ad, cfg, liquidity="medie", category=name)
+            if an.estimate.used < 5 and dedicated["left"] > 0:
+                an = with_history(lst, idt, same_age(ad, model_comparables(cfg, idt.query, dedicated)), ad, cfg, liquidity="medie", category=name)
+            if not an.profit or an.estimate.used < 5:
+                continue
+            judged_ += 1
+            DBX.looked([lst.id])
+            tier = "" if an.passed else "verificat" if second_tier_ok(an, cfg) else None
+            if tier is None:
+                continue
+            aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
+            out.append(alert_item(lst, an, name, aid, cfg, tier=tier))
+    log(f"Categorii OLX: {total} anunțuri noi, {kept} identificate precis, {judged_} judecate, {len(out)} candidate.")
+    return out
+
+
 def dedupe_queue(queue):
     """Același anunț găsit de mai multe căutări, sau repostat cu același titlu și preț, pleacă o singură dată."""
     out, seen = [], set()
@@ -2295,7 +2452,7 @@ def alert_item(lst, an, name, aid, cfg, *, tier="", note="", shop=""):
     return ((0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, head + (note + "\n\n" if note else "") + text, meta)
 
 
-def second_look(cfg, st, limit=400):
+def second_look(cfg, st, limit=700):
     """Anunțuri deja văzute, pe care nu le puteam evalua la prima vedere: le reluăm cu istoricul de acum, fără cereri în plus către OLX."""
     if not DBX or st["settings"].get("pauza"):
         return []
@@ -2571,6 +2728,8 @@ def scan_once(cfg, st):
     tier2 = st.setdefault("tier2_times", [])
     tier2[:] = [t for t in tier2 if t > time.time() - 3600]
     max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
+    for part, fn in (("Mașini", wide_cars), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated))):
+        deal_queue += safe(part, fn, cfg, st) or []
     deal_queue += second_look(cfg, st)
     deal_queue += [tuple(x[:4]) for x in st.get("unsent", []) if time.time() - x[4] < 3 * 3600]
     retry = st["unsent"] = []

@@ -157,8 +157,9 @@ def test_own_roi_threshold_for_cars(bot, roi, expected):  # noqa: F811
 def test_only_cars_have_lower_roi():
     import yaml
     auto = yaml.safe_load(scanner.CONFIG_FILE.read_text(encoding="utf-8"))["autopilot"]
-    assert [x.get("min_roi") for x in auto if x.get("autovit")] == [15] * 38
-    assert all(x.get("group_by_year") for x in auto if x.get("min_roi"))
+    assert not [x for x in auto if x.get("autovit") or x.get("min_roi")]      # mașinile vin din lista cu toate mărcile
+    from radar import wide
+    assert {wide.limits(p)["roi_min"] for p in (8000, 60000)} == {15}
 
 
 def test_morning_message_always_and_near_misses(bot, monkeypatch):  # noqa: F811

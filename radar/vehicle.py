@@ -43,13 +43,19 @@ def sport(text: str) -> str:
     return next((n for n, rx in SPORT if rx.search(t)), "")
 
 
+def _family(cat, model):
+    from . import wide
+    return wide.family(wide.MAKES.get(cat), model)
+
+
 def olx_params(a: dict) -> dict:
     """Datele tehnice din anunțul OLX; gol dacă nu e mașină."""
     p = {str(x.get("key")): x.get("normalizedValue") or x.get("value") for x in a.get("params") or [] if isinstance(x, dict)}
     if not p.get("petrol") or not p.get("rulaj_pana"):
         return {}
     return {"fuel": fuel(p["petrol"]), "hp": num(p.get("engine_power")), "cc": num(p.get("enginesize")), "gear": {"automatic": "automata", "manual": "manuala"}.get(p.get("gearbox"), ""),
-            "body": BODY.get(p.get("car_body"), ""), "year": str(p.get("year") or ""), "km": num(p["rulaj_pana"]), "rhd": p.get("steering_wheel") == "rhd", "car": True}
+            "body": BODY.get(p.get("car_body"), ""), "year": str(p.get("year") or ""), "km": num(p["rulaj_pana"]), "rhd": p.get("steering_wheel") == "rhd", "car": True,
+            "mk": _family((a.get("category") or {}).get("id"), p.get("model"))}
 
 
 def enrich(ad: dict, desc: str = "") -> dict:

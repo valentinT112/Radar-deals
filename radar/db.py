@@ -60,6 +60,9 @@ def decrypt(blob: bytes, token: str) -> bytes:
     return Fernet(key_from_token(token)).decrypt(blob)
 
 
+MAX_LISTINGS = 70000
+
+
 class DB:
     def __init__(self, path: str | Path = ":memory:"):
         self.path = str(path)
@@ -69,6 +72,8 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
+        from . import wide
+        self.c.executescript(wide.SCHEMA)
         self._drop_year_prices()
 
     def _drop_year_prices(self):
@@ -123,6 +128,13 @@ class DB:
         self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (cut,))
         from . import shopdb
         shopdb.prune(self)
+        from . import wide
+        wide.prune(self)
+        # baza criptată se salvează la fiecare scanare: păstrăm cel mult 70.000 de anunțuri, cele mai recente
+        n = self.c.execute("SELECT COUNT(*) FROM listings WHERE alerted_price IS NULL").fetchone()[0]
+        if n > MAX_LISTINGS:
+            self.c.execute("DELETE FROM listings WHERE id IN (SELECT id FROM listings WHERE alerted_price IS NULL ORDER BY last_seen LIMIT ?)", (n - MAX_LISTINGS,))
+        self.c.execute("DELETE FROM listing_snapshots WHERE listing_id NOT IN (SELECT id FROM listings)")
         self.c.commit()
 
     # ---------- anunțuri ----------
@@ -187,7 +199,7 @@ class DB:
         return [dict(r) for r in self.c.execute(
             f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state FROM listings l LEFT JOIN looks k ON k.id=l.id
                 WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
-                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
+                {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
             (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
 
     def looked(self, ids, now=None):
