@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .models import norm_text
+from radar.models import norm_text
 
 # defecte cu cauză numită; „nu pornește” și „apă” sunt loterie, deci sunt marcate separat
 FAULTS = [("ecran", r"\b(ecran|display|sticla|touch)\b"), ("baterie/acumulator", r"\b(baterie|bateria|acumulator)\b"),
