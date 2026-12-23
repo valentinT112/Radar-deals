@@ -288,3 +288,26 @@ def test_drops_private_first_channel_only_affiliate(bot, monkeypatch):  # noqa: 
         scanner.publish_drops(CFG, st)
     assert len(sent) == 1 and sent[0][1]["text"].count("👉") == 3 and "Posibilă greșeală" in sent[0][1]["text"]
     assert len(posts) == 1 and "#publicitate" in posts[0]                  # eroarea și site-ul neafiliat nu ajung în canal
+
+
+def test_2performant_reads_all_shops_in_turn(monkeypatch):
+    """23.12.2026: 600 de produse, toate de la Ozone, 0 de la celelalte 8 magazine."""
+    class Big(FakeTP):
+        def get(self, url, params=None, headers=None, timeout=0):
+            path = urlparse(url).path
+            if "/products.json" not in path:
+                return super().get(url, params, headers, timeout)
+            fid, pg = int(path.split("/")[3]), params["page"]
+            rows = [{"id": fid * 10 ** 6 + pg * 100 + k, "title": "P", "price": "10", "url": "https://x.ro/p"} for k in range(20)]
+            return Resp(js={"products": rows if fid == 11 or pg <= 2 else []}, headers=self._h())
+    monkeypatch.setattr(tp, "TOTAL", 3 * 400)
+    api = Big()
+    api.programs = [1, 2, 3]
+    cli, st = tp.Client("e", "bun", api, pause=0), {}
+    rows = tp.sync(cli, st, budget=9, now=T0)[0]
+    n = {p: sum(r["_prog"] == p for r in rows) for p in "123"}
+    assert n == {"1": 60, "2": 40, "3": 40}
+    total = len(rows) + sum(len(tp.sync(cli, st, budget=30, now=T0 + i)[0]) for i in range(1, 5))
+    assert total == 400 + 40 + 40                                          # cota zilnică a magazinului mare
+    again = tp.sync(cli, st, budget=3, now=T0 + D)[0]
+    assert len(again) == 60 and {r["id"] for r in again} <= {fid * 10 ** 6 + 100 + k for fid in (11, 12, 13) for k in range(20)}

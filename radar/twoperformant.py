@@ -9,6 +9,7 @@ from urllib.parse import quote, urlparse
 import requests
 
 BASE = "https://api.2performant.com"
+TOTAL = 36000          # produse urmărite zilnic, împărțite între magazine (sub limita memoriei de prețuri)
 
 
 class AuthError(RuntimeError):
@@ -66,7 +67,7 @@ class Client:
             st = (p.get("affrequest") or {}).get("status")
             if st not in (None, "accepted") or p.get("status") not in (None, "active"):
                 continue
-            ok[str(p["id"])] = {"name": p.get("name") or p.get("slug") or str(p["id"]), "unique": p.get("unique_code") or "",
+            ok[str(p["id"])] = {"name": str(p.get("name") or p.get("slug") or p["id"]).strip().rstrip("/"), "unique": p.get("unique_code") or "",
                                 "host": host_of(p.get("main_url") or p.get("base_url") or ""), "tos": str(p.get("tos") or "")[:4000],
                                 "cur": str(p.get("currency") or "RON").upper()}
         return ok
@@ -76,7 +77,7 @@ class Client:
                  "n": int(f.get("products_count") or 0)} for f in self.pages("/affiliate/product_feeds", "product_feeds")]
 
     def products(self, feed_id, page):
-        return self.get(f"/affiliate/product_feeds/{feed_id}/products", page=page).get("products") or []
+        return self.get(f"/affiliate/product_feeds/{feed_id}/products", page=page, perpage=100).get("products") or []
 
 
 def host_of(url):
@@ -122,19 +123,31 @@ def sync(cli, state, budget=30, every_s=6 * 3600, now=None):
         state["synced"] = int(now)
         if cli.unique:
             state["aff"] = cli.unique
-    feeds, out, empty = state.get("feeds", []), [], 0
-    while feeds and budget > 0 and empty < len(feeds):
-        i, page = state.get("cur", [0, 1])
-        i %= len(feeds)
-        f = feeds[i]
-        rows = cli.products(f["id"], page)
-        budget -= 1
-        first = rows[0].get("id") if rows else None
-        if not rows or first == state.get("last_first"):          # sfârșit de feed (pagină goală sau repetată)
-            state["cur"], state["last_first"] = [i + 1, 1], None
-            empty += 1
+    # pe rând, câte o pagină din fiecare feed, ca magazinele mari să nu le blocheze pe cele mici.
+    # Fiecare feed are o cotă, ca aceleași produse să fie recitite zilnic (altfel nu se strânge istoric de preț).
+    feeds, out = state.get("feeds", []), []
+    cur, today_ = state.setdefault("pos", {}), int(now // 86400)
+    quota = max(400, TOTAL // max(1, len(feeds)))
+    for k in [k for k in cur if k not in {f["id"] for f in feeds}]:
+        cur.pop(k)
+    start, idle = state.get("rr", 0), 0
+    while feeds and budget > 0 and idle < len(feeds):
+        f = feeds[start % len(feeds)]
+        start += 1
+        c = cur.setdefault(f["id"], {"page": 1, "n": 0, "first": None, "done": -1})
+        if c["done"] == today_:
+            idle += 1
             continue
-        empty = 0
-        state["cur"], state["last_first"] = [i, page + 1], first
+        rows = cli.products(f["id"], c["page"])
+        budget -= 1
+        idle = 0
+        first = rows[0].get("id") if rows else None
+        if not rows or first == c["first"]:                       # sfârșit de feed: pagină goală sau repetată
+            c.update(page=1, n=0, first=None, done=today_)
+            continue
         out += [{**r, "_prog": f["prog"]} for r in rows]
+        c.update(page=c["page"] + 1, n=c["n"] + len(rows), first=first)
+        if c["n"] >= quota:
+            c.update(page=1, n=0, first=None, done=today_)
+    state["rr"] = start % len(feeds) if feeds else 0
     return out, [state["programs"][k] for k in new], gone
