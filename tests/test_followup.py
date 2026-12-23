@@ -95,6 +95,7 @@ def test_listing_state_only_on_clear_evidence(monkeypatch, code, url, body, exp)
 def test_evening_summary_once_with_votes(bot, monkeypatch):  # noqa: F811
     st, _, sent = bot
     db = scanner.DBX
+    st["morning_day"] = scanner.today()
     for i, (p, sc) in {"a": (1, 70), "b": (1, 90), "c": (0, 99), "d": (0, 60)}.items():
         add_alert(db, i, 2, p, sc)
     add_alert(db, "b", 1, 1, 90)
@@ -158,3 +159,32 @@ def test_only_autovit_has_lower_roi():
     auto = yaml.safe_load(scanner.CONFIG_FILE.read_text(encoding="utf-8"))["autopilot"]
     assert [x.get("min_roi") for x in auto if x.get("autovit")] == [15] * 12
     assert not [x for x in auto if x.get("min_roi") and not x.get("autovit")]
+
+
+def test_morning_message_always_and_near_misses(bot, monkeypatch):  # noqa: F811
+    st, _, sent = bot
+    db = scanner.DBX
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 8)
+    a = add_alert(db, "aproape", 1)
+    b = add_alert(db, "blocat", 1)
+    db.c.execute("UPDATE deal_analyses SET alerted=0, passed=0, reasons=? WHERE id=?", ('["ROI sub 25%"]', a))
+    db.c.execute("UPDATE deal_analyses SET alerted=0, passed=0, reasons=? WHERE id=?", ('["ROI sub 25%", "preț anormal"]', b))
+    scanner.maybe_send_digest(st, CFG)
+    scanner.maybe_send_digest(st, CFG)
+    msgs = [d["text"] for m, d in sent if m == "sendMessage"]
+    assert len(msgs) == 1 and "Titlu aproape" in msgs[0] and "ROI sub 25%" in msgs[0] and "Titlu blocat" not in msgs[0]
+
+
+def test_history_fills_missing_comparables(bot):  # noqa: F811
+    st, page, sent = bot
+    db = scanner.DBX
+    for i, p in enumerate([700, 720, 690, 710, 705, 715, 695, 40]):
+        t = "Fierastrau Makita DHS680 18V" if p > 40 else "Husa pentru Makita DHS680"
+        db.c.execute("INSERT INTO listings(id,source,url,title,last_price,last_seen) VALUES(?,?,?,?,?,?)",
+                     (f"olx.ro:h{i}", "olx.ro", f"https://www.olx.ro/d/oferta/h-IDh{i}.html", t, p, int(time.time()) - 86400))
+    ad = {"url": "https://www.olx.ro/d/oferta/n-IDn1.html", "title": "Makita DHS680 18V", "price": 350, "location": "Pitesti"}
+    lst = normalize(ad, "makita")
+    idt = scanner.rident.identify(lst.title)
+    assert scanner.ranalyze.analyze(lst, [], cfg=CFG).profit is None
+    an = scanner.with_history(lst, idt, [], ad, CFG)
+    assert an.estimate.median == 705 and an.estimate.used == 7

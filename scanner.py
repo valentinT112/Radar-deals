@@ -1422,27 +1422,48 @@ def ro_hour():
     return datetime.now(ZoneInfo("Europe/Bucharest")).hour
 
 
-def maybe_send_digest(st, cfg):
-    """O dată pe seară, după ora 20: cele mai bune 3 alerte din ultimele 24 h, fiecare cu „aș fi sunat / nu”. TOP 10 rămâne la /top."""
-    if ro_hour() < 20 or st.get("evening_day") == today() or not DBX or st["settings"].get("pauza"):
-        return
-    st["evening_day"] = today()
+def near_text(hours):
+    near = DBX.near_misses(hours=hours, n=3)
+    if not near:
+        return ""
+    return "\n\nAproape de prag (nu le-am trimis ca alerte):\n" + "\n".join(
+        f"• {(x['title'] or '')[:60]} – {fmt(x['price'])} lei, profit estimat ~{fmt(x['profit_net'])} lei ({', '.join(x['why'])})\n  {x['url']}" for x in near)
+
+
+def activity_text(hours):
+    a = DBX.activity(hours)
+    return f"Ultimele {hours} ore: {a['scanari']} scanări, {fmt(a['noi'])} anunțuri noi, {a['alerte']} alerte."
+
+
+def send_evening(st):
     best = DBX.best_alerts(hours=24, n=3)
-    if best:
-        rows, lines = [], []
-        for i, x in enumerate(best, 1):
-            fid = _remember(st, {"n": x["search"], "l": x["listing_id"], "a": x["id"], "t": x["title"], "p": x["price"], "u": x["url"]})
-            state = {1: " · încă activ", 0: " · nu mai e activ"}.get(x["active_check"], "")
-            lines.append(f"{i}. {'' if x['passed'] else '🟡 '}{(x['title'] or '')[:70]}\n   {fmt(x['price'])} lei · profit net estimat ~{fmt(x['profit_net'])} lei"
-                         f"{state}\n   {x['url']}")
-            rows.append([{"text": f"{i}. {CALL_ACTIONS[k][1]}", "callback_data": f"fz|{k}|{fid}"} for k in ("c", "n")])
-        chk = DBX.check_summary(days=7)
-        tail = "".join(f"\nDupă {h} h (ultimele 7 zile): {v['gone']} din {v['gone'] + v['active']} anunțuri nu mai erau active."
-                       for h, v in sorted(chk.items()) if v["gone"] + v["active"])
-        send(st, "🌙 Cele mai bune 3 de azi. Ai fi sunat?\n\n" + "\n".join(lines)
-             + (("\n" + tail + " E doar un indiciu, nu o dovadă de vânzare.") if tail else ""), {"inline_keyboard": rows})
+    rows, lines = [], []
+    for i, x in enumerate(best, 1):
+        fid = _remember(st, {"n": x["search"], "l": x["listing_id"], "a": x["id"], "t": x["title"], "p": x["price"], "u": x["url"]})
+        state = {1: " · încă activ", 0: " · nu mai e activ"}.get(x["active_check"], "")
+        lines.append(f"{i}. {'' if x['passed'] else '🟡 '}{(x['title'] or '')[:70]}\n   {fmt(x['price'])} lei · profit net estimat ~{fmt(x['profit_net'])} lei"
+                     f"{state}\n   {x['url']}")
+        rows.append([{"text": f"{i}. {CALL_ACTIONS[k][1]}", "callback_data": f"fz|{k}|{fid}"} for k in ("c", "n")])
+    tail = "".join(f"\nDupă {h} h (ultimele 7 zile): {v['gone']} din {v['gone'] + v['active']} anunțuri nu mai erau active."
+                   for h, v in sorted(DBX.check_summary(days=7).items()) if v["gone"] + v["active"])
+    head = "🌙 Cele mai bune de azi. Ai fi sunat?\n\n" + "\n".join(lines) if best else "🌙 Azi nicio ofertă nu a trecut filtrele."
+    send(st, head + "\n\n" + activity_text(24) + ("" if len(best) >= 3 else near_text(24))
+         + (("\n" + tail + " E doar un indiciu, nu o dovadă de vânzare.") if tail else ""), {"inline_keyboard": rows} if rows else None)
     for line in rquality.encrypted_report(DBX, hours=24):
         log(line)
+
+
+def maybe_send_digest(st, cfg):
+    """Două mesaje la oră fixă, mereu: dimineața (după 8) ce s-a găsit peste noapte, seara (după 20) cele mai bune 3 cu vot."""
+    h = ro_hour()
+    if not DBX or st["settings"].get("pauza"):
+        return
+    if 8 <= h < 12 and st.get("morning_day") != today():
+        st["morning_day"] = today()
+        send(st, "☀️ Bună dimineața. " + activity_text(12) + near_text(12))
+    if h >= 20 and st.get("evening_day") != today():
+        st["evening_day"] = today()
+        send_evening(st)
 
 
 def listing_state(url):
@@ -1547,6 +1568,21 @@ def vehicle_comps(ad, pool):
         full = bool(ad.get("fuel") and c.get("fuel") and hp and ch)
         out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": "autovit.ro", "match": 0.85 if full else 0.6})
     return out
+
+
+def with_history(lst, idt, comps, ad, cfg, min_used=8, **kw):
+    """Analiza obișnuită; dacă are sub 8 comparabile, o reface adăugând istoricul propriu de anunțuri OLX."""
+    an = ranalyze.analyze(lst, comps, cfg=cfg, **kw)
+    if not DBX or an.estimate.used >= min_used or not idt.query:
+        return an
+    have = {c["url"] for c in comps}
+    extra = [c for c in DBX.history_comps(idt.query.split(), lst.id) if c["url"] not in have
+             and not is_junk({**c, "promoted": False}, {}, cfg.get("defaults", {}), False)]
+    extra = same_age(ad, extra, strict=False)
+    if not extra:
+        return an
+    an2 = ranalyze.analyze(lst, comps + extra, cfg=cfg, **kw)
+    return an2 if an2.estimate.used > an.estimate.used else an
 
 
 def dedupe_queue(queue):
@@ -1755,8 +1791,9 @@ def scan_once(cfg, st):
                 acfg = {**acfg, "scor": sc_c}
             if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
                 acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}
-            an = ranalyze.analyze(lst, comps, liquidity=search.get("cerere", "medie"), category=name, cfg=acfg,
-                                  query=search.get("q") or name, vehicle=vpool is not None)
+            kw = dict(liquidity=search.get("cerere", "medie"), category=name, query=search.get("q") or name)
+            an = (ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, **kw) if vpool is not None else
+                  ranalyze.analyze(lst, comps, cfg=acfg, **kw) if by_year else with_history(lst, idt, comps, ad, acfg, **kw))
             run["analyses"] += 1
             if not an.profit:
                 if DBX:

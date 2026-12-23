@@ -137,6 +137,45 @@ class DB:
         if analysis_id:
             self.c.execute("UPDATE deal_analyses SET alerted=1 WHERE id=?", (analysis_id,))
 
+    # ---------- istoricul propriu ca sursă de comparație ----------
+    def history_comps(self, words, exclude_id="", days=45, limit=300, now=None):
+        """Anunțuri OLX văzute deja, ale căror titluri conțin toate cuvintele modelului. Ultimul preț cerut, fără repostări."""
+        words = [w for w in words if len(w) >= 2][:6]
+        if not words:
+            return []
+        cut = int(now or time.time()) - days * 86400
+        sql = "SELECT id, url, title, last_price, last_seen FROM listings WHERE source='olx.ro' AND last_seen>=? AND id<>?"
+        rows = self.c.execute(sql + " AND title LIKE ?" * len(words) + " ORDER BY last_seen DESC LIMIT ?",
+                              (cut, exclude_id, *[f"%{w}%" for w in words], limit))
+        out, seen = [], set()
+        for r in rows:
+            k = (" ".join((r["title"] or "").lower().split()), round(r["last_price"] or 0))
+            if k in seen or not r["last_price"]:
+                continue
+            seen.add(k)
+            out.append({"url": r["url"], "title": r["title"], "price": r["last_price"], "source": "olx.ro", "year": ""})
+        return out
+
+    def near_misses(self, hours=12, n=3, now=None):
+        """Cele mai apropiate de prag: au preț de piață, n-au blocaje, dar n-au trecut. Câte una pe anunț."""
+        cut, out, seen = int(now or time.time()) - hours * 3600, [], set()
+        soft = ("scor sub", "ROI sub", "profit net sub", "încredere scăzută")
+        for r in self.c.execute("""SELECT a.listing_id, a.price, a.profit_net, a.roi, a.score, a.reasons, l.title, l.url
+               FROM deal_analyses a JOIN listings l ON l.id=a.listing_id
+               WHERE a.ts>=? AND a.passed=0 AND a.alerted=0 AND a.profit_net>0 AND l.alerted_price IS NULL
+               ORDER BY a.score DESC, a.profit_net DESC""", (cut,)):
+            why = json.loads(r["reasons"] or "[]")
+            if r["listing_id"] in seen or not why or not all(w.startswith(soft) for w in why):
+                continue
+            seen.add(r["listing_id"])
+            out.append({**dict(r), "why": why})
+        return out[:n]
+
+    def activity(self, hours=12, now=None):
+        r = self.c.execute("SELECT COUNT(*) s, SUM(new_listings) noi, SUM(alerts) al FROM scan_runs WHERE started>=? AND finished IS NOT NULL",
+                           (int(now or time.time()) - hours * 3600,)).fetchone()
+        return {"scanari": r["s"] or 0, "noi": r["noi"] or 0, "alerte": r["al"] or 0}
+
     # ---------- ce s-a întâmplat după alertă ----------
     def due_checks(self, limit=6, now=None):
         """Anunțuri alertate acum 24–48 h sau 72–120 h, încă neverificate în acea fereastră."""
