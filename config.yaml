@@ -23,7 +23,7 @@ defaults:
   # Căutare largă: anunțurile noi din categorii întregi, orice marcă (radar/wide.py)
   cautare_larga: true
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
-  piata_masini_pe_scanare: 30   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
+  piata_masini_pe_scanare: 45   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
   pagini_categorie: 3
   # Nivelul „🟡 de verificat”: profit și ROI bune, dar estimare nesigură. Separat de alertele sigure.
   de_verificat: {activ: true, max_pe_ora: 4, incredere_min: 0.3, comparabile_min: 3, scor_min: 50}
