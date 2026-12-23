@@ -31,6 +31,7 @@ from radar import compare
 from radar import crawler as rcrawl
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
+from radar import guard
 from radar import identify as rident
 from radar import public_feeds as rfeeds
 from radar import scoring as rscoring
@@ -2456,7 +2457,9 @@ def daemon(cfg, minutes):
     interval = int(cfg.get("defaults", {}).get("interval_minute", 20)) * 60
     next_scan = 0
     _PULSE["cfg"] = cfg
+    guard.start()
     while time.time() < end:
+        guard.beat()
         st = load_state()
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
         st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
@@ -2481,7 +2484,7 @@ def daemon(cfg, minutes):
                 log("Verificare/rezumat: eroare", e)
             save_state(st)
             git_save()
-            log(f"Gata: {n} alerte. Următoarea scanare în {interval // 60} minute.")
+            log(f"Gata: {n} alerte. Următoarea scanare în {interval // 60} minute. Memorie {guard.usage()[0]} MB, disc liber {guard.usage()[1]} GB.")
         else:
             t0 = time.time()
             try:
