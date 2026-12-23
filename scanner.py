@@ -2097,6 +2097,38 @@ def vehicle_pool(name, ads, now=None):
     return out
 
 
+AUTOVIT_FUEL = {"lpg": "petrol-lpg"}
+
+
+def car_market(cfg, name, ad, budget):
+    """Caută pe Autovit exact mașina asta (model, an sau cu unul mai veche, combustibil, putere ±12%). Rezultatul rămâne 3 zile."""
+    model = re.sub(r"^(OLX|Autovit) ", "", name)
+    slug_ = next((x["autovit"].split("?")[0] for x in cfg.get("autopilot", []) if x.get("autovit") and x.get("name") == "Autovit " + model), None)
+    if not slug_ or not vehicle.complete(ad):
+        return []
+    y, hp = _num(ad["year"]), _num(ad["hp"])
+    key = f"vehq:{slug_}:{y}:{ad['fuel']}:{round(hp / 5) * 5}"
+    if (hit := DBX.cache_get(key) if DBX else None) is not None:
+        return hit
+    if budget["left"] <= 0:
+        return []
+    f = lambda k, v: f"&search%5Bfilter_{k}%5D={v}"
+    url = (f"https://www.autovit.ro/autoturisme/{slug_}/de-la-{y - 1}?" + (f("float_year%3Ato", y).lstrip("&")) + f("enum_fuel_type", AUTOVIT_FUEL.get(ad["fuel"], ad["fuel"]))
+           + f("float_engine_power%3Afrom", int(hp * 0.88)) + f("float_engine_power%3Ato", round(hp * 1.12)))
+    if not allowed_by_robots(url):
+        return []
+    budget["left"] -= 1
+    try:
+        ads = [{k: a.get(k) for k in VEH_KEYS} for a in get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0))) if not is_junk(a, {}, cfg["defaults"], False)]
+    except Exception as e:
+        log(f"[mașini {model}] nu am putut citi piața:", type(e).__name__)
+        return []
+    if DBX:
+        DBX.cache_put(key, ads)
+    time.sleep(random.uniform(1.5, 2.5))
+    return ads
+
+
 def normalize_source(url):
     return (urlparse(url).netloc or "").lower().removeprefix("www.")
 
@@ -2428,7 +2460,8 @@ def scan_once(cfg, st):
                 continue
             # comparabile dintr-o căutare dedicată modelului (audit H1), cache 3 zile
             if vpool is not None:                 # mașini Autovit: după an, km, combustibil, putere, nu după titlu
-                comps = vehicle_comps(ad, vpool)
+                have = {x["url"] for x in vpool}
+                comps = vehicle_comps(ad, vpool + [x for x in car_market(cfg, name, ad, dedicated) if x["url"] not in have])
             else:
                 if idt.query and dedicated["left"] > 0:
                     comps += model_comparables(cfg, idt.query, dedicated)

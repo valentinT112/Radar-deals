@@ -64,3 +64,17 @@ def test_nimic_care_umfla_pretul():
     assert {c["price"] for c in scanner.vehicle_comps(me, pool)} == {30000, 29000, 31000}
     assert not v.comparable(k(1, 1, title="Dacia Sandero"), k(2, 1, title="Dacia Sandero Stepway"))
     assert not v.comparable(k(1, 1, gear=""), k(2, 1, gear="automata"))
+
+
+def test_piata_masinii_se_cauta_filtrat_o_data(bot, monkeypatch):  # noqa: F811
+    urls = []
+    monkeypatch.setattr(scanner, "fetch", lambda u: urls.append(u) or "")
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    monkeypatch.setattr(scanner.time, "sleep", lambda s: None)
+    monkeypatch.setattr(scanner, "get_listings", lambda h, u, e: [car(1, 38000), {**car(2, 100), "bad": "avariată"}])
+    cfg = {**CFG, "autopilot": [{"autovit": "skoda/octavia?x=1", "name": "Autovit Skoda Octavia"}]}
+    b = {"left": 1}
+    for _ in range(2):
+        assert [x["price"] for x in scanner.car_market(cfg, "OLX Skoda Octavia", car("me", 1), b)] == [38000]
+    assert len(urls) == 1 and "skoda/octavia/de-la-2014?" in urls[0] and "to%5D=2015" in urls[0] and "from%5D=132" in urls[0] and b["left"] == 0
+    assert scanner.car_market(cfg, "OLX Alta", car("me", 1), {"left": 1}) == []
