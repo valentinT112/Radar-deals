@@ -21,34 +21,74 @@ def test_reducere_afisata_filtre(tmp_path, monkeypatch):
     assert scanner.shop_key(row(5)) == "tp:1:p5" and scanner.shop_key({"_prog": "1", "unique_code": "z"}) == "tp:1:z"
 
 
-def test_mesajul_se_trimite_rar_si_fara_repetari(tmp_path, monkeypatch):
+def web(*rows):
+    return {"web": {"results": [{"url": f"https://www.{h}/p", "title": t, "schemas": [[{"offers": {"price": p, "priceCurrency": "RON"}}]]} for h, t, p in rows]}}
+
+
+def setup(tmp_path, monkeypatch, answer=None):
     monkeypatch.setattr(scanner, "DBX", DB(tmp_path / "r.db"))
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 12)
     sent = []
     monkeypatch.setattr(scanner, "send", lambda st, t, *a, **k: sent.append(t))
-    monkeypatch.setattr(scanner, "ro_hour", lambda: 12)
+    if answer:
+        monkeypatch.setenv("BRAVE_KEY", "x")
+        monkeypatch.setattr(scanner.mprice, "search", lambda key, title: answer(title))
+    else:
+        monkeypatch.delenv("BRAVE_KEY", raising=False)
+    return sent
+
+
+def test_fara_termen_de_comparatie_spune_neverificat(tmp_path, monkeypatch):
+    sent = setup(tmp_path, monkeypatch)
     st = {"settings": {}, "decl_pool": [offer(row(i), 600, 1000 + i) for i in range(6)]}
-    assert scanner.show_declared(st) == 3 and "neconfirmat" in sent[0]          # maximum 3 din același magazin
+    assert scanner.show_declared(st) == 3 and "Neverificate" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
     assert scanner.show_declared(st) == 0 and len(sent) == 1
-    st["decl_at"] = 0
-    scanner.show_declared(st)
-    assert len(st["decl_seen"]) == 3 and len(st["decl_pool"]) == 6             # rămân pentru canal
     monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
     assert scanner.show_declared({"settings": {}, "decl_pool": [offer(row(i), 600, 1000) for i in range(6)]}) == 0
 
 
-def test_canalul_roteste_magazinele(tmp_path, monkeypatch):
-    monkeypatch.setattr(scanner, "DBX", DB(tmp_path / "r.db"))
+def test_reducerea_se_judeca_dupa_alte_magazine(tmp_path, monkeypatch):
+    def answer(t):
+        c = scanner.mprice.code_of(t).upper()
+        return web(("emag.ro", f"Televizor TCL {c}", {"65C61KS": 2728, "55C61KS": 3000, "75C61KS": 6000}[c]), ("evomag.ro", f"TCL {c}", 1), ("price.ro", f"TCL {c}", 100))
+    sent = setup(tmp_path, monkeypatch, answer)
+    pool = [offer(row(i, title=f"Televizor TCL {m}, 164 cm"), p, o) for i, (m, p, o) in enumerate([("65C61KS", 2599, 5352), ("55C61KS", 2000, 3400), ("75C61KS", 4200, 7000), ("75C61KS", 4200, 7000)])]
+    st = {"settings": {}, "decl_pool": pool}
+    assert scanner.show_declared(st) == 2
+    assert "65C61KS" not in sent[0] and "33% sub" in sent[0] and "emag.ro" in sent[0] and "Neverificate" not in sent[0]
+    assert st["web_q"]["n"] == 3
+
+
+def test_canalul_doar_confirmate_si_prin_rotatie(tmp_path, monkeypatch):
+    setup(tmp_path, monkeypatch, lambda t: web(("emag.ro", t, 1000)))
     out = []
     monkeypatch.setattr(scanner, "post_channel", lambda st, t, **k: out.append((t, k)) or True)
     pub = {**PROG, "public": True}
-    pool = [offer(row(i, structured_image_urls=["https://cdn/x.jpg"]), 500, 1000, pub) for i in range(3)] + [offer(row(9), 700, 1000, {**pub, "name": "scule365.ro"}), offer(row(8), 100, 390)]
+    T = "Aparat ABC{}00X"
+    pool = [offer(row(i, title=T.format(i), structured_image_urls=["https://cdn/x.jpg"]), 500, 1000, pub) for i in range(3)] + [
+        offer(row(9, title="Aparat ABC900X"), 700, 1000, {**pub, "name": "scule365.ro"}), offer(row(8, title="Aparat ABC800X"), 100, 390),
+        offer(row(7, title="Aparat ABC700X"), 950, 1900, {**pub, "name": "alt.ro"})]
     st = {"decl_pool": pool}
-    for _ in range(3):
-        assert scanner.post_declared({}, st) == 1
-    shops = ["scule365" in t for t, _ in out]
-    assert shops.count(True) == 1 and shops[2] is False and shops[0] is False
-    assert out[0][1]["image"] == "https://cdn/x.jpg" and "#publicitate" in out[0][0] and "Vezi oferta" in out[0][0]
-    assert not any("model8" in t for t, _ in out)            # magazin fără acord pentru social: niciodată în canal
+    n = sum(scanner.post_declared({}, st) for _ in range(8))
+    text = " ".join(t for t, _ in out)
+    assert n == 4 and "scule365" in out[1][0] and "ABC800X" not in text and "ABC700X" not in text     # fără acord social; doar 5% sub piață
+    assert out[0][1]["image"] == "https://cdn/x.jpg" and "#publicitate" in out[0][0] and "50% sub" in out[0][0]
+    monkeypatch.delenv("BRAVE_KEY")
+    assert scanner.post_declared({}, {"decl_pool": [offer(row(1, title="Aparat ABC100X"), 500, 1000, pub)]}) == 0
+
+
+def test_verificarea_web_are_limita_si_suporta_erori(tmp_path, monkeypatch):
+    def boom(t):
+        raise OSError
+    setup(tmp_path, monkeypatch, boom)
+    st = {}
+    for i in range(6):
+        assert scanner.market_check(st, "Televizor TCL 65C61KS", 2000, "x.ro")["v"] == "necunoscut"
+    assert st["web_q"]["n"] == 3
+    monkeypatch.setattr(scanner.mprice, "search", lambda k, t: {})
+    st = {"web_q": {"d": scanner.today(), "n": scanner.WEB_CHECKS}}
+    scanner.market_check(st, "Televizor TCL 65C61KS", 2000, "x.ro")
+    assert st["web_q"]["n"] == scanner.WEB_CHECKS
 
 
 def test_titlul_cartii_vine_din_a_doua_ancora_sau_din_poza():

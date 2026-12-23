@@ -33,6 +33,7 @@ from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import guard
 from radar import identify as rident
+from radar import marketprice as mprice
 from radar import public_feeds as rfeeds
 from radar import scoring as rscoring
 from radar import shopdb
@@ -640,26 +641,81 @@ def declared_offer(x, prog, price, old, cond, link, min_drop=25):
     drop = round((1 - price / old) * 100)
     if not min_drop <= drop <= 75 or any("epuizat" in str(v).lower() for k, v in x.items() if k.startswith("custom_field")):
         return None
-    if prog.get("cat") and prog["cat"] not in tp2.PROFILE:
+    if prog.get("cat") and prog["cat"] not in tp2.PROFILE or mprice.SKIP.search(rident.norm_text(str(x["title"]))):
         return None
     seen = DBX.c.execute("SELECT hist FROM shop_products WHERE pid=?", (shop_key(x) + ("" if cond == "nou" else ":r"),)).fetchone() if DBX else None
     before = [p for _, p in json.loads(seen["hist"])[:-1]] if seen else []
     if before and price >= min(before):
         return None                                   # l-am văzut deja la prețul ăsta: „reducerea” nu e nouă
-    idt = rident.identify(str(x["title"]))
-    # întâi produse cu model clar, apoi reducerea și banii economisiți
-    score = drop + min(40, (old - price) / 25) + (25 if idt.identifiable and idt.codes and not idt.accessory else 0) + (10 if cond == "resigilat" else 0)
+    # întâi produse pe care le putem compara (cod de producător), apoi reducerea și banii economisiți
+    score = drop + min(40, (old - price) / 25) + (40 if mprice.checkable(str(x["title"])) else 0) + (10 if cond == "resigilat" else 0)
     return {"pid": shop_key(x), "t": str(x["title"])[:110], "p": round(price, 2), "o": round(old, 2), "d": drop, "s": prog["name"], "u": link, "c": cond,
             "k": round(score), "ts": int(time.time()), "pub": bool(prog.get("public")), "img": first_image(x)}
 
 
-def show_declared(st, per_shop=3, top=8, gap=5 * 3600):
-    """De cel mult 3–4 ori pe zi: cele mai bune reduceri afișate de magazine, fiecare o singură dată pe săptămână."""
+def local_offers(title, price, shop, ean=""):
+    """Același produs în celelalte magazine 2Performant, văzut în ultimele 3 zile."""
+    if not DBX:
+        return []
+    idt, code = rident.identify(title), mprice.code_of(title)
+    rows = shopdb.find(DBX, idt, ean, exclude="") if ean or idt.identifiable else []
+    if code:
+        rows += [{"title": r["title"], "price": r["price"], "shop": r["shop"], "state": r["state"] or "nou", "url": r["link"]} for r in DBX.c.execute(
+            "SELECT * FROM shop_products WHERE last_day>=? AND REPLACE(title,'-','') LIKE ? LIMIT 50", (shopdb.day() - 3, f"%{code}%"))]
+    me = mprice.shop_name(shop)
+    return [r for r in rows if mprice.shop_name(r["shop"]) != me and 0.4 * price <= r["price"] <= 8 * price and mprice.same(title, r["title"])]
+
+
+def market_check(st, title, price, shop, state="nou", ean="", web=True):
+    """Verdictul față de piață: „bun” (clar sub toți ceilalți), „slab” (altcineva are la fel sau mai ieftin), „necunoscut”."""
+    offers = local_offers(title, price, shop, ean)
+    v = mprice.judge(price, state, offers)
+    key = os.environ.get("BRAVE_KEY")
+    if v["v"] == "slab" or not (web and key and mprice.checkable(title)):
+        return v
+    q = st.setdefault("web_q", {})
+    if q.get("d") != today():
+        q.clear()
+        q["d"] = today()
+    if q.get("n", 0) >= WEB_CHECKS or q.get("err", 0) >= 3:        # 30 pe zi = sub pragul gratuit de 1.000 pe lună
+        return v
+    q["n"] = q.get("n", 0) + 1
+    try:
+        found = mprice.web_offers(mprice.search(key, title), title, price, shop)
+    except Exception as e:
+        q["err"] = q.get("err", 0) + 1
+        log("Preț piață: eroare", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
+        return v
+    q["ok"] = q.get("ok", 0) + bool(found)
+    return mprice.judge(price, state, offers + found)
+
+
+def judged(st, x, web=True):
+    """Verdictul se calculează o dată pe zi pentru fiecare ofertă din listă."""
+    m = x.get("mk") or {}
+    if m.get("v") in ("bun", "slab") or m.get("web") and time.time() - m["ts"] < 86400:
+        return m
+    x["mk"] = m = {**market_check(st, x["t"], x["p"], x["s"], x["c"], web=web), "web": bool(web and os.environ.get("BRAVE_KEY"))}
+    return m
+
+
+def market_line(m, state="nou"):
+    from html import escape
+    kind = "nou" if m["basis"] == "nou" else "resigilat"
+    return (f"✅ {m['save']}% sub cel mai mic preț {'pentru produsul nou ' if state == 'resigilat' and kind == 'nou' else ''}găsit în alt magazin: "
+            f"{fmt(m['ref'])} lei la <a href=\"{escape(m['url'])}\">{escape(m['shop'])}</a>")
+
+
+def show_declared(st, per_shop=3, top=6, gap=5 * 3600, unsure=3):
+    """Cele mai bune reduceri, judecate față de alte magazine. Cele fără termen de comparație stau separat, puține și fără laudă."""
+    from html import escape
     now = time.time()
     seen = st["decl_seen"] = {k: t for k, t in st.get("decl_seen", {}).items() if now - t < 7 * 86400}
-    best = {}
+    best, old = {}, {x["pid"]: x["mk"] for x in st.get("decl_pool", []) if x.get("mk")}
     for x in st.get("decl_pool", []):
         if now - x["ts"] < 86400:
+            if not x.get("mk") and x["pid"] in old and best.get(x["pid"], {}).get("p") == x["p"]:
+                x["mk"] = old[x["pid"]]
             best[x["pid"]] = x
     keep, per = [], {}
     for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 25 de magazin, ca toate să aibă loc
@@ -670,47 +726,70 @@ def show_declared(st, per_shop=3, top=8, gap=5 * 3600):
     pool = [x for x in keep if x["pid"] not in seen]
     if st["settings"].get("pauza") or not 8 <= ro_hour() <= 21 or now - st.get("decl_at", 0) < gap or len(pool) < 4:
         return 0
-    pick, shops, names = [], {}, set()
+    good, open_, shops, names, tried = [], [], {}, set(), 0
     for x in pool:
         n = " ".join(rident.norm_text(x["t"]).split()[:5])      # aceeași serie de produse: una singură în mesaj
-        if len(pick) >= top or shops.get(x["s"], 0) >= per_shop or n in names:
+        if shops.get(x["s"], 0) >= per_shop or n in names or len(good) >= top or tried >= 14:
             continue
-        better = cheaper_elsewhere({"pid": x["pid"], "title": x["t"], "price": x["p"], "state": x["c"]})
+        known = mprice.checkable(x["t"])
+        if not known and len(open_) >= unsure:
+            continue
+        tried += known
+        m = judged(st, x)
+        if m["v"] == "slab":
+            seen[x["pid"]] = now
+            continue
+        if m["v"] == "necunoscut" and len(open_) >= unsure:
+            continue
         seen[x["pid"]] = now
-        if better:
-            continue
         shops[x["s"]] = shops.get(x["s"], 0) + 1
         names.add(n)
-        pick.append(x)
-    if not pick:
+        (good if m["v"] == "bun" else open_).append(x)
+    if not good and not open_:
         return 0
-    from html import escape
     st["decl_at"] = int(now)
-    send(st, "🛍 <b>Reduceri la magazinele tale</b>\nPreț vechi declarat de magazin, încă neconfirmat de istoricul meu.\n\n" + "\n\n".join(
-        f"<b>-{x['d']}%</b> · {fmt(x['p'])} lei (de la {fmt(x['o'])})" + (" · 📦 resigilat" if x["c"] == "resigilat" else "")
-        + f"\n<a href=\"{escape(x['u'])}\">{escape(x['t'])}</a>\n🏬 {escape(x['s'])}" for x in pick), html=True)
-    return len(pick)
+    box = lambda x: " · 📦 resigilat" if x["c"] == "resigilat" else ""
+    link = lambda x: f"<a href=\"{escape(x['u'])}\">{escape(x['t'])}</a>\n🏬 {escape(mprice.shop_name(x['s']))}"
+    parts = []
+    if good:
+        parts.append("🛍 <b>Sub prețul din alte magazine</b>\n\n" + "\n\n".join(
+            f"<b>{fmt(x['p'])} lei</b>{box(x)}\n{link(x)}\n{market_line(x['mk'], x['c'])}" for x in sorted(good, key=lambda x: -x["mk"]["save"])))
+    if open_:
+        parts.append("❔ <b>Neverificate</b>\nMagazinul spune că e reducere, dar n-am găsit prețul în altă parte. Compară înainte să cumperi.\n\n" + "\n\n".join(
+            f"<b>{fmt(x['p'])} lei</b>{box(x)} · preț vechi după magazin: {fmt(x['o'])}\n{link(x)}\n🔎 <a href=\"{escape(mprice.google_link(x['t']))}\">Vezi prețurile pe Google</a>" for x in open_))
+    send(st, "\n\n".join(parts), html=True)
+    return len(good) + len(open_)
 
 
-def channel_card(title, price, old, disc, shop, link, cond="nou", paid=True):
+def channel_card(title, price, old, disc, shop, link, cond="nou", paid=True, market=None):
     """Postare scurtă pentru canal: linkul stă pe text, nu întins pe zece rânduri."""
     from html import escape
+    shop = mprice.shop_name(shop)
+    if market:
+        return (f"🔥 {escape(title)}" + ("\n📦 Produs resigilat" if cond == "resigilat" else "") + f"\n\n💰 <b>{price:.2f} lei</b>\n{market_line(market, cond)}"
+                + f"\n🏬 {escape(shop)}\n\n👉 <a href=\"{escape(link)}\">Vezi oferta</a>" + ("\n\n#publicitate – link de afiliat" if paid else ""))
     return (f"🔥 <b>-{disc}%</b> · {escape(title)}" + ("\n📦 Produs resigilat" if cond == "resigilat" else "")
             + f"\n\n💰 <b>{price:.2f} lei</b> (preț vechi afișat de magazin: {old:.2f} lei)\n🏬 {escape(shop)}\n\n👉 <a href=\"{escape(link)}\">Vezi oferta</a>"
             + ("\n\n#publicitate – link de afiliat" if paid else ""))
 
 
+WEB_CHECKS = 30
+
+
 def post_declared(cfg, st):
-    """O reducere pe postare, prin rotație: magazinul care nu a mai apărut de cel mai mult timp are prioritate."""
+    """O reducere pe postare, prin rotație între magazine. În canal ajung doar cele confirmate ca ieftine față de alte magazine."""
     seen, turn, now = st.setdefault("decl_ch", {}), st.setdefault("decl_turn", {}), time.time()
     for k in [k for k, t in seen.items() if now - t > 14 * 86400]:
         seen.pop(k)
     pool = [x for x in st.get("decl_pool", []) if x.get("pub") and x["pid"] not in seen and now - x["ts"] < 86400]
-    for x in sorted(pool, key=lambda x: (turn.get(x["s"], 0), -x["k"]))[:5]:
-        if cheaper_elsewhere({"pid": x["pid"], "title": x["t"], "price": x["p"], "state": x["c"]}):
-            seen[x["pid"]] = now
+    if now - st.get("ch_last", {}).get("reduceri", 0) < int(st.get("settings", {}).get("canal_pauza_min", 90)) * 60:
+        return 0                                             # nu consumăm verificări cât timp oricum nu putem posta
+    pool = [x for x in pool if mprice.checkable(x["t"]) and (x.get("mk") or {}).get("v") != "slab"]
+    pool.sort(key=lambda x: ((x.get("mk") or {}).get("v") != "bun", bool((x.get("mk") or {}).get("web")), turn.get(x["s"], 0), -x["k"]))
+    for x in pool[:4]:
+        if judged(st, x)["v"] != "bun":
             continue
-        if post_channel(st, channel_card(x["t"], x["p"], x["o"], x["d"], x["s"], x["u"], x["c"]), kind="reduceri", ref=x["u"], html=True, image=x.get("img", ""),
+        if post_channel(st, channel_card(x["t"], x["p"], x["o"], x["d"], x["s"], x["u"], x["c"], market=x["mk"]), kind="reduceri", ref=x["u"], html=True, image=x.get("img", ""),
                         daily_limit=int(cfg.get("defaults", {}).get("canal_reduceri_pe_zi", 9))):
             seen[x["pid"]] = turn[x["s"]] = now
             return 1
@@ -742,7 +821,8 @@ def cheaper_elsewhere(d):
 
 def queue_drop(st, d, public):
     """Scădere confirmată de istoric. Peste 70% e probabil o greșeală de preț: doar în privat, niciodată în canal."""
-    better = cheaper_elsewhere(d)
+    m = market_check(st, d["title"], d["price"], d["shop"], d.get("state", "nou"), d.get("ean", "")) if d["price"] >= 60 else {"v": "necunoscut"}
+    better = {"price": m["ref"], "shop": m["shop"]} if m["v"] == "slab" and m["ref"] <= d["price"] else cheaper_elsewhere(d)
     d = {**d, "public": bool(public and d["drop"] <= 70 and not better), "ts": int(time.time())}
     if better:
         d["better"] = f"{better['price']:.2f} lei la {better['shop']}"
@@ -798,7 +878,7 @@ def scan_2performant(cfg, st):
             log("2Performant promoții: eroare", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
         st["tp_promo_at"] = int(time.time())
     shop_resale(cfg, st, rows, state)
-    log(f"Reduceri afișate de magazine: {len(st.get('decl_pool', []))} în așteptare, {shown} trimise")
+    log(f"Reduceri afișate de magazine: {len(st.get('decl_pool', []))} în așteptare, {shown} trimise; verificări web azi {st.get('web_q', {}).get('n', 0)}, cu rezultat {st.get('web_q', {}).get('ok', 0)}" + ("" if os.environ.get("BRAVE_KEY") else " (fără cheie)"))
     log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite din {len({x['_prog'] for x in rows})} magazine"
         + (f"; feed-uri cu erori: {state['errors']}" if state.get("errors") else ""))
     return len(rows)
