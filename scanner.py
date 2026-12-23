@@ -738,7 +738,7 @@ def kind_of(title):
     return next((w for w in t.split() if len(w) > 3 and w.isalpha()), "altele"), 1
 
 
-def show_declared(st, per_shop=3, top=6, gap=2 * 3600, unsure=6, per_kind=2):
+def show_declared(st, per_shop=3, top=6, gap=55 * 60, unsure=6, per_kind=2):
     """Cele mai bune reduceri, judecate față de alte magazine. Cele fără termen de comparație stau separat, puține și fără laudă."""
     from html import escape
     now = time.time()
@@ -753,11 +753,11 @@ def show_declared(st, per_shop=3, top=6, gap=2 * 3600, unsure=6, per_kind=2):
                 x["mk"] = old[x["pid"]]
             best[x["pid"]] = x
     keep, per = [], {}
-    for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 25 nearătate de magazin, ca toate să aibă loc
+    for x in sorted(best.values(), key=lambda x: -x["k"]):         # cel mult 60 nearătate de magazin, ca toate să aibă loc
         per[x["s"]] = per.get(x["s"], 0) + (not shown_already(x))
-        if per[x["s"]] <= 25:
+        if per[x["s"]] <= 60:
             keep.append(x)
-    st["decl_pool"] = keep[:500]
+    st["decl_pool"] = keep[:900]
     pool = [x for x in keep if not shown_already(x)]
     last = set(st.get("decl_kinds", []))                           # ce a fost în mesajul trecut trece mai la urmă
     pool.sort(key=lambda x: (-kind_of(x["t"])[1], kind_of(x["t"])[0] in last, -x["k"]))
