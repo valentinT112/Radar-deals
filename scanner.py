@@ -624,6 +624,64 @@ def tp_client():
     return _TP["cli"]
 
 
+def shop_key(x):
+    """Cheie stabilă: codul produsului din magazin (prid). unique_code diferă de la o listă la alta pentru același produs."""
+    return f"tp:{x['_prog']}:" + (f"p{x['prid']}" if x.get("prid") else str(x.get("unique_code") or x.get("id")))
+
+
+def declared_offer(x, prog, price, old, cond, link, min_drop=25):
+    """Reducere afișată de magazin (preț vechi în listă). Nu e confirmată de istoricul nostru, deci se spune așa și rămâne în privat."""
+    if not old or price < 60 or not 0 < price < old or old - price < 40:
+        return None
+    drop = round((1 - price / old) * 100)
+    if not min_drop <= drop <= 75 or any("epuizat" in str(v).lower() for k, v in x.items() if k.startswith("custom_field")):
+        return None
+    if prog.get("cat") and prog["cat"] not in tp2.PROFILE:
+        return None
+    seen = DBX.c.execute("SELECT hist FROM shop_products WHERE pid=?", (shop_key(x) + ("" if cond == "nou" else ":r"),)).fetchone() if DBX else None
+    before = [p for _, p in json.loads(seen["hist"])[:-1]] if seen else []
+    if before and price >= min(before):
+        return None                                   # l-am văzut deja la prețul ăsta: „reducerea” nu e nouă
+    idt = rident.identify(str(x["title"]))
+    # întâi produse cu model clar, apoi reducerea și banii economisiți
+    score = drop + min(40, (old - price) / 25) + (25 if idt.identifiable and idt.codes and not idt.accessory else 0) + (10 if cond == "resigilat" else 0)
+    return {"pid": shop_key(x), "t": str(x["title"])[:110], "p": round(price, 2), "o": round(old, 2), "d": drop, "s": prog["name"], "u": link, "c": cond,
+            "k": round(score), "ts": int(time.time())}
+
+
+def show_declared(st, per_shop=3, top=8, gap=5 * 3600):
+    """De cel mult 3–4 ori pe zi: cele mai bune reduceri afișate de magazine, fiecare o singură dată pe săptămână."""
+    now = time.time()
+    seen = st["decl_seen"] = {k: t for k, t in st.get("decl_seen", {}).items() if now - t < 7 * 86400}
+    best = {}
+    for x in st.get("decl_pool", []):
+        if now - x["ts"] < 86400 and x["pid"] not in seen:
+            best[x["pid"]] = x
+    pool = st["decl_pool"] = sorted(best.values(), key=lambda x: -x["k"])[:120]
+    if st["settings"].get("pauza") or not 8 <= ro_hour() <= 21 or now - st.get("decl_at", 0) < gap or len(pool) < 4:
+        return 0
+    pick, shops, names = [], {}, set()
+    for x in pool:
+        n = " ".join(rident.norm_text(x["t"]).split()[:5])      # aceeași serie de produse: una singură în mesaj
+        if len(pick) >= top or shops.get(x["s"], 0) >= per_shop or n in names:
+            continue
+        better = cheaper_elsewhere({"pid": x["pid"], "title": x["t"], "price": x["p"], "state": x["c"]})
+        seen[x["pid"]] = now
+        if better:
+            continue
+        shops[x["s"]] = shops.get(x["s"], 0) + 1
+        names.add(n)
+        pick.append(x)
+    if not pick:
+        return 0
+    from html import escape
+    st["decl_at"] = int(now)
+    send(st, "🛍 <b>Reduceri la magazinele tale</b>\nPreț vechi declarat de magazin, încă neconfirmat de istoricul meu.\n\n" + "\n\n".join(
+        f"<b>-{x['d']}%</b> · {fmt(x['p'])} lei (de la {fmt(x['o'])})" + (" · 📦 resigilat" if x["c"] == "resigilat" else "")
+        + f"\n<a href=\"{escape(x['u'])}\">{escape(x['t'])}</a>\n🏬 {escape(x['s'])}" for x in pick), html=True)
+    return len(pick)
+
+
 def shop_state(x):
     """Starea unui produs din feed: titlul sau numele listei („Produse resigilate”)."""
     return "resigilat" if compare.RENEW.search(rident.norm_text(f"{x.get('title')} {x.get('_feed') or ''}")) else "nou"
@@ -681,10 +739,15 @@ def scan_2performant(cfg, st):
         price *= eur if prog["cur"] == "EUR" else 1
         link = tp2.quicklink(x["url"], state.get("aff") or cfg.get("afiliere", {}).get("cod", ""), prog["unique"])
         cond = shop_state(x)
-        d = shopdb.record(DBX, f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}" + ("" if cond == "nou" else ":r"), prog["name"], str(x["title"]), link,
+        d = shopdb.record(DBX, shop_key(x) + ("" if cond == "nou" else ":r"), prog["name"], str(x["title"]), link,
                           round(price, 2), str(x.get("gtin") or "").strip(), min_drop=drop_min, state=cond)
         if d:
             queue_drop(st, d, prog["public"])
+        old = rcrawl._num(x.get("old_price")) if x.get("old_price") not in (None, "", "None") else None
+        o = declared_offer(x, prog, price, old * (eur if prog["cur"] == "EUR" else 1) if old else None, cond, link)
+        if o and not d:
+            st.setdefault("decl_pool", []).append(o)
+    shown = show_declared(st)
     if new or not st.get("tp_promo_at") or time.time() - st["tp_promo_at"] > 12 * 3600:
         try:
             show_promotions(cfg, st, cli, state)
@@ -692,6 +755,7 @@ def scan_2performant(cfg, st):
             log("2Performant promoții: eroare", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
         st["tp_promo_at"] = int(time.time())
     shop_resale(cfg, st, rows, state)
+    log(f"Reduceri afișate de magazine: {len(st.get('decl_pool', []))} în așteptare, {shown} trimise")
     log(f"2Performant: {len(state['programs'])} magazine, {len(state.get('feeds', []))} feed-uri, {len(rows)} produse citite din {len({x['_prog'] for x in rows})} magazine"
         + (f"; feed-uri cu erori: {state['errors']}" if state.get("errors") else ""))
     return len(rows)
@@ -723,7 +787,7 @@ def shop_resale(cfg, st, rows, state, limit=80):
     eur, found, n = float(cfg["defaults"].get("eur_to_lei", 5.0)), [], 0
     for x in rows:
         prog, price = state["programs"].get(x["_prog"]), rcrawl._num(x.get("price"))
-        key = f"tp:{x['_prog']}:{x.get('unique_code') or x.get('id')}"
+        key = shop_key(x)
         if not prog or not price or n >= limit or DBX.looked_recently(key):
             continue
         price *= eur if prog["cur"] == "EUR" else 1

@@ -20,6 +20,10 @@ CREATE INDEX IF NOT EXISTS ix_crawl ON crawl_pages(site, next_day);
 def migrate(c):
     if "state" not in {r[1] for r in c.execute("PRAGMA table_info(shop_products)")}:
         c.execute("ALTER TABLE shop_products ADD COLUMN state TEXT DEFAULT 'nou'")
+    # cheile vechi (unique_code) numărau același produs o dată pentru fiecare listă; istoricul lor avea o singură zi
+    if c.execute("PRAGMA user_version").fetchone()[0] < 1:
+        c.execute("DELETE FROM shop_products WHERE pid LIKE 'tp:%' AND pid NOT LIKE 'tp:%:p%'")
+        c.execute("PRAGMA user_version = 1")
 
 
 def find(db, me, ean="", exclude="", days=3, now=None, limit=200):
