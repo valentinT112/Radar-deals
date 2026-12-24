@@ -3134,7 +3134,7 @@ def scan_executari(cfg, st, pages=8, show=5):
         out = sorted(wait.values(), key=lambda i: (rident.norm_text(i["county"]) != "arges", i["when"]))[:show]
     if out:
         t = "⚖️ <b>Executări silite</b>\n\n" + "\n\n".join(executari.line(i, fmt, exec_note(i)) for i in out) + (
-            "\n\n<blockquote expandable>Înainte să participi\nPrețul e doar cel de pornire. Citește publicația: sarcini, cine locuiește acolo, termenul și contul pentru garanție. Plătește garanția numai în contul din publicația oficială. "
+            "\n\n<blockquote expandable>Înainte să participi\nPrețul e doar cel de pornire. Citește publicația: data și ora exactă, sarcini, cine locuiește acolo, termenul și contul pentru garanție. Plătește garanția numai în contul din publicația oficială. "
             "La imobile, cere extras de carte funciară și întreabă un notar sau un avocat.</blockquote>")
         if auction_send(st, t, html=True) is not False:
             m["sent"] = now
