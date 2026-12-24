@@ -825,7 +825,7 @@ def kind_of(title):
     return next((w for w in t.split() if len(w) > 3 and w.isalpha()), "altele"), 1
 
 
-def show_declared(st, per_shop=2, top=4, gap=15 * 60, unsure=2, per_kind=2):
+def show_declared(st, per_shop=1, top=4, gap=15 * 60, unsure=3, per_kind=2):
     """Cele mai bune reduceri, judecate față de alte magazine. Cele fără termen de comparație stau separat, puține și fără laudă."""
     from html import escape
     now = time.time()
