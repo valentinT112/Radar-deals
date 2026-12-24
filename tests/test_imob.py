@@ -53,6 +53,17 @@ def test_acelasi_apartament_la_doua_agentii_nu_e_dovada(run):
 
 def test_terenuri_pe_metru(run):
     st, pages, sent, go = run
-    land = lambda i, e, mp=700: raw(i, e, mp, 709, "Albota", "Teren pentru casa", "utilitati", extravilan_interavilan="intravilan")
+    land = lambda i, e, mp=700, c="Albota": raw(i, e, mp, 709, c, "Teren pentru casa", "utilitati", extravilan_interavilan="intravilan")
     pages["teren"] = [land(f"t{i}", 28000 + i * 1000) for i in range(7)] + [land("bun", 15000)]
     assert go() == 1 and "Teren intravilan · 700 m²" in sent[0][0]
+
+
+def test_localitatea_din_titlu_bate_campul(run):
+    f = lambda t, c="Pitesti": (m.parse(raw(1, 40000, 700, 709, c, t, extravilan_interavilan="intravilan"), "teren") or {}).get("city")
+    assert f("Teren Smeura str Prunilor") == "Smeura" and f("Teren Pitesti Trivale") == "Pitesti" and f("Teren intre Pitesti si Bradu") == "Bradu" and f("Loturi de 500 mp") is None
+    st, pages, sent, go = run
+    land = lambda i, e, z="": raw(i, e, 700, 709, "Pitesti", "Teren casa " + z, "utilitati", extravilan_interavilan="intravilan")
+    pages["teren"] = [land(f"t{i}", 90000 + i * 1000) for i in range(9)] + [land("x", 45000)]
+    assert go() == 0                                                               # Pitești fără cartier: nu ghicim
+    pages["teren"] = [land(f"z{i}", 90000 + i * 1000, "Trivale") for i in range(9)] + [land("y", 45000, "Trivale"), land("y2", 45000, "Trivale")]
+    assert go() == 1

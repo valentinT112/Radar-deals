@@ -3110,7 +3110,16 @@ def scan_imob(cfg, st, per_scan=3):
         else:
             done.append(a["url"])
     sent = 0
-    for _, a, j, why in sorted(best, key=lambda x: -x[0])[:per_scan]:
+    # întâi apartamentele: acolo comparația e cea mai sigură; același anunț pus de două ori pleacă o singură dată
+    already = {(r[0], round(r[1]), round(r[2], -2)) for r in DBX.c.execute("SELECT kind, m, sent FROM imob WHERE sent IS NOT NULL")}
+    for _, a, j, why in sorted(best, key=lambda x: (x[1]["kind"] != "ap", -x[0])):
+        k = (a["kind"], round(a["m"]), round(a["eur"], -2))
+        if k in already:
+            done.append(a["url"])
+            continue
+        if sent >= per_scan:
+            break
+        already.add(k)
         if send(st, imob.card(a, j, why, fmt), html=True, topic="imob", preview=a["url"]) is False:
             break
         DBX.c.execute("UPDATE imob SET ev=1, sent=? WHERE url=?", (a["eur"], a["url"]))

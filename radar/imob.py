@@ -15,8 +15,15 @@ ZONES = [(n, re.compile(rf"\b(?:{rx})\b")) for n, rx in [
     ("Trivale", "trivale"), ("Găvana", r"gavana(?: ?[123])?"), ("Prundu", "prundu"), ("Craiovei", "craiovei"), ("Exercițiu", "exercitiu"), ("Banat", "banat"), ("Tudor Vladimirescu", "tudor vladimirescu"),
     ("Războieni", "razboieni"), ("Frații Golești", "fratii golesti"), ("Negru Vodă", "negru voda"), ("Popa Șapcă", "popa sapca"), ("Nord", "nord"), ("Calea București", "calea bucuresti"), ("Ultracentral", "ultracentral"),
     ("Robea", "robea"), ("Visoi", "visoi"), ("Grui", "grui")]]
+# mulți pun „Pitești” la un teren din Smeura sau la un apartament din Ștefănești: localitatea din titlu bate câmpul
+PLACES = [(n, re.compile(rf"\b(?:{rx})\b")) for n, rx in [
+    ("Smeura", "smeura"), ("Budeasa", "budeasa"), ("Bradu", "bradu"), ("Geamăna", "geamana"), ("Albota", "albota"), ("Mărăcineni", "maracineni"), ("Ștefănești", "stefanesti|valea mare"), ("Bascov", "bascov"), ("Micești", "micesti|purcareni"),
+    ("Moșoaia", "mosoaia|hintesti"), ("Băiculești", "baiculesti|manicesti"), ("Merișani", "merisani"), ("Oarja", "oarja"), ("Clucereasa", "clucereasa"), ("Țițești", "titesti|bucsenesti"), ("Colibași", "colibasi"), ("Călinești", "calinesti"),
+    ("Topoloveni", "topoloveni"), ("Turcești", "turcesti"), ("Costești", "costesti"), ("Cotmeana", "cotmeana"), ("Rucăr", "rucar"), ("Dâmbovicioara", "dambovicioara"), ("Schitu Golești", "schitu golesti"), ("Bughea", "bughea"), ("Mioveni", "mioveni"),
+    ("Câmpulung", "campulung"), ("Curtea de Argeș", "curtea de arges")]]
 BAD = re.compile(r"\b(cota ?(?:parte|indiviza)|uzufruct|nuda proprietate|licitati\w*|executare silita|cumpar|caut|inchiri\w*|schimb (?:doar|numai)|cesiune|apartamente disponibile|pret(?:uri)? (?:de la|incepand)|incepand (?:de la|cu)|"
                  r"demisol|subsol|mansard\w*|garaj|fara acte|neintabulat|camin(?:ul)? de nefamilisti|fost camin)\b")
+MANY = re.compile(r"\b(apartamente|garsoniere|terenuri|loturi|parcele)\b")     # anunț pentru mai multe: prețul e „de la”
 FREE_LAND = re.compile(r"\b(extravilan|padure|arabil|lot(?:uri)? (?:de la|intre)|parcele|cota|licitati\w*|concesiun\w*|inchiri\w*|schimb (?:doar|numai))\b")
 SCHEMA = """CREATE TABLE IF NOT EXISTS imob(url TEXT PRIMARY KEY, kind TEXT, city TEXT, zone TEXT, rooms INTEGER, m REAL, eur REAL, ppm REAL, era TEXT, floor TEXT, plan TEXT, biz INTEGER, title TEXT,
   warn TEXT, was REAL, ts INTEGER, first INTEGER, ev INTEGER DEFAULT 0, sent REAL);
@@ -47,12 +54,19 @@ def parse(a: dict, kind: str) -> dict | None:
         eur = eur / 5.1
     if not eur or not m or not city or not str(a.get("url") or "").startswith("https://www.olx.ro/"):
         return None
+    if MANY.search(t):
+        return None
+    spot = [n for n, rx in PLACES if rx.search(t)]
+    if len(spot) > 1:
+        spot = [n for n in spot if norm_text(n) != norm_text(city)]
+    if spot and norm_text(spot[0]) != norm_text(city):
+        city = spot[0]
     both = t + " . " + d
     out = {"url": a["url"].split("?")[0], "kind": kind, "city": city, "title": title[:140], "biz": int(bool(a.get("isBusiness"))), "floor": str(p.get("floor") or ""), "plan": str(p.get("compartimentare") or ""),
            "era": {"inainte-de-1977": "vechi", "1977-1990": "vechi", "1990-2000": "vechi", "dupa-2000": "nou"}.get(p.get("constructie"), ""), "rooms": 0, "zone": "", "warn": ""}
     if kind == "ap":
         rooms = ROOMS.get((a.get("category") or {}).get("id"))
-        if not rooms or not 15 <= m <= 250 or eur < 8000 or BAD.search(t) or BAD.search(d[:1200]):
+        if not rooms or not 15 <= m <= 250 or eur < 8000 or p.get("floor") in ("mansarda", "demisol") or BAD.search(t) or BAD.search(d[:1200]):
             return None
         if not out["era"] and re.search(r"\b(bloc nou|constructie noua|constructie 20[12]\d|bloc(?:ul)? (?:din )?20[012]\d|ansamblu)\b", both):
             out["era"] = "nou"
@@ -66,6 +80,8 @@ def parse(a: dict, kind: str) -> dict | None:
             eur = eur * m
         if eur < 1500:
             return None
+        hit = [n for n, rx in ZONES if rx.search(t)] or [n for n, rx in ZONES if rx.search(d[:500])]
+        out["zone"] = hit[0] if len(hit) == 1 else ""
     out.update(m=float(m), eur=round(eur), ppm=round(eur / m, 1))
     return out
 
@@ -88,7 +104,7 @@ def similar(a: dict, c: dict) -> bool:
     if c["url"] == a["url"] or c["kind"] != a["kind"] or c["city"] != a["city"] or abs(c["m"] - a["m"]) < 0.5 and abs(c["eur"] - a["eur"]) < 0.03 * a["eur"]:
         return False                                       # același apartament pus de două agenții nu e o dovadă în plus
     if a["kind"] == "teren":
-        return 0.4 * a["m"] <= c["m"] <= 2.5 * a["m"]
+        return 0.5 * a["m"] <= c["m"] <= 2 * a["m"]
     if c["rooms"] != a["rooms"] or not 0.8 * a["m"] <= c["m"] <= 1.25 * a["m"]:
         return False
     return c["era"] == a["era"] or c["era"] != "nou" and a["era"] != "nou"        # un bloc nou nu ridică prețul unuia vechi
@@ -106,6 +122,8 @@ def judge(db, a: dict, days=45, now=None) -> dict | None:
             comps.append(c)
     near = [c for c in comps if a["zone"] and c["zone"] == a["zone"]]
     use, where = (near, f"{a['city']}, {a['zone']}") if len(near) >= 6 else (comps, a["city"])
+    if a["kind"] == "teren" and a["city"] == "Pitesti" and use is not near:
+        return None                                        # în Pitești un teren valorează 30 sau 300 €/m² după cartier
     if len(use) < (6 if a["kind"] == "ap" else 5):
         return None
     med = statistics.median(c["ppm"] for c in use)
@@ -115,7 +133,7 @@ def judge(db, a: dict, days=45, now=None) -> dict | None:
 
 def good(a: dict, j: dict) -> str:
     """„chilipir”, „ieftinit” sau "". Sub 45% (apartamente) sau 30% (terenuri) din piață e aproape sigur altceva: acte, cotă, țeapă."""
-    if j["below"] > (55 if a["kind"] == "ap" else 70):
+    if j["below"] > (50 if a["kind"] == "ap" else 60):
         return ""
     if j["below"] >= (18 if a["kind"] == "ap" else 35):
         return "chilipir"
