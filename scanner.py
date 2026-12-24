@@ -39,6 +39,7 @@ from radar import marketprice as mprice
 from radar import moto
 from radar import newsletter
 from radar import repair
+from radar import topics
 from radar import vehicle
 from radar import wide
 from radar import profitshare
@@ -366,7 +367,17 @@ def build_url(search, settings):
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 
 
+_TOPICS = {"on": None}        # subiectele din chatul privat; se verifică o dată pe pornire
+_REPLY = {"thread": None}     # răspunsul la o comandă rămâne în subiectul în care ai scris-o
+
+
 def tg(method, **data):
+    if method == "sendMessage" and _REPLY["thread"] and "message_thread_id" not in data and not str(data.get("chat_id", "")).startswith("-"):
+        data["message_thread_id"] = _REPLY["thread"]
+    return _tg(method, **data)
+
+
+def _tg(method, **data):
     """Apel Telegram cu reîncercare: 3 încercări la erori de rețea, respectă „retry_after” la limitare (429)."""
     if not TOKEN:
         return {}
@@ -391,7 +402,26 @@ def tg(method, **data):
     return {}
 
 
-def send(st, text, buttons=None, html=False):
+
+
+def topic_id(st, key):
+    """Numărul subiectului din chatul privat; None când subiectele sunt oprite, iar mesajul merge ca înainte."""
+    if _TOPICS["on"] is None:
+        _TOPICS["on"] = bool((tg("getMe").get("result") or {}).get("has_topics_enabled"))
+    chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
+    if not _TOPICS["on"] or not chat or key not in topics.TOPICS:
+        return None
+    ids = st.setdefault("topics", {})
+    if key not in ids:
+        name, color = topics.TOPICS[key]
+        r = tg("createForumTopic", chat_id=chat, name=name, icon_color=color)
+        if not r.get("ok"):
+            return None
+        ids[key] = r["result"]["message_thread_id"]
+    return ids[key]
+
+
+def send(st, text, buttons=None, html=False, topic="rezumat", preview=""):
     chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     if not TOKEN or not chat:
         log("(Telegram nesetat) " + text.replace("\n", " | "))
@@ -399,9 +429,51 @@ def send(st, text, buttons=None, html=False):
     data = {"chat_id": chat, "text": text[:4000], "disable_web_page_preview": False}
     if html:        # nu tăiem textul: s-ar putea rupe un tag, iar Telegram ar refuza mesajul
         data.update(text=text, parse_mode="HTML", disable_web_page_preview=True)
+    if preview:
+        data.pop("disable_web_page_preview")
+        data["link_preview_options"] = {"url": preview, "prefer_small_media": True}
     if buttons:
         data["reply_markup"] = buttons
+    if not 8 <= ro_hour() <= 22:
+        data["disable_notification"] = True            # noaptea alerta ajunge fără sunet
+    if (th := topic_id(st, topic)) is not None:
+        r = tg("sendMessage", **data, message_thread_id=th)
+        if r.get("ok") or not re.search(r"thread|topic", str(r.get("description") or ""), re.I):
+            return bool(r.get("ok"))
+        st["topics"].pop(topic, None)                  # subiectul a fost șters: îl refacem o dată
+        if (th := topic_id(st, topic)) is not None:
+            data["message_thread_id"] = th
     return bool(tg("sendMessage", **data).get("ok"))
+
+
+def shop_send(st, text, *a, **k):
+    return send(st, text, *a, **{"topic": "magazine", **k})
+
+
+def auction_send(st, text, *a, **k):
+    return send(st, text, *a, **{"topic": "licitatii", **k})
+
+
+def send_deal(st, text, meta):
+    """Alertă de anunț: varianta scurtă, în subiectul ei. Dacă nu se poate scurta, pleacă textul întreg."""
+    where = topics.of(meta.get("n", ""), meta.get("t", ""))
+    short = topics.card(text, meta)
+    if short:
+        r = send(st, short, deal_buttons(st, meta), html=True, topic=where, preview=meta.get("u", ""))
+        if r is not False:
+            return r
+    return send(st, text, deal_buttons(st, meta), topic=where)
+
+
+def welcome_topics(st):
+    """O singură dată: face toate subiectele și explică pe scurt."""
+    if st.get("topics_intro") or topic_id(st, "rezumat") is None:
+        return
+    for k in topics.TOPICS:
+        topic_id(st, k)
+    st["topics_intro"] = True
+    send(st, "🗂 <b>De acum ofertele vin pe categorii</b>\n\n" + "\n".join(n for n, _ in topics.TOPICS.values()) + "\n\n🟢 Bună: calculul e sigur.\n🟡 De verificat: am mai puține anunțuri de comparat.\n\n"
+         "Alertele sunt scurte. Apasă pe „Cum am calculat” ca să vezi detaliile.\nPoți opri sunetul la orice categorie: ții apăsat pe ea și alegi Mute. Între 23 și 8 alertele vin fără sunet.", html=True)
 
 
 def send_document(chat, filename, content: bytes, caption=""):
@@ -409,7 +481,7 @@ def send_document(chat, filename, content: bytes, caption=""):
         return {}
     try:
         return requests.post(f"https://api.telegram.org/bot{TOKEN}/sendDocument", timeout=60,
-                             data={"chat_id": chat, "caption": caption[:1000]},
+                             data={"chat_id": chat, "caption": caption[:1000], **({"message_thread_id": _REPLY["thread"]} if _REPLY["thread"] else {})},
                              files={"document": (filename, content, "text/html")}).json()
     except Exception as e:
         log("Eroare Telegram document:", e)
@@ -811,7 +883,7 @@ def show_declared(st, per_shop=3, top=6, gap=55 * 60, unsure=6, per_kind=2):
     if open_:
         parts.append("❔ <b>Neverificate</b>\nMagazinul spune că e reducere, dar n-am găsit prețul în altă parte. Compară înainte să cumperi.\n\n" + "\n\n".join(
             f"<b>{fmt(x['p'])} lei</b>{box(x)} · preț vechi după magazin: {fmt(x['o'])}\n{link(x)}\n🔎 <a href=\"{escape(mprice.google_link(x.get('f') or x['t']))}\">Vezi prețurile pe Google</a>" for x in open_))
-    if send(st, "\n\n".join(parts), html=True) is False:
+    if shop_send(st, "\n\n".join(parts), html=True) is False:
         return 0                                                   # netrimis: rămân în așteptare pentru scanarea următoare
     st["decl_at"], st["decl_kinds"] = int(now), list(kinds)
     seen.update({x["pid"]: [now, x["p"]] for x in good + open_})
@@ -954,7 +1026,7 @@ def show_promotions(cfg, st, cli, state):
     log(f"2Performant: {len(new)} promoții noi")
     if new and not st["settings"].get("pauza"):
         from html import escape
-        send(st, "🏷 <b>Promoții active la magazinele tale</b>\n" + "\n".join(
+        shop_send(st, "🏷 <b>Promoții active la magazinele tale</b>\n" + "\n".join(
             f"• <a href=\"{escape(p['url'])}\">{escape(p['name'])}</a> – {escape(prog['name'])}" + (f", până la {p['to'][8:10]}.{p['to'][5:7]}" if len(p["to"]) == 10 else "")
             for p, prog, _ in new[:12]), html=True)
     st["promo_queue"] = (st.get("promo_queue", []) + [{"t": p["name"], "s": prog["name"], "u": link, "to": p["to"]} for p, prog, link in new if prog["public"]])[-20:]
@@ -987,7 +1059,7 @@ def shop_resale(cfg, st, rows, state, limit=80):
             aid = DBX.save_analysis(lst.id, "Magazine", "Magazine", lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
             found.append(alert_item(lst, an, "Magazine", aid, cfg, note=f"🏬 Produs {cond.upper()} din magazin, sub prețul de revânzare de pe OLX pentru aceeași stare.", shop=prog["name"]))
     for _, _, text, meta in sorted(found, key=lambda q: -q[0])[:2]:
-        send(st, text, deal_buttons(st, meta))
+        send_deal(st, text, meta)
         DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
     return len(found)
 
@@ -1029,7 +1101,7 @@ def publish_drops(cfg, st):
     if fresh and not st["settings"].get("pauza"):
         for d in fresh:
             d["priv"] = True
-        send(st, "🛍 Reduceri confirmate de istoric\n\n" + "\n\n".join(("⚠️ Posibilă greșeală de preț\n" if d["drop"] > 70 else "") + line(d) for d in fresh))
+        shop_send(st, "🛍 Reduceri confirmate de istoric\n\n" + "\n\n".join(("⚠️ Posibilă greșeală de preț\n" if d["drop"] > 70 else "") + line(d) for d in fresh))
     pq = st.get("promo_queue", [])
     if pq and post_channel(st, f"🏷 {pq[0]['t']}\n🏬 {pq[0]['s']}" + (f"\n⏳ până la {pq[0]['to'][8:10]}.{pq[0]['to'][5:7]}" if len(pq[0]["to"]) == 10 else "")
                            + f"\n👉 {pq[0]['u']}\n\n#publicitate – link de afiliat", kind="promo", ref=pq[0]["u"], daily_limit=3):
@@ -1049,7 +1121,7 @@ def scan_public(st):
         st["rss_day"] = today()
         t = rfeeds.digest(state)
         if t:
-            send(st, t, html=True)
+            shop_send(st, t, html=True)
 
 
 def scan_auto_sources(cfg, st):
@@ -1698,7 +1770,7 @@ def scan_eu_auctions(cfg, st, now=None):
             aid = DBX.save_analysis(lst.id, "licitatii UE", "Licitații UE", lst.price, est, pr, an.score,
                                     rscoring.merge(ec.get("scor"))["versiune"])
             DBX.mark_alerted(lst.id, lst.price, aid)
-        send(st, text, deal_buttons(st, {"n": "Licitații UE", "l": lst.id, "a": aid, "t": l["title"][:60], "p": round(lst.price),
+        auction_send(st, text, deal_buttons(st, {"n": "Licitații UE", "l": lst.id, "a": aid, "t": l["title"][:60], "p": round(lst.price),
                                          "u": l["url"], "r": est.conservative, "pr": pr.profit_net}))
         alerted[l["id"]] = {"end": l["end"], "bid": l["bid_eur"]}
         sent += 1
@@ -1881,6 +1953,13 @@ def handle_command(st, cfg, text):
 
 
 def process_updates(st, cfg):
+    try:
+        return _process_updates(st, cfg)
+    finally:
+        _REPLY["thread"] = None
+
+
+def _process_updates(st, cfg):
     if not TOKEN:
         return
     r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0, allowed_updates=["message", "my_chat_member", "callback_query"])
@@ -1916,6 +1995,7 @@ def process_updates(st, cfg):
             log("Proprietar Telegram setat.")
         if chat != str(owner):
             continue  # ignorăm pe oricine altcineva
+        _REPLY["thread"] = msg.get("message_thread_id")
         text = (msg.get("text") or "").strip()
         doc = msg.get("document")
         cap = (msg.get("caption") or "").strip()
@@ -2778,13 +2858,13 @@ def scan_once(cfg, st):
                     continue
                 new_alerts += 1
                 alerts += 1
-                send(st, f"🏛 {name} – anunț nou\n{ad['title']}\n💰 preț de pornire {fmt(ad['price'])} lei\n"
+                auction_send(st, f"🏛 {name} – anunț nou\n{ad['title']}\n💰 preț de pornire {fmt(ad['price'])} lei\n"
                          "Lipește-l în Radar Revânzare ca să vezi cât valorează.\n" + ad["url"])
 
                 continue
             if search["kind"] == "signal":
                 alerts += 1
-                send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}")
+                send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}", topic=topics.of("", ad["title"]))
                 continue
             grp = group_of(ad) if grouped else ""
             ref = ymed.get(grp) if grouped else median
@@ -2900,7 +2980,7 @@ def scan_once(cfg, st):
                 text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
         if meta.get("v"):
             (fixes if rep else tier2).append(time.time())
-        if send(st, text, deal_buttons(st, meta)) is False:
+        if send_deal(st, text, meta) is False:
             log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
             retry.append([score, nm, text, meta, time.time()])
             continue
@@ -3059,7 +3139,7 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
     parts = (["💸 <b>Bune de revândut</b>\nCostă mai puțin decât se cere pe OLX. Verifică prețul în magazin înainte.\n\n" + "\n\n".join(good)] if good else []) + (
         ["🛒 <b>Alese de comunitatea Dealster</b>\n\n" + "\n\n".join(sorted(rest, key=lambda s: "✅" not in s))] if rest else [])
     if parts and not st["settings"].get("pauza"):
-        send(st, "\n\n".join(parts), html=True)
+        shop_send(st, "\n\n".join(parts), html=True)
     return len(good) + len(rest)
 
 
@@ -3105,7 +3185,7 @@ def scan_scade(cfg, st, every=3600, cats=3):
     log(f"Resigilate: {got} citite, {new} noi cu model clar, {known} comparate cu OLX, {len(good)} sub prețul de pe OLX.")
     if good and not st["settings"].get("pauza"):
         good.sort(key=lambda g: -g[0])
-        send(st, "📦 <b>Resigilate sub prețul de pe OLX</b>\nDe obicei e o singură bucată: verifică repede stocul, starea și garanția.\n\n" + "\n\n".join(g[1] for g in good[:8]), html=True)
+        shop_send(st, "📦 <b>Resigilate sub prețul de pe OLX</b>\nDe obicei e o singură bucată: verifică repede stocul, starea și garanția.\n\n" + "\n\n".join(g[1] for g in good[:8]), html=True)
     return len(good)
 
 
@@ -3149,7 +3229,7 @@ def scan_newsletters(cfg, st, every=3600):
         if rows or n["codes"]:
             lines.append(f"🏬 {n['shop']}" + (f" · cod: {', '.join(n['codes'])}" if n["codes"] else "") + ("\n" + "\n".join(rows[:5]) if rows else f"\n{n['subject']}"))
     if lines and not st["settings"].get("pauza"):
-        send(st, ("📬 DIN NEWSLETTERE\nPrețul vechi e cel scris de magazin. ✅ = verificat cu alt magazin.\n\n" + "\n\n".join(lines[:8]))[:4000])
+        shop_send(st, ("📬 DIN NEWSLETTERE\nPrețul vechi e cel scris de magazin. ✅ = verificat cu alt magazin.\n\n" + "\n\n".join(lines[:8]))[:4000])
     return len(lines)
 
 
@@ -3267,6 +3347,7 @@ def daemon(cfg, minutes):
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
         st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
         safe("Comenzi", process_updates, st, cfg)
+        safe("Categorii Telegram", welcome_topics, st)
         if time.time() >= next_scan:
             next_scan = time.time() + interval
             update_eur_rate(st)

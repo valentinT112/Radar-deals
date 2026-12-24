@@ -218,7 +218,7 @@ def test_second_tier_de_verificat(bot, active, expected):
     a = alerts(sent)
     assert len(a) == expected
     if expected:
-        assert a[0]["text"].startswith("🟡 DE VERIFICAT")
+        assert a[0]["text"].startswith("🟡 De verificat")
 
 
 def test_second_tier_never_with_blockers_or_bad_profit():

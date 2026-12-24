@@ -42,3 +42,7 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 **Limite:**
 - max. 15 alerte pe scanare, 2 pe același produs și 20 pe oră (`/setari ora 10`);
 - canalul public primește doar surse care permit publicarea (insolvență, magazine, feed-uri), niciodată OLX/Autovit.
+
+## Categorii în chatul privat (24.12.2026)
+Botul folosește subiectele Telegram (topics) din chatul privat: 12 categorii, create singure la pornire (`radar/topics.py`). Alertele sunt scurte, iar calculul stă pliat sub „Cum am calculat”.
+Între 23 și 8 mesajele vin fără sunet. Dacă subiectele sunt oprite din BotFather, mesajele merg toate la un loc, ca înainte.
