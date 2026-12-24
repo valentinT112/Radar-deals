@@ -33,6 +33,7 @@ from radar import crawler as rcrawl
 from radar import dealster
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
+from radar import executari
 from radar import guard
 from radar import identify as rident
 from radar import imob
@@ -3071,6 +3072,79 @@ def safe(name, fn, *args):
         return None
 
 
+def exec_note(i):
+    """Pentru un teren intravilan cu suprafață cunoscută: cât se cere pe OLX în aceeași localitate."""
+    if i["cat"] != "LND" or i["land"] != "URBAN" or not re.fullmatch(r"\d+", i["m"]) or not int(i["m"]):
+        return ""
+    rows = [r[0] for r in DBX.c.execute("SELECT ppm, city FROM imob WHERE kind='teren' AND ts>?", (int(time.time()) - 45 * 86400,)) if rident.norm_text(r[1]) == rident.norm_text(i["city"])]
+    if len(rows) < 5:
+        return ""
+    mine = i["price"] / float(DBX_EUR["v"]) / int(i["m"])
+    return f"📊 {mine:.0f} €/m² · pe OLX, în localitate, se cere ~{statistics.median(rows):.0f} €/m² ({len(rows)} anunțuri)"
+
+
+DBX_EUR = {"v": 5.1}
+
+
+def scan_executari(cfg, st, pages=8, show=5):
+    """Registrul public al executorilor: câteva pagini pe scanare, pe rând, și căutarea „Arges” o dată pe oră."""
+    if not DBX or not cfg["defaults"].get("executari") or not allowed_by_robots(executari.API):
+        return 0
+    DBX_EUR["v"] = float(cfg["defaults"].get("eur_to_lei", 5.1))
+    m, health, now = st.setdefault("exec", {}), Health(st), time.time()
+    if not health.allowed("executari"):
+        return 0
+    seen, wait, got = m.setdefault("seen", {}), m.setdefault("wait", {}), 0
+    jobs = [{"page": (m.get("page", 0) + k) % 90} for k in range(pages)]
+    if now - m.get("ag", 0) > 3600:
+        m["ag"] = now
+        jobs += [{"searchText": "Arges", "page": k} for k in range(4)]
+    for q in jobs:
+        try:
+            r = requests.get(executari.API, params={"pageSize": executari.SIZE, **q}, headers={"User-Agent": UA, "Accept": "application/json"}, timeout=20)
+            r.raise_for_status()
+            r.encoding = "utf-8"
+            d = r.json()
+        except (requests.RequestException, ValueError) as e:
+            health.failure("executari", type(e).__name__)
+            log("Executări: nu am putut citi", type(e).__name__)
+            break
+        rows = d.get("entries") or []
+        got += len(rows)
+        for i in filter(None, map(executari.item, rows)):
+            old = seen.get(i["key"])
+            if not executari.wanted(i) or old and i["price"] > 0.95 * old[0]:
+                continue
+            wait[i["key"]] = {**i, **({"was": old[0]} if old else {})}
+        if "searchText" not in q:
+            m["page"] = 0 if not rows or (q["page"] + 1) * executari.SIZE >= int(d.get("totalCount") or 0) else q["page"] + 1
+            if not m["page"]:
+                break
+        pulse(st)
+        time.sleep(random.uniform(1.5, 2.5))
+    else:
+        health.success("executari", got)
+    for k in [k for k, i in wait.items() if not executari.wanted(i)]:
+        del wait[k]
+    for k in [k for k, v in seen.items() if now - v[1] > 120 * 86400]:
+        del seen[k]
+    out = []
+    if 8 <= ro_hour() <= 21 and now - m.get("sent", 0) > 3500 and not st["settings"].get("pauza"):
+        # Argeșul întâi, apoi licitațiile cele mai apropiate
+        out = sorted(wait.values(), key=lambda i: (rident.norm_text(i["county"]) != "arges", i["when"]))[:show]
+    if out:
+        t = "⚖️ <b>Executări silite</b>\n\n" + "\n\n".join(executari.line(i, fmt, exec_note(i)) for i in out) + (
+            "\n\n<blockquote expandable>Înainte să participi\nPrețul e doar cel de pornire. Citește publicația: sarcini, cine locuiește acolo, termenul și contul pentru garanție. Plătește garanția numai în contul din publicația oficială. "
+            "La imobile, cere extras de carte funciară și întreabă un notar sau un avocat.</blockquote>")
+        if auction_send(st, t, html=True) is not False:
+            m["sent"] = now
+            for i in out:
+                seen[i["key"]] = [i["price"], now]
+                wait.pop(i["key"], None)
+    log(f"Executări: {got} citite, {len(wait)} în așteptare, {len(out)} trimise.")
+    return len(out)
+
+
 def scan_imob(cfg, st, per_scan=3):
     """Apartamente și terenuri din Argeș: cele noi, plus câteva pagini mai vechi pe rând, ca să prindem scăderile de preț. Doar în botul privat."""
     if not DBX or not cfg["defaults"].get("imobiliare") or st["settings"].get("pauza"):
@@ -3419,6 +3493,7 @@ def daemon(cfg, minutes):
             safe("Feed-uri", scan_feeds, cfg, st)
             safe("Newslettere", scan_newsletters, cfg, st)
             safe("Imobiliare", scan_imob, cfg, st)
+            safe("Executări", scan_executari, cfg, st)
             safe("Profitshare", scan_profitshare, cfg, st)
             safe("Dealster", scan_dealster, cfg, st)
             safe("Resigilate", scan_scade, cfg, st)

@@ -9,7 +9,7 @@ from .models import norm_text
 # cheie: (nume, culoare) – culorile permise de Telegram pentru subiecte
 TOPICS = {"masini": ("🚗 Mașini", 7322096), "moto": ("🏍 Moto și ATV", 16749490), "telefoane": ("📱 Telefoane și ceasuri", 13338331), "it": ("💻 Laptopuri, tablete, PC", 7322096),
           "console": ("🎮 Console și jocuri", 9367192), "scule": ("🛠 Scule și grădină", 16766590), "bici": ("🚲 Biciclete și trotinete", 9367192), "casa": ("🏠 Casă, TV, foto, audio", 16478047),
-          "reparat": ("🔧 De reparat", 16749490), "magazine": ("🛒 Magazine și resigilate", 16766590), "imob": ("🏡 Imobiliare Argeș", 9367192), "licitatii": ("🏛 Licitații", 13338331), "rezumat": ("📊 Rezumat și comenzi", 7322096)}
+          "reparat": ("🔧 De reparat", 16749490), "magazine": ("🛒 Magazine și resigilate", 16766590), "imob": ("🏡 Imobiliare Argeș", 9367192), "licitatii": ("🏛 Licitații și executări", 13338331), "rezumat": ("📊 Rezumat și comenzi", 7322096)}
 BY_TITLE = [("moto", r"\b(atv|quad|scuter|motocicl\w*|motoreta|snowmobil)\b"),
             ("bici", r"\b(biciclet\w*|bicla|trotinet\w*|kukirin|ninebot|mtb|e ?bike)\b"),
             ("console", r"\b(playstation|ps ?[345]|xbox|nintendo|switch|steam deck|consol\w*|rog ally|legion go)\b"),
