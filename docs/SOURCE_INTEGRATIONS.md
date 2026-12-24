@@ -33,3 +33,7 @@ Orice sursă fără integrare automată se poate analiza cu `/import LINK` (doar
 ## Newslettere (opțional)
 O căsuță de email făcută doar pentru magazine, citită prin IMAP numai în citire, o dată pe oră. Se citesc doar mesajele cu dezabonare (newslettere); linkurile din ele nu se deschid.
 Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, nu parola contului). Fără ele, funcția e oprită. Rezultatele merg doar în botul privat.
+
+## dealster.ro și chilipiri.ro (verificate 24.12.2026)
+- **dealster.ro: ACTIVE, doar privat.** RSS public (`/rss.xml`), robots.txt permite `/deal/…` și interzice `/api`; termenii nu au clauze despre citire automată. O dată pe oră, cel mult 10 pagini.
+- **chilipiri.ro: nefolosit.** Citirea e permisă, dar cele mai noi oferte aveau 2 luni.

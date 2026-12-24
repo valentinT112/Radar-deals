@@ -22,6 +22,7 @@ defaults:
   max_alerte_pe_ora: 20
   # Căutare largă: anunțurile noi din categorii întregi, orice marcă (radar/wide.py)
   cautare_larga: true
+  dealster: true                # oferte alese de comunitatea dealster.ro (RSS public), o dată pe oră
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
   piata_masini_pe_scanare: 30   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
   pagini_categorie: 3

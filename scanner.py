@@ -18,6 +18,7 @@ import time
 import unicodedata
 import urllib.robotparser
 from collections import Counter
+from html import escape as html_escape
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlparse
 
@@ -29,6 +30,7 @@ from radar import adcheck
 from radar import analyze as ranalyze
 from radar import compare
 from radar import crawler as rcrawl
+from radar import dealster
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import guard
@@ -2983,6 +2985,48 @@ def safe(name, fn, *args):
         return None
 
 
+def scan_dealster(cfg, st, every=3600, per_run=10):
+    """Ofertele noi de pe dealster.ro, comparate cu OLX și cu magazinele noastre. Doar în botul privat."""
+    m = st.setdefault("dealster", {})
+    if not cfg["defaults"].get("dealster") or time.time() - m.get("ts", 0) < every or not allowed_by_robots(dealster.RSS):
+        return 0
+    m["ts"], now = time.time(), time.time()
+    seen = m["seen"] = {k: t for k, t in m.get("seen", {}).items() if now - t < 14 * 86400}
+    todo = [x for x in dealster.items(fetch(dealster.RSS)) if x["id"] not in seen and dealster.wanted(x)]
+    good, rest, budget, weak = [], [], {"left": 6}, 0
+    for x in todo[:per_run]:
+        pulse(st)
+        if not allowed_by_robots(x["url"]):
+            continue
+        time.sleep(random.uniform(2, 3))
+        try:
+            p = dealster.page(fetch(x["url"]))
+        except requests.RequestException:
+            continue                                      # rămâne nevăzută, o reluăm data viitoare
+        seen[x["id"]] = now
+        if not p:
+            continue
+        idt = rident.identify(x["title"])
+        rows = []
+        if DBX and idt.identifiable and idt.query and not idt.accessory:
+            rows = DBX.history_comps(idt.query.split()) + model_comparables(cfg, idt.query, budget)
+        o = dealster.olx_view(x["title"], rows)
+        v, mk = dealster.verdict(p["price"], o), market_check(st, x["title"], p["price"], p["shop"] or "dealster")
+        if v == "slab" or mk["v"] == "slab":
+            weak += 1
+            continue
+        line = f"<b>{fmt(p['price'])} lei</b> · {html_escape(p['shop'])}\n<a href=\"{html_escape(x['url'])}\">{html_escape(x['title'])}</a>"
+        olx = [f"{k} ~{fmt(o[k])} lei ({n} anunțuri)" for k, n in zip(("nou", "folosit"), o["n"]) if o[k]]
+        line += ("\n📊 Pe OLX se cere: " + ", ".join(olx) if olx else "") + ("\n" + market_line(mk) if mk["v"] == "bun" else "")
+        (good if v == "revanzare" else rest).append(line)
+    log(f"Dealster: {len(todo)} oferte noi, {len(good)} bune de revândut, {len(rest)} altele, {weak} mai ieftine în altă parte.")
+    parts = (["💸 <b>Bune de revândut</b>\nCostă mai puțin decât se cere pe OLX. Verifică prețul în magazin înainte.\n\n" + "\n\n".join(good)] if good else []) + (
+        ["🛒 <b>Alese de comunitatea Dealster</b>\n\n" + "\n\n".join(rest[:6])] if rest else [])
+    if parts and not st["settings"].get("pauza"):
+        send(st, "\n\n".join(parts), html=True)
+    return len(good) + len(rest)
+
+
 def scan_newsletters(cfg, st, every=3600):
     """Ofertele din newslettere (căsuță dedicată: secretele MAIL_USER și MAIL_PASS). Merg doar în botul privat."""
     user, pw = os.environ.get("MAIL_USER", "").strip(), os.environ.get("MAIL_PASS", "").replace(" ", "")
@@ -3149,6 +3193,7 @@ def daemon(cfg, minutes):
             safe("Magazine", scan_shops, cfg, st)
             safe("Feed-uri", scan_feeds, cfg, st)
             safe("Newslettere", scan_newsletters, cfg, st)
+            safe("Dealster", scan_dealster, cfg, st)
             pulse(st)
             safe("Surse auto", scan_auto_sources, eff_cfg(cfg, st), st)
             try:
