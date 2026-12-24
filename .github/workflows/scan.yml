@@ -41,6 +41,8 @@ jobs:
           BRAVE_KEY: ${{ secrets.BRAVE_KEY }}
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_PASS: ${{ secrets.MAIL_PASS }}
+          PROFITSHARE_USER: ${{ secrets.PROFITSHARE_USER }}
+          PROFITSHARE_KEY: ${{ secrets.PROFITSHARE_KEY }}
         run: python scanner.py --daemon ${{ github.event.inputs.minute || 340 }}
       - name: Repornește
         if: success() || failure()
