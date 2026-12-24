@@ -3052,11 +3052,12 @@ def scan_scade(cfg, st, every=3600, cats=3):
         for x in ads:
             if x["id"] in seen and x["price"] > 0.95 * seen[x["id"]][1]:
                 continue
-            idt = rident.identify(x["title"])
-            if x["price"] < 150 or not idt.identifiable or not idt.query or idt.accessory or idt.broken:
+            name = scade.short(x["title"])
+            idt = rident.identify(name)
+            if x["price"] < 150 or not name or rident.identify(x["title"].split(",")[0]).accessory or not idt.identifiable or not idt.query or idt.accessory or idt.broken:
                 continue
             new += 1
-            o = dealster.olx_view(x["title"], DBX.history_comps(idt.query.split()) + model_comparables(cfg, idt.query, budget))
+            o = dealster.olx_view(name, [{**r, "title": scade.no_ram(r["title"])} for r in DBX.history_comps(idt.query.split()) + model_comparables(cfg, idt.query, budget)])
             if not (o["nou"] or o["folosit"]):
                 continue                                  # fără termen de comparație; poate data viitoare
             known += 1

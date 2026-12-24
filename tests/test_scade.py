@@ -30,3 +30,12 @@ def test_doar_sub_olx(bot, monkeypatch):  # noqa: F811
     assert scanner.scan_scade(c, st) == 1 and "2.000 lei" in sent[0] and "2.900" not in sent[0] and "folosit ~2.40" in sent[0]
     st["scade"].update(ts=0, cur=0)
     assert scanner.scan_scade(c, st) == 0
+
+
+def test_titlul_ca_pe_olx():
+    f = s.short
+    assert f("Telefon OPPO A6 Pro 5G, 256GB, 8GB RAM, Dual SIM, Lunar Titanium") == "OPPO A6 Pro 256GB"
+    assert f("Laptop Apple MacBook Pro 14\" cu procesor Apple M5 Pro, 18 nuclee CPU, 24GB RAM, 1TB SSD, Tastatura") == "Apple MacBook Pro 14 M5 Pro 1TB"
+    assert f("Monitor Gaming LED ASUS ROG Strix XG27ACS, 27\", WQHD, 180Hz") == "Monitor asus XG27ACS"
+    assert f("Apple iPad Air 11, M4, 128GB Wi-Fi, Purple") == "Apple iPad Air 11 M4 128GB" or f("Apple iPad Air 11, M4, 128GB Wi-Fi, Purple") == "iPad Air 11 M4 128GB"
+    assert s.no_ram("Samsung S25 12GB 256GB negru") == "Samsung S25 256GB negru" and s.no_ram("Laptop 16GB RAM") == "Laptop 16GB RAM"
