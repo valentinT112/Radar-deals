@@ -24,3 +24,9 @@ def test_doar_citire_si_erori_fara_date():
     with pytest.raises(RuntimeError) as e:
         p.call("u", "k", "affiliate-feeds", get=lambda u, **k: R({"error": {"code": "AuthInvalid", "message": "user ion"}}, 401))
     assert str(e.value) == "HTTP 401 AuthInvalid"
+
+
+def test_adresa_are_mereu_un_parametru():
+    seen = []
+    p.call("u", "k", "affiliate-feeds", get=lambda u, **k: seen.append(u) or R({"result": {}}))
+    assert seen == ["https://api.profitshare.ro/affiliate-feeds/?page=1"]

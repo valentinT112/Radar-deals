@@ -24,7 +24,7 @@ def call(user: str, key: str, route: str, params=None, get=None):
     if get is None:
         import requests
         get = requests.get
-    query = "&".join(f"{k}={v}" for k, v in (params or {}).items())
+    query = "&".join(f"{k}={v}" for k, v in (params or {"page": 1}).items())     # fără parametri, „?” dispare din adresă și semnătura nu mai corespunde
     r = get(f"{HOST}{route}/?{query}", headers=headers("GET", route, query, user, key), timeout=20)
     try:
         d = r.json()
