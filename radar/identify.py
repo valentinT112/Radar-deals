@@ -329,6 +329,10 @@ def identify(title: str, description: str = "") -> Identity:
     return idt
 
 
+BIKES = {"cube", "trek", "specialized", "scott", "canyon", "orbea", "cannondale", "giant", "merida", "haibike", "ktm", "focus", "ghost", "bulls", "kross"}
+EBIKE = {"hybrid", "electrica", "electric", "ebike", "emtb", "powertube", "bosch"}
+
+
 def match(a: Identity, b: Identity) -> tuple[str, float]:
     """Potrivire STRICTĂ (audit C1): „exact” doar dacă nimic din semnătură nu se contrazice.
     Doar „exact” intră în calculul prețului; „similar” = informativ, „different” = altceva."""
@@ -342,6 +346,10 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.05              # accesoriu ≠ produsul întreg
     if a.accessory and a.accessory != b.accessory:
         return "different", 0.05              # volan ≠ card de memorie, chiar dacă ambele sunt „pentru PS5”
+    if a.brand in BIKES and bool(EBIKE & set(a.tokens)) != bool(EBIKE & set(b.tokens)):
+        return "different", 0.1               # Cube Reaction Pro ≠ Cube Reaction Hybrid Pro (electrică)
+    if a.brand == "dyson" and "supersonic" in a.tokens and any(re.fullmatch(r"hd\d\d", c) for c in a.codes) != any(re.fullmatch(r"hd\d\d", c) for c in b.codes):
+        return "similar", 0.4                 # fără HD07/HD16 în titlu nu știm ce generație e
     if bool(a.mac) != bool(b.mac) and "apple" in (a.brand, b.brand):
         return "different", 0.1
     if a.mac and b.mac and not a.accessory:

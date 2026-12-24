@@ -2170,9 +2170,12 @@ def check_alerted(st, limit=6):
 FAKE = re.compile(r"\b(?:nu (?:sunt|e|este|is|îs) (?:un )?original|neorigin|tip original|calitate aaa|1:1\b|clona\b|clonă\b)")
 
 
+FILLER = re.compile(r"([1-8])\1{2,}|1234\d*")            # 1111 lei, 1234 lei: vânzătorul nu a scris prețul adevărat
+
+
 def is_junk(ad, search, defaults, check_promoted=True):
     t = ad["title"].lower()
-    if FAKE.search(t) or ad.get("bad"):       # „bad” = descrierea spune defect, piese, blocat sau copie
+    if FILLER.fullmatch(str(round(ad["price"]))) or FAKE.search(t) or ad.get("bad"):       # „bad” = descrierea spune defect, piese, blocat sau copie
         return True
     if any(str(w).lower() in t for w in defaults.get("exclude", []) + search.get("exclude", [])):
         return True
