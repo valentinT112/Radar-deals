@@ -115,7 +115,7 @@ def judge(db, a: dict, days=45, now=None) -> dict | None:
     cut = int(now or time.time()) - days * 86400
     pool = [dict(r) for r in db.c.execute("SELECT * FROM imob WHERE kind=? AND city=? AND ts>=?", (a["kind"], a["city"], cut))]
     comps, seen = [], set()
-    for c in pool:
+    for c in sorted(pool, key=lambda c: c["zone"] != a["zone"]):      # întâi cele din același cartier, ca dublurile fără cartier să nu le scoată
         k = (round(c["m"]), round(c["eur"], -3))
         if similar(a, c) and k not in seen:
             seen.add(k)

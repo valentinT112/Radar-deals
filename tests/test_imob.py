@@ -36,7 +36,7 @@ def run(bot, monkeypatch):  # noqa: F811
 
 def test_apartament_sub_pretul_zonei(run):
     st, pages, sent, go = run
-    pages["ap"] = [raw(f"c{i}", 80000 + i * 500) for i in range(8)] + [raw(f"n{i}", 130000 + i * 900, constructie="dupa-2000") for i in range(8)] + [raw("bun", 60000), raw("teapa", 20000)]
+    pages["ap"] = [raw(f"c{i}", 80000 + i * 1000) for i in range(8)] + [raw(f"n{i}", 130000 + i * 900, constructie="dupa-2000") for i in range(8)] + [raw("bun", 60000), raw("teapa", 20000)]
     assert go() == 1
     t, k = sent[0]
     assert "60.000 €" in t and "Sub prețul zonei" in t and "9 anunțuri" in t and "Proprietar" in t and k["topic"] == "imob"
