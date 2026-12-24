@@ -1056,7 +1056,8 @@ def shop_resale(cfg, st, rows, state, limit=80):
             continue
         an = with_history(lst, idt, [], {"title": x["title"]}, cfg, liquidity="medie", category="Magazine",
                           own=key + ("" if cond == "nou" else ":r"))
-        if an.passed and an.estimate.used >= 5:
+        # nou, din magazin, la sub jumătate din cât se cere pe OLX: aproape sigur alt produs (joc luat drept consolă, accesoriu)
+        if an.passed and an.estimate.used >= 5 and lst.price >= 0.5 * an.estimate.median:
             DBX.upsert_listing(lst)
             aid = DBX.save_analysis(lst.id, "Magazine", "Magazine", lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
             found.append(alert_item(lst, an, "Magazine", aid, cfg, note=f"🏬 Produs {cond.upper()} din magazin, sub prețul de revânzare de pe OLX pentru aceeași stare.", shop=prog["name"]))

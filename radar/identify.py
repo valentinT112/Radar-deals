@@ -288,6 +288,21 @@ def _signature(idt: Identity, t: str):
     idt.model = " ".join(parts[:5])
 
 
+PLATFORM = r"(?:nintendo )?switch(?: ?2)?(?: edition)?|ps ?[2345]|playstation ?[2345](?: ?pro)?|xbox(?: ?(?:series ?(?:x|s)(?: ?/ ?s)?|one(?: ?[xs])?|360))?|nintendo(?: ?3?ds)?"
+CONSOLE = re.compile(r"\b(consol\w*|ps ?[2345]|playstation|xbox|nintendo|switch|bundle|pachet|set|slim|digital|oled|lite|controller\w*|manet\w*|joystick\w*)\b", re.I)
+GAME = re.compile(r"\b(gta|grand theft auto|fifa|ea ?fc|fc ?2\d|mario|zelda|pokemon|call of duty|cod|spider ?man|god of war|elden ring|minecraft|forza|gran turismo|resident evil|assassin'?s|hogwarts|mortal kombat|tekken|nba|ufc|f1 ?2\d|need for speed|"
+                  r"red dead|cyberpunk|the last of us|horizon|uncharted|splatoon|animal crossing|jocuri?|joc)\b", re.I)
+
+
+def game_for(title: str) -> bool:
+    """„Injustice 3 (Nintendo Switch 2)” e un joc; „PlayStation 5 (PS5) Slim” și „PS5 cu GTA 6” sunt console."""
+    m = re.match(rf"\s*(.{{2,}}?)\s*[(\[]\s*(?:joc |pentru |for )?(?:{PLATFORM})\s*[)\]]", title, re.I)
+    if m and not CONSOLE.search(m[1]):
+        return True
+    p = re.search(rf"\b(?:{PLATFORM})\b", title, re.I)
+    return bool(p and GAME.search(title[:p.start()]) and not CONSOLE.search(title[:p.start()]) and not re.search(r"\bconsol", title, re.I))
+
+
 def identify(title: str, description: str = "") -> Identity:
     raw = re.sub(r"(?i)de['’` ]\s*longhi", "delonghi", f"{title} {description}").replace("+", " plus ")
     t = UNIT_RE.sub(r"\1\2", norm_text(raw))
@@ -323,6 +338,8 @@ def identify(title: str, description: str = "") -> Identity:
         size = re.search(r"\b(1[1-7])(?: ?(?:inch\w*|inchi))?\b", re.sub(r"\b(macbook|i[579]|a\d{4})\b", " ", t))
         year, chip = re.search(r"\b(20[012]\d)\b", t), re.search(r"\bm([1-9])\b(?: (pro|max|ultra)\b)?", t)
         idt.mac = (size and size[1] or "", year and int(year[1]) or 0, chip and chip[1] or "", chip and chip[2] or "")
+    if idt.brand in ("sony", "xbox", "nintendo", "microsoft") and not idt.accessory and game_for(title or ""):
+        idt.accessory = "joc"
     # „Motor complet … Passat B6 (2005 - 2010)”: intervalul de ani e al mașinii căreia i se potrivește piesa
     if re.search(r"\((?:19|20)\d\d ?- ?(?:(?:19|20)\d\d|prezent)\)", title or "") and not idt.accessory:
         idt.accessory = "piesa auto"

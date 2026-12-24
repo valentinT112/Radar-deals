@@ -20,3 +20,13 @@ def test_dyson_fara_model_nu_ia_pretul_hd16():
 def test_pret_fictiv():
     j = lambda p: scanner.is_junk({"title": "Iphone 16 Pro Max", "price": p, "promoted": False}, {}, {}, False)
     assert j(1111) and j(1234) and j(2222) and not j(1100) and not j(999) and not j(1500)
+
+
+def test_jocul_nu_e_consola():
+    acc = lambda t: I.identify(t).accessory
+    for t in ("Injustice 3 (Nintendo Switch 2) nou sigilat", "CLUTCH (PS5)", "EXODUS (Xbox Series X)", "FIFA 23 (PS4)", "GTA 6 PS5 sigilat", "Mario Kart World Nintendo Switch 2", "Resident Evil 9 PS5"):
+        assert acc(t), t
+    for t in ("Consola PlayStation 5 (PS5) Slim", "Playstation 5 Pro (2TB)", "PlayStation 5 cu GTA 6", "Set PS5 + FC26", "Vand Nintendo Switch 2 + Mario Kart", "Nintendo Switch 2 (nou)", "Bundle Xbox Series X (1TB)", "Xbox Series S 512gb ideala Gta VI",
+              "Vand PS5 Slim", "Consola Nintendo Switch 2"):
+        assert not acc(t), t
+    assert m("Injustice 3 (Nintendo Switch 2)", "Consola Nintendo Switch 2 noua") != "exact"
