@@ -525,7 +525,25 @@ Aici primești cele mai bune oferte și reduceri reale din România: electronice
 🔔 Activează notificările ca să prinzi ofertele înainte să dispară."""
 
 
-def post_channel(st, text, daily_limit=None, kind="licitatii", ref="", html=False, image=""):
+# etichetele țin loc de categorii în canal: apeși pe una și vezi doar postările ei
+CH_TAGS = {"licitatii": "#licitatii #insolventa", "magazine": "#reduceri", "promo": "#promotii", "reduceri": "#reduceri", "feed": "#reduceri", "dealster": "#reduceri #comunitate"}
+
+
+def channel_intro(st):
+    """Mesajul fixat: ce găsești în canal și etichetele. O singură dată."""
+    ch = st.get("channel") or {}
+    if not TOKEN or not ch.get("id") or st.get("ch_intro") == 2:
+        return
+    r = tg("sendMessage", chat_id=ch["id"], parse_mode="HTML", link_preview_options={"is_disabled": True}, text=(
+        "📡 <b>Radar Oferte &amp; Licitații</b>\n\nAdun automat, într-un singur loc:\n\n🛒 #reduceri – prețuri scăzute din magazine, comparate unde se poate\n🏷 #promotii – campanii active\n🏛 #licitatii – bunuri din insolvență\n"
+        "⚖️ #executari – licitații ale executorilor judecătorești\n🚗 #auto · 🏠 #imobiliare · 🚜 #utilaje\n\nApasă pe o etichetă ca să vezi doar acea categorie.\n\n"
+        "Verifică prețul și condițiile la sursă înainte să cumperi sau să participi. Postările cu #publicitate conțin linkuri de afiliat."))
+    if r.get("ok"):
+        st["ch_intro"] = 2
+        tg("pinChatMessage", chat_id=ch["id"], message_id=r["result"]["message_id"], disable_notification=True)
+
+
+def post_channel(st, text, daily_limit=None, kind="licitatii", ref="", html=False, image="", tags=""):
     """Publică în canalul public, dacă botul e admin.
     Limita zilnică se consumă doar la o postare REUȘITĂ, postările sunt răspândite între 08 și 22 (ora României),
     la cel puțin `min_gap` minute pe tip, și fiecare încercare se înregistrează (audit M1, M2)."""
@@ -544,6 +562,7 @@ def post_channel(st, text, daily_limit=None, kind="licitatii", ref="", html=Fals
     cnt = st.setdefault("ch_counts", {})
     if daily_limit is not None and cnt.get(kind, 0) >= daily_limit:
         return False
+    text = text.rstrip() + ("  " if text.rstrip().split("\n")[-1].startswith("#") else "\n\n") + (tags or CH_TAGS.get(kind, ""))
     if html:
         prev = {"url": image, "prefer_large_media": True, "show_above_text": True} if image else {"is_disabled": True}
         r = tg("sendMessage", chat_id=ch["id"], text=text, parse_mode="HTML", link_preview_options=prev)
@@ -3113,6 +3132,8 @@ def scan_executari(cfg, st, pages=8, show=5):
         rows = d.get("entries") or []
         got += len(rows)
         for i in filter(None, map(executari.item, rows)):
+            if executari.public(i) and i["key"] not in m.setdefault("posted", {}):
+                m.setdefault("pub", {})[i["key"]] = i
             old = seen.get(i["key"])
             if not executari.wanted(i) or old and i["price"] > 0.95 * old[0]:
                 continue
@@ -3129,6 +3150,18 @@ def scan_executari(cfg, st, pages=8, show=5):
         del wait[k]
     for k in [k for k, v in seen.items() if now - v[1] > 120 * 86400]:
         del seen[k]
+    # canalul: câte una, alternând vehicule și imobile; păstrăm în așteptare cele mai apropiate 60
+    pub = sorted((i for i in m.get("pub", {}).values() if executari.public(i)), key=lambda i: i["when"])
+    pub = [i for i in pub if i["type"] != "IMO"][:25] + [i for i in pub if i["type"] == "IMO"][:35]
+    m["pub"] = {i["key"]: i for i in pub}
+    if pub:
+        i = min(pub, key=lambda i: (("v" if i["type"] != "IMO" else "i") == m.get("last_pub"), i["when"]))
+        t, tags = executari.post(i, fmt)
+        if post_channel(st, t, daily_limit=int(cfg["defaults"].get("canal_executari_pe_zi", 8)), kind="executari", ref=i["id"], html=True, tags=tags):
+            m["last_pub"] = "v" if i["type"] != "IMO" else "i"
+            m["posted"][i["key"]] = now
+            m["pub"].pop(i["key"], None)
+    m["posted"] = {k: t for k, t in m.get("posted", {}).items() if now - t < 60 * 86400}
     out = []
     if 8 <= ro_hour() <= 21 and now - m.get("sent", 0) > 3500 and not st["settings"].get("pauza"):
         # Argeșul întâi, apoi licitațiile cele mai apropiate
@@ -3238,6 +3271,17 @@ def scan_profitshare(cfg, st):
     return kept
 
 
+def post_dealster(cfg, st):
+    """O ofertă aleasă de comunitatea Dealster, cu trimitere la pagina lor. Fără prețuri de pe OLX."""
+    m = st.setdefault("dealster", {})
+    m["pub"] = [x for x in m.get("pub", []) if time.time() - x["ts"] < 2 * 86400]
+    for x in sorted(m["pub"], key=lambda x: (not x["ok"], -x["ts"]))[:1]:
+        t = (f"🛒 <b>{html_escape(x['t'])}</b>\n\n💰 <b>{fmt(x['p'])} lei</b> la {html_escape(x['s'] or 'magazin')}" + ("\n✅ Sub prețul găsit în alte magazine" if x["ok"] else "")
+             + f"\n\n👉 <a href=\"{html_escape(x['u'])}\">Vezi oferta</a> (găsită de comunitatea dealster.ro)")
+        if post_channel(st, t, daily_limit=int(cfg["defaults"].get("canal_dealster_pe_zi", 5)), kind="dealster", ref=x["u"], html=True, image=x["u"]):
+            m["pub"].remove(x)
+
+
 def scan_dealster(cfg, st, every=3600, per_run=10):
     """Ofertele noi de pe dealster.ro, comparate cu OLX și cu magazinele noastre. Doar în botul privat."""
     m = st.setdefault("dealster", {})
@@ -3272,6 +3316,7 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
         olx = [f"{k} ~{fmt(o[k])} lei ({n} anunțuri)" for k, n in zip(("nou", "folosit"), o["n"]) if o[k]]
         line += ("\n📊 Pe OLX se cere: " + ", ".join(olx) if olx else "") + ("\n" + market_line(mk) if mk["v"] == "bun" else "")
         (good if v == "revanzare" else rest).append(line)
+        m.setdefault("pub", []).append({"t": x["title"], "u": x["url"], "p": p["price"], "s": p["shop"], "ok": mk["v"] == "bun", "ts": now})
     log(f"Dealster: {len(todo)} oferte noi, {len(good)} bune de revândut, {len(rest)} altele, {weak} mai ieftine în altă parte.")
     parts = (["💸 <b>Bune de revândut</b>\nCostă mai puțin decât se cere pe OLX. Verifică prețul în magazin înainte.\n\n" + "\n\n".join(good)] if good else []) + (
         ["🛒 <b>Alese de comunitatea Dealster</b>\n\n" + "\n\n".join(sorted(rest, key=lambda s: "✅" not in s))] if rest else [])
@@ -3485,6 +3530,7 @@ def daemon(cfg, minutes):
         st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
         safe("Comenzi", process_updates, st, cfg)
         safe("Categorii Telegram", welcome_topics, st)
+        safe("Canal: prezentare", channel_intro, st)
         if time.time() >= next_scan:
             next_scan = time.time() + interval
             update_eur_rate(st)
@@ -3497,6 +3543,7 @@ def daemon(cfg, minutes):
             safe("Executări", scan_executari, cfg, st)
             safe("Profitshare", scan_profitshare, cfg, st)
             safe("Dealster", scan_dealster, cfg, st)
+            safe("Canal: Dealster", post_dealster, cfg, st)
             safe("Resigilate", scan_scade, cfg, st)
             pulse(st)
             safe("Surse auto", scan_auto_sources, eff_cfg(cfg, st), st)

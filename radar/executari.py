@@ -58,3 +58,17 @@ def line(i: dict, fmt, note="") -> str:
         out.append(note)
     out.append(f"📅 {d:%d.%m.%Y, ora %H:%M} · <a href=\"{escape(i['url'])}\"><b>Publicația oficială</b></a>")
     return "\n".join(out)
+
+
+def public(i: dict, now=None) -> bool:
+    """Pentru canal: vehicule și imobile întregi din toată țara, cu cel puțin 3 zile până la licitație."""
+    if i["when"] < (now or time.time()) + 3 * 86400 or i["share"]:
+        return False
+    return i["type"] == "IMO" and (i["cat"] in ("APT", "HOU", "COM", "HOT") or i["cat"] == "LND" and i["land"] == "URBAN") and i["price"] >= 5000 or i["cat"] in ("CAR", "MOT", "UTL", "FAR") and i["price"] >= 1000
+
+
+def post(i: dict, fmt) -> tuple[str, str]:
+    """(textul pentru canal, etichetele)."""
+    tag = "#auto" if i["cat"] in ("CAR", "MOT", "UTL") else "#utilaje" if i["cat"] == "FAR" else "#imobiliare"
+    where = re.sub(r"\W+", "", i["county"].title())
+    return "⚖️ <b>Executare silită</b>\n\n" + line(i, fmt) + "\n\nPreț de pornire. Condițiile, sarcinile și contul pentru garanție sunt în publicația oficială.", f"#executari {tag}" + (f" #{where}" if where else "")

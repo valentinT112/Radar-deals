@@ -41,3 +41,21 @@ def test_mesajul_si_revenirea_la_pret_mai_mic(bot, monkeypatch):  # noqa: F811
     assert scanner.scan_executari(c, st) == 0
     rows[0] = raw("a", price=37500)
     assert scanner.scan_executari(c, st) == 1 and "era 50.000" in sent[1][0]
+
+
+def test_canalul_primeste_tot_ce_are_voie(bot, monkeypatch):  # noqa: F811
+    st, calls = bot[0], []
+    st["channel"] = {"id": -100}
+    monkeypatch.setattr(scanner, "TOKEN", "x")
+    monkeypatch.setattr(scanner.time, "gmtime", lambda *a: time.struct_time((2026, 12, 24, 10, 0, 0, 3, 358, 0)))
+    monkeypatch.setattr(scanner, "tg", lambda m, **d: calls.append((m, d)) or {"ok": True, "result": {"message_id": 5}})
+    scanner.channel_intro(st), scanner.channel_intro(st)
+    assert [m for m, _ in calls] == ["sendMessage", "pinChatMessage"] and "#executari" in calls[0][1]["text"]
+    i = x.item(raw("c", county="Satu Mare", city="Carei", name="Casa P+1", cat="HOU"))
+    assert x.public(i) and not x.wanted(i) and not x.public(x.item(raw("d", name="1/2 din casa", cat="HOU")))
+    t, tags = x.post(i, str)
+    assert scanner.post_channel(st, t, kind="executari", html=True, tags=tags) and calls[-1][1]["text"].endswith("\n\n#executari #imobiliare #SatuMare")
+    st["dealster"] = {"pub": [{"t": "Monitor <A>", "u": "https://dealster.ro/deal/1", "p": 900, "s": "Altex", "ok": True, "ts": time.time()}]}
+    scanner.post_dealster(CFG, st)
+    assert "Monitor &lt;A&gt;" in calls[-1][1]["text"] and "olx" not in calls[-1][1]["text"].lower() and not st["dealster"]["pub"]
+    assert scanner.post_channel(st, "Ofertă\n\n#publicitate", kind="feed") and calls[-1][1]["text"].endswith("#publicitate  #reduceri")
