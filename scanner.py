@@ -42,6 +42,7 @@ from radar import repair
 from radar import vehicle
 from radar import wide
 from radar import public_feeds as rfeeds
+from radar import scade
 from radar import scoring as rscoring
 from radar import shopdb
 from radar import twoperformant as tp2
@@ -3027,6 +3028,51 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
     return len(good) + len(rest)
 
 
+def scan_scade(cfg, st, every=3600, cats=3):
+    """Resigilate cu garanție (scade.ro) care costă mai puțin decât se cere pe OLX pentru același produs. Doar în botul privat."""
+    m = st.setdefault("scade", {})
+    if not cfg["defaults"].get("scade") or not DBX or not 8 <= ro_hour() <= 21 or time.time() - m.get("ts", 0) < every:
+        return 0
+    m["ts"], now, c = time.time(), time.time(), m.get("cur", 0)
+    m["cur"] = (c + cats) % len(scade.CATS)
+    seen = m["seen"] = {k: v for k, v in m.get("seen", {}).items() if now - v[0] < 14 * 86400}
+    got, new, known, good, budget = 0, 0, 0, [], {"left": 10}
+    for cat in (scade.CATS * 2)[c:c + cats]:
+        u = scade.url(cat)
+        if not allowed_by_robots(u):
+            continue
+        pulse(st)
+        try:
+            ads = scade.items(fetch(u))
+        except requests.RequestException as e:
+            log(f"Resigilate {cat}: nu am putut citi", type(e).__name__)
+            continue
+        got += len(ads)
+        time.sleep(random.uniform(3, 5))
+        for x in ads:
+            if x["id"] in seen and x["price"] > 0.95 * seen[x["id"]][1]:
+                continue
+            idt = rident.identify(x["title"])
+            if x["price"] < 150 or not idt.identifiable or not idt.query or idt.accessory or idt.broken:
+                continue
+            new += 1
+            o = dealster.olx_view(x["title"], DBX.history_comps(idt.query.split()) + model_comparables(cfg, idt.query, budget))
+            if not (o["nou"] or o["folosit"]):
+                continue                                  # fără termen de comparație; poate data viitoare
+            known += 1
+            seen[x["id"]] = [now, x["price"]]
+            if dealster.verdict(x["price"], o) != "revanzare":
+                continue
+            olx = ", ".join(f"{k} ~{fmt(o[k])} lei ({n} anunțuri)" for k, n in zip(("nou", "folosit"), o["n"]) if o[k])
+            ref = o["folosit"] or o["nou"]
+            good.append((ref - x["price"], f"<b>{fmt(x['price'])} lei</b> · resigilat {html_escape(x['shop'])}\n<a href=\"{html_escape(x['url'])}\">{html_escape(x['title'][:120])}</a>\n📊 Pe OLX se cere: {olx}"))
+    log(f"Resigilate: {got} citite, {new} noi cu model clar, {known} comparate cu OLX, {len(good)} sub prețul de pe OLX.")
+    if good and not st["settings"].get("pauza"):
+        good.sort(key=lambda g: -g[0])
+        send(st, "📦 <b>Resigilate sub prețul de pe OLX</b>\nDe obicei e o singură bucată: verifică repede stocul, starea și garanția.\n\n" + "\n\n".join(g[1] for g in good[:8]), html=True)
+    return len(good)
+
+
 def scan_newsletters(cfg, st, every=3600):
     """Ofertele din newslettere (căsuță dedicată: secretele MAIL_USER și MAIL_PASS). Merg doar în botul privat."""
     user, pw = os.environ.get("MAIL_USER", "").strip(), os.environ.get("MAIL_PASS", "").replace(" ", "")
@@ -3194,6 +3240,7 @@ def daemon(cfg, minutes):
             safe("Feed-uri", scan_feeds, cfg, st)
             safe("Newslettere", scan_newsletters, cfg, st)
             safe("Dealster", scan_dealster, cfg, st)
+            safe("Resigilate", scan_scade, cfg, st)
             pulse(st)
             safe("Surse auto", scan_auto_sources, eff_cfg(cfg, st), st)
             try:

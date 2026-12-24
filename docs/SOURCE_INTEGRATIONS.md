@@ -37,3 +37,4 @@ Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, 
 ## dealster.ro și chilipiri.ro (verificate 24.12.2026)
 - **dealster.ro: ACTIVE, doar privat.** RSS public (`/rss.xml`), robots.txt permite `/deal/…` și interzice `/api`; termenii nu au clauze despre citire automată. O dată pe oră, cel mult 10 pagini.
 - **chilipiri.ro: nefolosit.** Citirea e permisă, dar cele mai noi oferte aveau 2 luni.
+- **scade.ro (24.12.2026): ACTIVE, doar privat.** robots.txt nu interzice nimic; termenii limitează doar accesul automat abuziv, iar structura bazei de date e a lor. Citim 3 pagini pe oră, nu le arhivăm lista și trimitem linkul lor.
