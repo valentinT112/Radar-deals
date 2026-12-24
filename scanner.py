@@ -825,7 +825,7 @@ def kind_of(title):
     return next((w for w in t.split() if len(w) > 3 and w.isalpha()), "altele"), 1
 
 
-def show_declared(st, per_shop=3, top=6, gap=55 * 60, unsure=6, per_kind=2):
+def show_declared(st, per_shop=2, top=4, gap=15 * 60, unsure=2, per_kind=2):
     """Cele mai bune reduceri, judecate față de alte magazine. Cele fără termen de comparație stau separat, puține și fără laudă."""
     from html import escape
     now = time.time()
@@ -3146,7 +3146,7 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
     return len(good) + len(rest)
 
 
-def scan_scade(cfg, st, every=3600, cats=3):
+def scan_scade(cfg, st, every=900, cats=2):
     """Resigilate cu garanție (scade.ro) care costă mai puțin decât se cere pe OLX pentru același produs. Doar în botul privat."""
     m = st.setdefault("scade", {})
     if not cfg["defaults"].get("scade") or not DBX or not 8 <= ro_hour() <= 21 or time.time() - m.get("ts", 0) < every:
@@ -3154,7 +3154,7 @@ def scan_scade(cfg, st, every=3600, cats=3):
     m["ts"], now, c = time.time(), time.time(), m.get("cur", 0)
     m["cur"] = (c + cats) % len(scade.CATS)
     seen = m["seen"] = {k: v for k, v in m.get("seen", {}).items() if now - v[0] < 14 * 86400}
-    got, new, known, good, budget = 0, 0, 0, [], {"left": 10}
+    got, new, known, good, budget = 0, 0, 0, [], {"left": 6}
     for cat, order in (scade.CATS * 2)[c:c + cats]:
         u = scade.url(cat, order)
         if not allowed_by_robots(u):

@@ -42,8 +42,8 @@ def setup(tmp_path, monkeypatch, answer=None):
 def test_fara_termen_de_comparatie_spune_neverificat(tmp_path, monkeypatch):
     sent = setup(tmp_path, monkeypatch)
     st = {"settings": {}, "decl_pool": [offer(row(i), 600, 1000 + i) for i in range(6)]}
-    assert scanner.show_declared(st) == 2 and "Neverificate" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
-    assert scanner.show_declared(st) == 0 and len(sent) == 1
+    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 2 and "Neverificate" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
+    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 0 and len(sent) == 1
     monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
     assert scanner.show_declared({"settings": {}, "decl_pool": [offer(row(i), 600, 1000) for i in range(6)]}) == 0
 
@@ -55,7 +55,7 @@ def test_reducerea_se_judeca_dupa_alte_magazine(tmp_path, monkeypatch):
     sent = setup(tmp_path, monkeypatch, answer)
     pool = [offer(row(i, title=f"Televizor TCL {m}, 164 cm"), p, o) for i, (m, p, o) in enumerate([("65C61KS", 2599, 5352), ("55C61KS", 2000, 3400), ("75C61KS", 4200, 7000), ("75C61KS", 4200, 7000)])]
     st = {"settings": {}, "decl_pool": pool}
-    assert scanner.show_declared(st) == 2
+    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 2
     assert "65C61KS" not in sent[0] and "33% sub" in sent[0] and "emag.ro" in sent[0] and "Neverificate" not in sent[0]
     assert st["web_q"]["n"] == 3
 
@@ -102,7 +102,7 @@ def test_mesajul_e_variat_si_pune_intai_ce_te_intereseaza(tmp_path, monkeypatch)
     T = ["Navigatie Android Duster 10 inch", "Navigatie Android Logan 9 inch", "Procesor server AMD EPYC 9654", "Bormasina 20V Ingco", "Drujba benzina 58cc",
          "Polizor unghiular 125mm", "Monitor Gaming LG 27GR93U-B", "Laptop Dell PV15250"]
     st = {"settings": {}, "decl_pool": [offer(row(i, title=t), 500, 1000, {**PROG, "name": f"m{i % 4}.ro"}) for i, t in enumerate(T)]}
-    assert scanner.show_declared(st) == 6
+    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 6
     m = re.sub(r"<[^>]+>", "", sent[0])
     assert m.count("Navigatie") == 1 and "Monitor" in m and "Laptop" in m and "EPYC" in m
     assert sum(w in m for w in ("Bormasina", "Drujba", "Polizor")) == 2 and m.index("Monitor") < m.index("Navigatie") < m.index("EPYC")
@@ -114,18 +114,18 @@ def test_revine_doar_daca_s_a_ieftinit_si_nu_se_pierde_la_eroare(tmp_path, monke
     mk = lambda p: [offer(row(i, title=t), p, 2000) for i, t in enumerate(names)]
     st = {"settings": {}, "decl_pool": mk(1100)}
     monkeypatch.setattr(scanner, "send", lambda *a, **k: False)
-    assert scanner.show_declared(st) == 0 and not st["decl_seen"] and not st.get("decl_at")
+    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 0 and not st["decl_seen"] and not st.get("decl_at")
     monkeypatch.setattr(scanner, "send", lambda s, t, *a, **k: sent.append(t) or True)
-    assert scanner.show_declared(st, per_shop=9) == 4
+    assert scanner.show_declared(st, per_shop=9, top=6, unsure=6) == 4
     st["decl_at"], st["decl_pool"] = 0, mk(1090)
-    assert scanner.show_declared(st, per_shop=9) == 0
+    assert scanner.show_declared(st, per_shop=9, top=6, unsure=6) == 0
     st["decl_pool"] = mk(999)
-    assert scanner.show_declared(st, per_shop=9) == 4
+    assert scanner.show_declared(st, per_shop=9, top=6, unsure=6) == 4
 
 
 def test_piesele_nu_trec_drept_produs_si_nu_umplu_lista(tmp_path, monkeypatch):
     setup(tmp_path, monkeypatch)
     assert scanner.kind_of("Etrier semihidraulic pentru trotinete electrice")[1] == 1 and scanner.kind_of("Trotineta electrica X")[1] == 2
     st = {"settings": {"pauza": True}, "decl_pool": [offer(row(i, title=f"Camera marsarier dedicata Opel {i}"), 150, 266) for i in range(30)] + [offer(row(99, title="Bormasina Y"), 150, 266)]}
-    scanner.show_declared(st)
+    scanner.show_declared(st, per_shop=3, top=6, unsure=6)
     assert len(st["decl_pool"]) == 11

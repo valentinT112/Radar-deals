@@ -46,21 +46,23 @@ def test_pretul_redus_are_tva():
     assert p.product(raw(name="Calculator Nou Open Box HP 840"))["state"] == "resigilat" and p.product(raw())["state"] == "nou"
 
 
-def test_continua_de_unde_a_ramas(monkeypatch):
+def test_ia_pe_rand_din_toate_magazinele(monkeypatch):
     import time
     monkeypatch.setattr(time, "sleep", lambda s: None)
-    seen = []
+    seen, down = [], set()
 
     def get(u, **k):
-        seen.append(u.split("?")[1])
-        return R({"error": {"code": "X"}}, 400) if "=9&" in u else R({"result": {"total_pages": 2, "products": [raw()]}})
-    st, shops = {}, {"A": 1, "B": 9, "C": 3}
+        q = u.split("?")[1]
+        seen.append(q)
+        if any(f"={i}&" in q for i in down):
+            return R({"error": {"code": "X"}}, 400)
+        return R({"result": {"total_pages": 1, "products": []}}) if "=9&" in q else R({"result": {"total_pages": 2, "products": [raw()]}})
+    st, shops = {"page": 121}, {"A": 1, "B": 9, "C": 3}
     rows, bad = p.step("u", "k", st, shops, 5, get=get)
-    assert len(rows) == 2 and "B (HTTP 400 X)" in bad and st["shop"] == 1 and st["page"] == 1       # se oprește la refuz și reia aceeași pagină
-    p.step("u", "k", st, shops, 5, get=get), p.step("u", "k", st, shops, 5, get=get)
-    assert st["shop"] == 2                                                                          # după 3 refuzuri trece mai departe
-    p.step("u", "k", st, shops, 1, get=get)
-    assert seen[-1] == "filters[advertiser]=3&page=1" and st["page"] == 2
+    assert not bad and {n for n, _ in rows} == {"A", "C"} and sum("=9&" in q for q in seen) == 1       # magazinul gol nu e reîntrebat azi
+    assert "filters[advertiser]=1&page=2" in seen and "filters[advertiser]=3&page=1" in seen and "page" not in st
+    down.add(1), down.add(3)
+    assert p.step("u", "k", st, shops, 5, get=get)[1][0].endswith("(HTTP 400 X)")
 
 
 def test_intra_la_comparatie_doar_privat(bot, monkeypatch):  # noqa: F811

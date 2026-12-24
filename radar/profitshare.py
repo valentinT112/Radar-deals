@@ -56,27 +56,31 @@ def product(x: dict) -> dict | None:
 
 
 def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda: None, get=None) -> tuple[list, list]:
-    """Următoarele `pages` pagini, magazin după magazin; continuă de unde a rămas. (rânduri, magazine cu erori)."""
+    """Câte o pagină din fiecare magazin, pe rând, ca ofertele să vină amestecat din toate. (rânduri, magazine cu erori)."""
     import time
-    names, rows, bad = list(shops), [], []
-    for _ in range(pages):
-        n = names[state.get("shop", 0) % len(names)]
-        page = state.get("page", 1)
+    names, at, rows, bad = list(shops), state.setdefault("at", {}), [], []
+    empty = state.setdefault("empty", {})                  # magazin fără produse prin API: îl reîncercăm a doua zi
+    state.pop("page", None)
+    day = int(time.time() // 86400)
+    live = [n for n in names if empty.get(n) != day]
+    for _ in range(pages if live else 0):
+        i = state["shop"] = (state.get("shop", -1) + 1) % len(live)
+        n = live[i]
+        page = at.get(n, 1)
         try:
             r = call(user, key, "affiliate-products", {"filters[advertiser]": shops[n], "page": page}, get=get) or {}
         except RuntimeError as e:
-            # limita de cereri sau o problemă trecătoare: ne oprim și reluăm aceeași pagină data viitoare; după 3 refuzuri la rând trecem la alt magazin
-            state["fail"] = state.get("fail", 0) + 1
-            if state["fail"] >= 3:
-                state.update(shop=(state.get("shop", 0) + 1) % len(names), page=1, fail=0)
+            # limita de cereri sau o problemă trecătoare: ne oprim; la următoarea scanare continuăm cu magazinul următor
             bad.append(f"{n} ({e})")
             break
-        state.pop("fail", None)
-        rows += [(n, p) for p in map(product, r.get("products") or []) if p]
-        if page >= int(r.get("total_pages") or 0):
-            state.update(shop=(state.get("shop", 0) + 1) % len(names), page=1)
-        else:
-            state["page"] = page + 1
+        got = r.get("products") or []
+        rows += [(n, p) for p in map(product, got) if p]
+        at[n] = 1 if page >= int(r.get("total_pages") or 0) else page + 1
+        if not got:
+            empty[n] = day
+            live = [x for x in live if x != n] or live
         tick()
         time.sleep(1.5)                                    # sub limita lor de 60 de cereri pe minut
-    return rows, sorted(set(bad))
+        if all(empty.get(x) == day for x in names):
+            break
+    return rows, bad
