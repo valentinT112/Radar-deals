@@ -2988,7 +2988,7 @@ def safe(name, fn, *args):
 def scan_dealster(cfg, st, every=3600, per_run=10):
     """Ofertele noi de pe dealster.ro, comparate cu OLX și cu magazinele noastre. Doar în botul privat."""
     m = st.setdefault("dealster", {})
-    if not cfg["defaults"].get("dealster") or time.time() - m.get("ts", 0) < every or not allowed_by_robots(dealster.RSS):
+    if not cfg["defaults"].get("dealster") or not 8 <= ro_hour() <= 21 or time.time() - m.get("ts", 0) < every or not allowed_by_robots(dealster.RSS):
         return 0
     m["ts"], now = time.time(), time.time()
     seen = m["seen"] = {k: t for k, t in m.get("seen", {}).items() if now - t < 14 * 86400}

@@ -34,6 +34,9 @@ def test_mesajul(bot, monkeypatch):  # noqa: F811
     monkeypatch.setattr(scanner, "fetch", lambda u: rss((1, "Drujba Stihl MS 261", "Scule", 0), (2, "Aspirator bun", "Casa", 0)) if u.endswith("xml") else PG % ("1500" if u.endswith("1") else "300"))
     monkeypatch.setattr(scanner, "send", lambda s, t, *a, **k: sent.append(t))
     c = {**CFG, "defaults": {**CFG["defaults"], "dealster": True}}
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
+    assert scanner.scan_dealster(c, st) == 0                              # noaptea nu trimite
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 12)
     assert scanner.scan_dealster(c, st) == 2
     assert "Bune de revândut" in sent[0] and "folosit ~2." in sent[0] and "Alese de comunitatea" in sent[0]
     st["dealster"]["ts"] = 0
