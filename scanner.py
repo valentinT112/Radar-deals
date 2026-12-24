@@ -41,6 +41,7 @@ from radar import newsletter
 from radar import repair
 from radar import vehicle
 from radar import wide
+from radar import profitshare
 from radar import public_feeds as rfeeds
 from radar import scade
 from radar import scoring as rscoring
@@ -2986,6 +2987,40 @@ def safe(name, fn, *args):
         return None
 
 
+def scan_profitshare(cfg, st):
+    """Magazinele din Profitshare, câteva pagini pe scanare. Prețurile intră la comparație; ofertele merg doar în botul privat."""
+    user, key = os.environ.get("PROFITSHARE_USER", "").strip(), os.environ.get("PROFITSHARE_KEY", "").strip()
+    c = cfg["defaults"].get("profitshare") or {}
+    shops, health = c.get("magazine") or {}, Health(st)
+    if not user or not key or not DBX or not shops or not health.allowed("profitshare"):
+        return 0
+    try:
+        got, bad = profitshare.step(user, key, st.setdefault("ps", {}), shops, int(c.get("pagini_pe_scanare", 40)), tick=lambda: pulse(st))
+    except requests.RequestException as e:
+        health.failure("profitshare", type(e).__name__)
+        log("Profitshare: eroare", type(e).__name__)
+        return 0
+    if got:
+        health.success("profitshare", len(got))
+    elif bad:
+        health.failure("profitshare", "refuzat")
+    progs, rows, kept = {f"ps{i}": {"name": n.lower(), "cur": "RON", "public": False, "cat": "", "unique": ""} for n, i in shops.items()}, [], 0
+    for n, p in got:
+        x = {"_prog": f"ps{shops[n]}", "prid": re.sub(r"\W+", "", urlparse(p["link"]).path)[-60:], "title": p["title"] + (" resigilat" if p["state"] == "resigilat" else ""), "url": p["link"], "price": p["price"]}
+        if p["price"] < 80 or mprice.SKIP.search(rident.norm_text(p["title"])) or not mprice.checkable(p["title"]):
+            continue                                      # fără model clar nu se poate compara cu nimic
+        kept += 1
+        rows.append(x)
+        d = shopdb.record(DBX, shop_key(x) + ("" if p["state"] == "nou" else ":r"), n.lower(), p["title"], p["link"], p["price"], min_drop=int(cfg["defaults"].get("feed_scadere_min", 20)), state=p["state"])
+        if d:
+            queue_drop(st, d, False)
+        elif o := declared_offer(x, progs[x["_prog"]], p["price"], p["old"], p["state"], p["link"]):
+            st.setdefault("decl_pool", []).append(o)
+    good = shop_resale(cfg, st, rows, {"programs": progs}) or 0
+    log(f"Profitshare: {len(got)} produse citite, {kept} cu model clar, {good} bune de revândut" + (f"; refuzate: {', '.join(bad)}" if bad else ""))
+    return kept
+
+
 def scan_dealster(cfg, st, every=3600, per_run=10):
     """Ofertele noi de pe dealster.ro, comparate cu OLX și cu magazinele noastre. Doar în botul privat."""
     m = st.setdefault("dealster", {})
@@ -3240,6 +3275,7 @@ def daemon(cfg, minutes):
             safe("Magazine", scan_shops, cfg, st)
             safe("Feed-uri", scan_feeds, cfg, st)
             safe("Newslettere", scan_newsletters, cfg, st)
+            safe("Profitshare", scan_profitshare, cfg, st)
             safe("Dealster", scan_dealster, cfg, st)
             safe("Resigilate", scan_scade, cfg, st)
             pulse(st)

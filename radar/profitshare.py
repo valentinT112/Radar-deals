@@ -34,3 +34,46 @@ def call(user: str, key: str, route: str, params=None, get=None):
         e = d.get("error") if isinstance(d, dict) else None
         raise RuntimeError(f"HTTP {r.status_code} {(e or {}).get('code', '') if isinstance(e, dict) else ''}".strip())
     return d.get("result")
+
+
+def product(x: dict) -> dict | None:
+    """{title, link, price, old, state}. „price_discounted” vine fără TVA (unde magazinul raportează TVA), deci îl aducem la prețul plătit."""
+    import html
+    import re
+    f = lambda v: float(v or 0)
+    try:
+        net, gross, cut = f(x.get("price")), f(x.get("price_vat")), f(x.get("price_discounted"))
+    except (TypeError, ValueError):
+        return None
+    title, link = " ".join(html.unescape(str(x.get("name") or "")).split()), str(x.get("link") or "").split("?utm_")[0]
+    if gross <= 0 or not title or not link.startswith("http"):
+        return None
+    price = round(cut * (gross / net if 0 < net <= gross else 1), 2) if cut else gross
+    if not 0 < price <= gross:
+        price = gross
+    used = re.search(r"resig|refurbished|reconditionat|recondiționat|open ?box", f"{title} {link}", re.I)
+    return {"title": title, "link": link, "price": price, "old": gross if price < gross else None, "state": "resigilat" if used else "nou"}
+
+
+def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda: None, get=None) -> tuple[list, list]:
+    """Următoarele `pages` pagini, magazin după magazin; continuă de unde a rămas. (rânduri, magazine cu erori)."""
+    import time
+    names, rows, bad = list(shops), [], []
+    for _ in range(pages):
+        n = names[state.get("shop", 0) % len(names)]
+        page = state.get("page", 1)
+        try:
+            r = call(user, key, "affiliate-products", {"filters[advertiser]": shops[n], "page": page}, get=get) or {}
+        except RuntimeError:
+            r = {}
+            bad.append(n)
+        rows += [(n, p) for p in map(product, r.get("products") or []) if p]
+        if page >= int(r.get("total_pages") or 0):
+            state.update(shop=(state.get("shop", 0) + 1) % len(names), page=1)
+        else:
+            state["page"] = page + 1
+        tick()
+        time.sleep(1)
+        if len(bad) >= 3:
+            break
+    return rows, sorted(set(bad))

@@ -22,6 +22,10 @@ defaults:
   max_alerte_pe_ora: 20
   # Căutare largă: anunțurile noi din categorii întregi, orice marcă (radar/wide.py)
   cautare_larga: true
+  # magazinele Profitshare cu produse prin API (nume: id). eMAG refuză produsele prin API; Vonmag și Navigatiiandroid vin prin 2Performant
+  profitshare:
+    pagini_pe_scanare: 40       # câte 20 de produse; ~1 minut
+    magazine: {Vexio.ro: 103131, Dwyn.ro: 87557, CITGrup.ro: 67678, PCMadd.com: 59438, Karcher.com: 149514, Hotpick.ro: 142963, Alecoair.ro: 96348, MatHaus.ro: 124829, Techstar.ro: 88017, Contakt.ro: 130510, Geekmall.ro: 132216, Dualstore.ro: 127683, ABDComputer.ro: 62479}
   scade: true                   # resigilate eMAG/Altex/evoMAG (scade.ro), 3 pagini pe oră, doar cele sub prețul de pe OLX
   dealster: true                # oferte alese de comunitatea dealster.ro (RSS public), o dată pe oră
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
