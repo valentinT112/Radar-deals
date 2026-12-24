@@ -54,11 +54,13 @@ def test_continua_de_unde_a_ramas(monkeypatch):
     def get(u, **k):
         seen.append(u.split("?")[1])
         return R({"error": {"code": "X"}}, 400) if "=9&" in u else R({"result": {"total_pages": 2, "products": [raw()]}})
-    st = {}
-    rows, bad = p.step("u", "k", st, {"A": 1, "B": 9, "C": 3}, 3, get=get)
-    assert len(rows) == 2 and bad == ["B"] and st == {"shop": 2, "page": 1}
-    p.step("u", "k", st, {"A": 1, "B": 9, "C": 3}, 1, get=get)
-    assert seen[-1] == "filters[advertiser]=3&page=1" and st == {"shop": 2, "page": 2}
+    st, shops = {}, {"A": 1, "B": 9, "C": 3}
+    rows, bad = p.step("u", "k", st, shops, 5, get=get)
+    assert len(rows) == 2 and "B (HTTP 400 X)" in bad and st["shop"] == 1 and st["page"] == 1       # se oprește la refuz și reia aceeași pagină
+    p.step("u", "k", st, shops, 5, get=get), p.step("u", "k", st, shops, 5, get=get)
+    assert st["shop"] == 2                                                                          # după 3 refuzuri trece mai departe
+    p.step("u", "k", st, shops, 1, get=get)
+    assert seen[-1] == "filters[advertiser]=3&page=1" and st["page"] == 2
 
 
 def test_intra_la_comparatie_doar_privat(bot, monkeypatch):  # noqa: F811

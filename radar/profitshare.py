@@ -64,16 +64,19 @@ def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda:
         page = state.get("page", 1)
         try:
             r = call(user, key, "affiliate-products", {"filters[advertiser]": shops[n], "page": page}, get=get) or {}
-        except RuntimeError:
-            r = {}
-            bad.append(n)
+        except RuntimeError as e:
+            # limita de cereri sau o problemă trecătoare: ne oprim și reluăm aceeași pagină data viitoare; după 3 refuzuri la rând trecem la alt magazin
+            state["fail"] = state.get("fail", 0) + 1
+            if state["fail"] >= 3:
+                state.update(shop=(state.get("shop", 0) + 1) % len(names), page=1, fail=0)
+            bad.append(f"{n} ({e})")
+            break
+        state.pop("fail", None)
         rows += [(n, p) for p in map(product, r.get("products") or []) if p]
         if page >= int(r.get("total_pages") or 0):
             state.update(shop=(state.get("shop", 0) + 1) % len(names), page=1)
         else:
             state["page"] = page + 1
         tick()
-        time.sleep(1)
-        if len(bad) >= 3:
-            break
+        time.sleep(1.5)                                    # sub limita lor de 60 de cereri pe minut
     return rows, sorted(set(bad))

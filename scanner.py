@@ -3007,7 +3007,7 @@ def scan_profitshare(cfg, st):
     progs, rows, kept = {f"ps{i}": {"name": n.lower(), "cur": "RON", "public": False, "cat": "", "unique": ""} for n, i in shops.items()}, [], 0
     for n, p in got:
         x = {"_prog": f"ps{shops[n]}", "prid": re.sub(r"\W+", "", urlparse(p["link"]).path)[-60:], "title": p["title"] + (" resigilat" if p["state"] == "resigilat" else ""), "url": p["link"], "price": p["price"]}
-        if p["price"] < 80 or mprice.SKIP.search(rident.norm_text(p["title"])) or not mprice.checkable(p["title"]):
+        if p["price"] < 80 or mprice.SKIP.search(t := rident.norm_text(p["title"])) or OFFICE.search(t) or not mprice.checkable(p["title"]):
             continue                                      # fără model clar nu se poate compara cu nimic
         kept += 1
         rows.append(x)
