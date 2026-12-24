@@ -34,6 +34,7 @@ from radar import dealster
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import executari
+from radar import friends
 from radar import guard
 from radar import identify as rident
 from radar import imob
@@ -90,6 +91,10 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /zona pitesti 50 · /zona tara – zona (acum: {zona})
 /pilot off|on – căutările automate
 /pauza · /porneste – oprești sau pornești alertele
+
+👥 PRIETENI
+/invita – link pentru un prieten (aceleași oferte, fără acces la setări)
+/prieteni – cine e în bot · /scoate 1 – îl scoți
 
 📊 REZULTATE
 /top – top 10 al zilei
@@ -406,14 +411,14 @@ def _tg(method, **data):
 
 
 
-def topic_id(st, key):
+def topic_id(st, key, friend=None):
     """Numărul subiectului din chatul privat; None când subiectele sunt oprite, iar mesajul merge ca înainte."""
     if _TOPICS["on"] is None:
         _TOPICS["on"] = bool((tg("getMe").get("result") or {}).get("has_topics_enabled"))
-    chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
+    chat = friend or os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     if not _TOPICS["on"] or not chat or key not in topics.TOPICS:
         return None
-    ids = st.setdefault("topics", {})
+    ids = (st["friends"][friend] if friend else st).setdefault("topics", {})
     if key not in ids:
         name, color = topics.TOPICS[key]
         r = tg("createForumTopic", chat_id=chat, name=name, icon_color=color)
@@ -434,18 +439,63 @@ def send(st, text, buttons=None, html=False, topic="rezumat", preview=""):
     if preview:
         data.pop("disable_web_page_preview")
         data["link_preview_options"] = {"url": preview, "prefer_small_media": True}
-    if buttons:
-        data["reply_markup"] = buttons
     if not 8 <= ro_hour() <= 22:
         data["disable_notification"] = True            # noaptea alerta ajunge fără sunet
-    if (th := topic_id(st, topic)) is not None:
+    share = topic not in friends.SKIP_TOPICS and bool(friends.all_of(st))
+    gid = friends.new_take(st) if share and (buttons or preview) else ""      # doar la mesajele cu un singur produs
+    take = st["takes"][gid] if gid else {}
+    rows = list((buttons or {}).get("inline_keyboard") or [])
+    if gid:
+        rows = [friends.button(gid, take, str(chat))] + rows
+    if rows:
+        data["reply_markup"] = {"inline_keyboard": rows}
+    r = _send_topic(st, topic, data)
+    if not r.get("ok"):
+        if gid:
+            st["takes"].pop(gid, None)
+        return False
+    if share:
+        if gid:
+            take["msgs"].append([str(chat), (r.get("result") or {}).get("message_id"), rows[1:]])
+        try:
+            _send_friends(st, topic, data, gid, take)
+        except Exception as e:                         # alerta ta a plecat deja: o problemă la un prieten nu o repetă
+            log("Prieteni: eroare la trimitere", type(e).__name__)
+    return True
+
+
+def _send_topic(st, topic, data, friend=None):
+    if (th := topic_id(st, topic, friend)) is not None:
         r = tg("sendMessage", **data, message_thread_id=th)
         if r.get("ok") or not re.search(r"thread|topic", str(r.get("description") or ""), re.I):
-            return bool(r.get("ok"))
-        st["topics"].pop(topic, None)                  # subiectul a fost șters: îl refacem o dată
-        if (th := topic_id(st, topic)) is not None:
-            data["message_thread_id"] = th
-    return bool(tg("sendMessage", **data).get("ok"))
+            return r
+        (st["friends"][friend] if friend else st)["topics"].pop(topic, None)      # subiectul a fost șters: îl refacem o dată
+        if (th := topic_id(st, topic, friend)) is not None:
+            data = {**data, "message_thread_id": th}
+    return tg("sendMessage", **data)
+
+
+def _send_friends(st, topic, data, gid, take):
+    """Aceeași alertă la prietenii invitați, fără butoanele care schimbă setările proprietarului."""
+    for chat, f in list(friends.all_of(st).items()):
+        d = {k: v for k, v in data.items() if k != "reply_markup"} | {"chat_id": chat}
+        if gid:
+            d["reply_markup"] = {"inline_keyboard": [friends.button(gid, take, chat)]}
+        r = _send_topic(st, topic, d, chat)
+        if r.get("ok") and gid:
+            take["msgs"].append([chat, (r.get("result") or {}).get("message_id"), []])
+        elif r.get("error_code") == 403:               # a blocat botul sau și-a șters contul
+            friends.remove(st, chat)
+            tell(os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner"), f"👋 {f['name']} a oprit botul, așa că l-am scos din listă.")
+
+
+def tell(chat, text, **k):
+    """Mesaj simplu către cineva anume, niciodată în subiectul altei conversații."""
+    old, _REPLY["thread"] = _REPLY["thread"], None
+    try:
+        return tg("sendMessage", chat_id=chat, text=text, **k)
+    finally:
+        _REPLY["thread"] = old
 
 
 def shop_send(st, text, *a, **k):
@@ -1475,11 +1525,116 @@ def deal_buttons(st, meta):
 
 def _edit_markup(cq, rows):
     m = cq.get("message") or {}
+    old = (m.get("reply_markup") or {}).get("inline_keyboard") or []
+    if (tk := next((r for r in old if r and str(r[0].get("callback_data", "")).startswith("tk|")), None)) and tk not in rows:
+        rec = (_TAKES.get("st") or {}).get("takes", {}).get(tk[0]["callback_data"].split("|")[-1]) or {}
+        for x in rec.get("msgs", []):
+            if x[0] == str((m.get("chat") or {}).get("id")) and x[1] == m.get("message_id"):
+                x[2] = rows
+        rows = [tk] + rows                             # „O iau eu” rămâne și după ce dai o notă ofertei
     if m.get("chat", {}).get("id") and m.get("message_id"):
         tg("editMessageReplyMarkup", chat_id=m["chat"]["id"], message_id=m["message_id"], reply_markup={"inline_keyboard": rows})
 
 
+_TAKES = {"st": None}
+
+
+def handle_take(st, cq, chat, name):
+    """🙋 O iau eu: toți cei care au primit alerta văd cine se ocupă."""
+    gid = cq.get("data", "").split("|")[-1]
+    res = friends.toggle(st, gid, chat, name)
+    take = (st.get("takes") or {}).get(gid) or {}
+    tg("answerCallbackQuery", callback_query_id=cq["id"], text={"taken": "Notat: te ocupi tu. Ceilalți văd asta.", "freed": "Ai renunțat. E liberă din nou.",
+                                                                "busy": f"Se ocupă deja {take.get('name')}."}.get(res, "Oferta e prea veche."))
+    if res not in ("taken", "freed"):
+        return
+    for to, mid, rows in take["msgs"]:
+        if mid:
+            tg("editMessageReplyMarkup", chat_id=to, message_id=mid, reply_markup={"inline_keyboard": [friends.button(gid, take, to)] + rows})
+            if to != chat:
+                tell(to, f"🙋 {name} se ocupă de oferta asta." if res == "taken" else f"🔓 {name} a renunțat. Oferta e liberă.",
+                     reply_parameters={"message_id": mid, "allow_sending_without_reply": True})
+
+
+def friend_message(st, cfg, owner, chat, msg):
+    """Mesaj de la altcineva decât proprietarul: intră doar cu un link valabil; restul lumii e ignorat."""
+    text = (msg.get("text") or "").strip()
+    who = msg.get("from") or {}
+    if (msg.get("chat") or {}).get("type") != "private":
+        return
+    m = re.match(r"/start\s+inv_([\w-]+)$", text)
+    if m:
+        res = friends.join(st, chat, who.get("first_name") or "", m[1])
+        if res == "ok":
+            f = st["friends"][chat]
+            tell(chat, f"👋 Bun venit, {f['name']}! De acum primești aceleași oferte ca prietenul tău, când apare una nouă.\n\n" + friends.HELP)
+            set_menu(chat, FRIEND_MENU)
+            tell(owner, f"✅ {f['name']} a intrat în bot. Primește ofertele de acum înainte.\nLista: /prieteni · Îl scoți cu /scoate {len(st['friends'])}")
+        else:
+            tell(chat, {"already": "Ești deja în bot. Scrie /ajutor.", "full": "Nu mai sunt locuri."}.get(res, "Linkul a expirat sau a fost folosit deja. Cere altul."))
+        return
+    if chat not in friends.all_of(st) or not text.startswith("/"):
+        return
+    _REPLY["thread"] = msg.get("message_thread_id")
+    cmd = text.lower().split()[0].split("@")[0]
+    if cmd in ("/start", "/ajutor", "/help"):
+        reply = friends.HELP
+    elif cmd in ("/iesi", "/stop"):
+        f = friends.remove(st, chat)
+        reply = "Gata, nu mai primești nimic. Ca să revii, cere alt link."
+        tell(owner, f"👋 {f['name']} a ieșit din bot.")
+    elif cmd in ("/pret", "/compar", "/compara"):
+        if len(text.split()) > 1:
+            if not friends.may_price(st, chat, today()):
+                reply = f"Ai ajuns la {friends.PRICE_PER_DAY} de verificări azi. Mai poți mâine."
+            else:
+                tg("sendMessage", chat_id=chat, text="⏳ Verific prețurile pe OLX, durează 1–2 minute...")
+                reply = handle_command(st, cfg, text)
+        else:
+            reply = f"Scrie și produsul, de exemplu: {cmd} iphone 13 128gb"
+    else:
+        reply = friends.ONLY_OWNER
+    if reply:
+        tg("sendMessage", chat_id=chat, text=reply[:4000])
+
+
+def invite_text(st):
+    user = (tg("getMe").get("result") or {}).get("username")
+    if not user:
+        return "Telegram nu răspunde acum. Încearcă peste câteva minute."
+    code = friends.new_invite(st)
+    if not code:
+        return f"Ai deja {friends.MAX} prieteni, atât e limita. Scoate unul cu /scoate și numărul din /prieteni."
+    return (f"🎟 Trimite linkul ăsta prietenului tău:\nhttps://t.me/{user}?start=inv_{code}\n\nEl îl deschide și apasă Start. Merge o singură dată, în următoarele {friends.INVITE_HOURS} de ore. "
+            "Primul care îl deschide intră, deci trimite-l doar lui.\n\nVa primi aceleași oferte ca tine. Nu îți poate schimba setările.")
+
+
+def friends_text(st):
+    fs = list(friends.all_of(st).values())
+    if not fs:
+        return "Nu ai invitat pe nimeni. Scrie /invita ca să primești un link."
+    return "👥 Prieteni în bot\n" + "\n".join(f"{i}. {f['name']} – din {time.strftime('%d.%m', time.gmtime(f['since'] + 7200))}" for i, f in enumerate(fs, 1)) + "\n\nScoți pe cineva: /scoate 1"
+
+
+def friend_out(st, args):
+    ids = list(friends.all_of(st))
+    if not (args and args[0].isdigit() and 1 <= int(args[0]) <= len(ids)):
+        return friends_text(st)
+    f = friends.remove(st, ids[int(args[0]) - 1])
+    return f"Gata, {f['name']} nu mai primește nimic."
+
+
+OWNER_MENU = [("invita", "Invită un prieten"), ("prieteni", "Cine mai primește ofertele"), ("pret", "Cât se cere pe OLX pentru un produs"), ("compar", "Compară nou, resigilat, folosit"),
+              ("top", "Cele mai bune oferte de azi"), ("salvate", "Ofertele salvate"), ("setari", "Pragurile alertelor"), ("status", "Ultima scanare"), ("ajutor", "Toate comenzile")]
+FRIEND_MENU = [("pret", "Cât se cere pe OLX pentru un produs"), ("compar", "Compară nou, resigilat, folosit"), ("ajutor", "Ce poți face"), ("iesi", "Nu mai primești nimic")]
+
+
+def set_menu(chat, items):
+    return bool(tg("setMyCommands", commands=[{"command": c, "description": d} for c, d in items], scope={"type": "chat", "chat_id": chat}).get("ok"))
+
+
 def handle_feedback(st, cq):
+    _TAKES["st"] = st
     parts = cq.get("data", "").split("|")
     if len(parts) != 3 or parts[0] not in ("fb", "fr", "fz"):
         tg("answerCallbackQuery", callback_query_id=cq["id"])
@@ -1843,6 +1998,12 @@ def handle_command(st, cfg, text):
 
     if cmd in ("/start", "/ajutor", "/help"):
         return HELP.format(pct=pct, zona=zona_txt)
+    if cmd == "/invita":
+        return invite_text(st)
+    if cmd == "/prieteni":
+        return friends_text(st)
+    if cmd == "/scoate":
+        return friend_out(st, args)
     if cmd == "/lista":
         lines = [f"{i + 1}. {c['q']}" + (f" (max {fmt(c['max_price'])} lei)" if c.get("max_price") else "")
                  for i, c in enumerate(st["custom"])]
@@ -1986,10 +2147,17 @@ def _process_updates(st, cfg):
         return
     r = tg("getUpdates", offset=st.get("tg_offset", 0), timeout=0, allowed_updates=["message", "my_chat_member", "callback_query"])
     owner = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
+    if owner and st.get("menu") != len(OWNER_MENU) and set_menu(owner, OWNER_MENU):
+        st["menu"] = len(OWNER_MENU)
     for u in r.get("result", []):
         st["tg_offset"] = u["update_id"] + 1
         cq = u.get("callback_query")
         if cq:
+            who = str((cq.get("from") or {}).get("id"))
+            if cq.get("data", "").startswith("tk|"):
+                if who == str(owner) or who in friends.all_of(st):
+                    handle_take(st, cq, who, (friends.all_of(st).get(who) or {}).get("name") or (cq.get("from") or {}).get("first_name") or "Prietenul tău")
+                continue
             if not owner or str((cq.get("from") or {}).get("id")) == str(owner) or str(((cq.get("message") or {}).get("chat") or {}).get("id")) == str(owner):
                 handle_feedback(st, cq)
             continue
@@ -2016,7 +2184,8 @@ def _process_updates(st, cfg):
             owner = st["owner"] = chat
             log("Proprietar Telegram setat.")
         if chat != str(owner):
-            continue  # ignorăm pe oricine altcineva
+            friend_message(st, cfg, owner, chat, msg)      # prieten invitat; pe oricine altcineva îl ignorăm
+            continue
         _REPLY["thread"] = msg.get("message_thread_id")
         text = (msg.get("text") or "").strip()
         doc = msg.get("document")

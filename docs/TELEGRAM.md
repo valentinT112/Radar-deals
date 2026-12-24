@@ -46,3 +46,6 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 ## Categorii în chatul privat (24.12.2026)
 Botul folosește subiectele Telegram (topics) din chatul privat: 12 categorii, create singure la pornire (`radar/topics.py`). Alertele sunt scurte, iar calculul stă pliat sub „Cum am calculat”.
 Între 23 și 8 mesajele vin fără sunet. Dacă subiectele sunt oprite din BotFather, mesajele merg toate la un loc, ca înainte.
+
+## Prieteni invitați
+`/invita` dă un link valabil o singură dată, 48 de ore (`radar/friends.py`). Maximum 3 prieteni. Primesc aceleași alerte pe categorii, dar nu rezumatul, avertismentele tehnice sau setările. Pot folosi doar `/pret`, `/compar` (20 pe zi) și `/iesi`. Butonul „🙋 O iau eu” apare la alertele cu un singur produs, doar când există cel puțin un prieten.
