@@ -39,3 +39,9 @@ def test_titlul_ca_pe_olx():
     assert f("Monitor Gaming LED ASUS ROG Strix XG27ACS, 27\", WQHD, 180Hz") == "Monitor asus XG27ACS"
     assert f("Apple iPad Air 11, M4, 128GB Wi-Fi, Purple") == "Apple iPad Air 11 M4 128GB" or f("Apple iPad Air 11, M4, 128GB Wi-Fi, Purple") == "iPad Air 11 M4 128GB"
     assert s.no_ram("Samsung S25 12GB 256GB negru") == "Samsung S25 256GB negru" and s.no_ram("Laptop 16GB RAM") == "Laptop 16GB RAM"
+
+
+def test_verdict_resigilat():
+    v = lambda p, nou, fol: s.verdict(p, {"nou": nou, "folosit": fol})
+    assert v(2000, None, 2400) == "revanzare" and v(5040, None, 5149) == "pentru tine" and v(5400, None, 5149) == ""
+    assert v(900, 950, 1100) == "" and v(700, 1000, None) == "revanzare" and v(900, 1000, None) == ""

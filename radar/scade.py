@@ -7,7 +7,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-CATS = ["telefoane-mobile", "laptopuri", "monitoare", "gaming-console", "tablete-ereadere", "placi-video", "desktop-pc", "smartwatch-bratari", "mouse-uri"]
+CATS = [(c, s) for s in ("newest", "saving_pct", "saving_ron") for c in ("telefoane-mobile", "laptopuri", "monitoare", "console", "tablete-ereadere", "mirrorless", "drone", "televizoare", "placi-video")]
 LEI = re.compile(r"(\d{1,3}(?:[.\s]\d{3})+|\d+)\s*Lei", re.I)
 
 
@@ -78,5 +78,15 @@ def items(html: str, max_age=24) -> list:
         when = a.find(title=re.compile("Ultima verificare"))
         h = age_h(when.get_text(" ", strip=True)) if when else None
         if m and p and h is not None and h <= max_age:
-            out.append({"id": link["href"].rsplit("-", 1)[-1], "url": link["href"], "title": " ".join(link.get_text(" ", strip=True).split())[:200], "price": float(re.sub(r"\D", "", p[1])), "shop": m[1], "age": h})
+            out.append({"id": link["href"].rsplit("-", 1)[-1], "url": link["href"], "title": " ".join(link.get_text(" ", strip=True).split())[:200], "price": float(re.sub(r"\D", "", p[1])), "shop": m[1] if m[1].lower() in ("emag", "altex", "evomag", "evomag.ro") else "", "age": h})
     return out
+
+
+def verdict(price: float, o: dict) -> str:
+    """„revanzare”: destul de jos ca să rămână câștig; „pentru tine”: cât unul folosit sau mai puțin, dar cu garanție."""
+    new, used = o["nou"], o["folosit"]
+    if new and price >= 0.9 * new:
+        return ""                                         # pe OLX se găsește nou cam la același preț
+    if used and price <= 0.85 * used or not used and new and price <= 0.75 * new:
+        return "revanzare"
+    return "pentru tine" if used and price <= used or not used and new and price <= 0.82 * new else ""

@@ -3037,8 +3037,8 @@ def scan_scade(cfg, st, every=3600, cats=3):
     m["cur"] = (c + cats) % len(scade.CATS)
     seen = m["seen"] = {k: v for k, v in m.get("seen", {}).items() if now - v[0] < 14 * 86400}
     got, new, known, good, budget = 0, 0, 0, [], {"left": 10}
-    for cat in (scade.CATS * 2)[c:c + cats]:
-        u = scade.url(cat)
+    for cat, order in (scade.CATS * 2)[c:c + cats]:
+        u = scade.url(cat, order)
         if not allowed_by_robots(u):
             continue
         pulse(st)
@@ -3062,11 +3062,11 @@ def scan_scade(cfg, st, every=3600, cats=3):
                 continue                                  # fără termen de comparație; poate data viitoare
             known += 1
             seen[x["id"]] = [now, x["price"]]
-            if dealster.verdict(x["price"], o) != "revanzare":
+            if not (v := scade.verdict(x["price"], o)):
                 continue
             olx = ", ".join(f"{k} ~{fmt(o[k])} lei ({n} anunțuri)" for k, n in zip(("nou", "folosit"), o["n"]) if o[k])
             ref = o["folosit"] or o["nou"]
-            good.append((ref - x["price"], f"<b>{fmt(x['price'])} lei</b> · resigilat {html_escape(x['shop'])}\n<a href=\"{html_escape(x['url'])}\">{html_escape(x['title'][:120])}</a>\n📊 Pe OLX se cere: {olx}"))
+            good.append((ref - x["price"], f"<b>{fmt(x['price'])} lei</b> · resigilat {html_escape(x['shop'])}{' · 💸 merită revândut' if v == 'revanzare' else ' · 🛒 bun pentru tine'}\n<a href=\"{html_escape(x['url'])}\">{html_escape(x['title'][:120])}</a>\n📊 Pe OLX se cere: {olx}"))
     log(f"Resigilate: {got} citite, {new} noi cu model clar, {known} comparate cu OLX, {len(good)} sub prețul de pe OLX.")
     if good and not st["settings"].get("pauza"):
         good.sort(key=lambda g: -g[0])
