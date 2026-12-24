@@ -72,8 +72,9 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
-        from . import wide, moto
+        from . import imob, moto, wide
         self.c.executescript(wide.SCHEMA)
+        self.c.executescript(imob.SCHEMA)
         self.c.executescript(moto.SCHEMA)
         self._drop_year_prices()
 
@@ -132,6 +133,8 @@ class DB:
         from . import wide, moto
         wide.prune(self)
         moto.prune(self)
+        from . import imob
+        imob.prune(self)
         # baza criptată se salvează la fiecare scanare: păstrăm cel mult 70.000 de anunțuri, cele mai recente
         n = self.c.execute("SELECT COUNT(*) FROM listings WHERE alerted_price IS NULL").fetchone()[0]
         if n > MAX_LISTINGS:

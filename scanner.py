@@ -35,6 +35,7 @@ from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import guard
 from radar import identify as rident
+from radar import imob
 from radar import marketprice as mprice
 from radar import moto
 from radar import newsletter
@@ -3070,6 +3071,55 @@ def safe(name, fn, *args):
         return None
 
 
+def scan_imob(cfg, st, per_scan=3):
+    """Apartamente și terenuri din Argeș: cele noi, plus câteva pagini mai vechi pe rând, ca să prindem scăderile de preț. Doar în botul privat."""
+    if not DBX or not cfg["defaults"].get("imobiliare") or st["settings"].get("pauza"):
+        return 0
+    m = st.setdefault("imob", {})
+    new = seen = 0
+    for kind, path in imob.PATHS.items():
+        last = int(m.get(kind + "_n", 25))
+        deep = m.get(kind, 2)
+        pages = range(1, 26) if not m.get(kind + "_ok") else dict.fromkeys([1, 2, deep, deep + 1])
+        for p in pages:
+            url = f"https://www.olx.ro/{path}/?search%5Border%5D=created_at:desc" + (f"&page={p}" if p > 1 else "")
+            if p > last or not allowed_by_robots(url):
+                break
+            try:
+                ads = imob.ads(fetch(url))
+            except requests.RequestException as e:
+                log(f"Imobiliare {kind}: nu am putut citi pagina {p}", type(e).__name__)
+                break
+            if not ads:
+                m[kind + "_n"] = max(2, p - 1)
+                break
+            seen += len(ads)
+            new += imob.save(DBX, [x for x in (imob.parse(a, kind) for a in ads) if x])
+            pulse(st)
+            time.sleep(random.uniform(1.5, 2.5))
+        m[kind + "_ok"] = True
+        m[kind] = deep + 2 if deep + 2 <= int(m.get(kind + "_n", 25)) else 3
+    todo, done, best = [dict(r) for r in DBX.c.execute("SELECT * FROM imob WHERE ev=0 AND ts>?", (int(time.time()) - 3 * 86400,))], [], []
+    for a in todo:
+        j = imob.judge(DBX, a)
+        if not j:
+            continue                                      # rămâne în așteptare: poate apar destule la fel
+        why = imob.good(a, j)
+        if why and not (a["sent"] and a["eur"] > 0.95 * a["sent"]):
+            best.append((j["below"], a, j, why))
+        else:
+            done.append(a["url"])
+    sent = 0
+    for _, a, j, why in sorted(best, key=lambda x: -x[0])[:per_scan]:
+        if send(st, imob.card(a, j, why, fmt), html=True, topic="imob", preview=a["url"]) is False:
+            break
+        DBX.c.execute("UPDATE imob SET ev=1, sent=? WHERE url=?", (a["eur"], a["url"]))
+        sent += 1
+    DBX.c.executemany("UPDATE imob SET ev=1 WHERE url=?", [(u,) for u in done])
+    log(f"Imobiliare: {seen} anunțuri citite, {new} noi, {len(todo)} de judecat, {len(best)} sub prețul zonei, {sent} trimise.")
+    return sent
+
+
 def scan_profitshare(cfg, st):
     """Magazinele din Profitshare, câteva pagini pe scanare. Prețurile intră la comparație; ofertele merg doar în botul privat."""
     user, key = os.environ.get("PROFITSHARE_USER", "").strip(), os.environ.get("PROFITSHARE_KEY", "").strip()
@@ -3359,6 +3409,7 @@ def daemon(cfg, minutes):
             safe("Magazine", scan_shops, cfg, st)
             safe("Feed-uri", scan_feeds, cfg, st)
             safe("Newslettere", scan_newsletters, cfg, st)
+            safe("Imobiliare", scan_imob, cfg, st)
             safe("Profitshare", scan_profitshare, cfg, st)
             safe("Dealster", scan_dealster, cfg, st)
             safe("Resigilate", scan_scade, cfg, st)
