@@ -3021,7 +3021,7 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
         (good if v == "revanzare" else rest).append(line)
     log(f"Dealster: {len(todo)} oferte noi, {len(good)} bune de revândut, {len(rest)} altele, {weak} mai ieftine în altă parte.")
     parts = (["💸 <b>Bune de revândut</b>\nCostă mai puțin decât se cere pe OLX. Verifică prețul în magazin înainte.\n\n" + "\n\n".join(good)] if good else []) + (
-        ["🛒 <b>Alese de comunitatea Dealster</b>\n\n" + "\n\n".join(rest[:6])] if rest else [])
+        ["🛒 <b>Alese de comunitatea Dealster</b>\n\n" + "\n\n".join(sorted(rest, key=lambda s: "✅" not in s))] if rest else [])
     if parts and not st["settings"].get("pauza"):
         send(st, "\n\n".join(parts), html=True)
     return len(good) + len(rest)
