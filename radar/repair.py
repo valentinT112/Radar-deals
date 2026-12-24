@@ -7,7 +7,7 @@ from . import adcheck
 from .models import norm_text
 
 FIXABLE = {"nu funcționează", "pentru piese", "ecran spart", "ecran defect"}
-TITLE = re.compile(adcheck.NEG + r"\b(defect\w*|de reparat|(?:pentru|ptr|pt) (?:piese|reparat\w*|reparatii)|nu (?:porneste|merge|functioneaza|incarca|se aprinde)|spart\w*|crapat\w*|avariat\w*|cu probleme|motor (?:gripat|blocat|batut))\b")
+TITLE = re.compile(adcheck.NEG + r"\b(defect\w*|de reparat|(?:pentru|ptr|pt) (?:piese|reparat\w*|reparatii)|nu (?:porneste|merge|functioneaza|incarca|se aprinde)|spart[aei]?|crapat[aei]?|avariat[aei]?|cu probleme|motor (?:gripat|blocat|batut))\b")
 # reclame de service, dezmembrări, piese la bucată, cereri de cumpărare
 NOT_AD = re.compile(r"\b(reparam|service (?:trotinet\w*|scuter\w*|auto|gsm|rapid|complet|autorizat|specializat)|orice (?:marca|model|tip)|va oferim|oferim|vindem|cumpar|cumparam|dezmembr\w*|preturi avantajoase|comercializ\w*|"
                     r"la comanda|inchiriez|la bucata|se vand separat|magazin\w*)\b")
@@ -32,6 +32,8 @@ def check(title: str, desc: str) -> dict | None:
     if not found and not m:
         return None
     why = next((n for n in ("ecran spart", "ecran defect", "nu funcționează", "pentru piese") if n in found), "") or "defect declarat în titlu"
+    if why.startswith("ecran") and re.search(r"\b(tv|televizor\w*|oled|qled|monitor)\b", t):
+        return None                                    # panoul costă aproape cât aparatul
     return {"why": why, "risk": [n for n, rx in RISKY if rx.search(t + " . " + d)], "papers": not NO_PAPERS.search(t + " " + d), "say": say(desc)}
 
 

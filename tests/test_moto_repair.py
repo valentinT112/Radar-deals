@@ -31,7 +31,7 @@ def test_marca_si_linia_din_titlu():
 
 
 def test_vehicule_care_nu_intra():
-    for t in ("Snowmobil Polaris 9 R", "Can Am Spyder RS-S", "Can-Am Sea-Doo GTX", "Can-am renegade 110 atv pentru copii", "Jante ATV Can-am Outlander"):
+    for t in ("Snowmobil Polaris 9 R", "Can Am Spyder RS-S", "Can-Am Sea-Doo GTX", "Can-am renegade 110 atv pentru copii", "Jante ATV Can-am Outlander", "Can-am Outlander fara acte", "Can-am Renegade de pista"):
         assert not m.usable({**m.olx_params(olx(t, make="can-am")), "title": t})
     assert not m.usable({**m.olx_params(olx("Can-am Outlander", state="new")), "title": "Can-am Outlander"})
 
@@ -69,6 +69,9 @@ def test_fara_kilometri_e_doar_de_verificat(web):  # noqa: F811
     ("Baterii biciclete electrice, defecte", "nu am incarcator", False),
     ("Dezmembrez Stihl MS 201 defect", "piese", False),
     ("Makita DHP486", "Funcționează perfect, se poate testa", False),
+    ("Televizor Samsung 139cm", "Are ecranul spart", False),
+    ("Televizor Samsung QE55", "Nu porneste, sursa", True),
+    ("Despicatoare crapatoare lemne 30 tone", "Noua", False),
     ("Bormasina Makita", "o bormasina buna", False)])
 def test_ce_e_de_reparat(t, d, ok):
     assert bool(r.check(t, d)) is ok

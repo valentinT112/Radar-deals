@@ -39,6 +39,8 @@ jobs:
           TWOP_EMAIL: ${{ secrets.TWOP_EMAIL }}
           TWOP_PASSWORD: ${{ secrets.TWOP_PASSWORD }}
           BRAVE_KEY: ${{ secrets.BRAVE_KEY }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASS: ${{ secrets.MAIL_PASS }}
         run: python scanner.py --daemon ${{ github.event.inputs.minute || 340 }}
       - name: Repornește
         if: success() || failure()

@@ -25,7 +25,7 @@ DEFAULT_LINE = {"cf-moto": "cforce", "linhai": "linhai", "tgb": "blade"}      # 
 PREM = [(n, re.compile(rx)) for n, rx in [("max", r"\bmax\b"), ("xmr", r"\bx ?mr\b"), ("xxc", r"\bx ?xc\b"), ("xtp", r"\bxt ?p\b"), ("ltd", r"\b(ltd|limited)\b"), ("premium", r"\bpremium\b"), ("6x6", r"\b6 ?x ?6\b"),
                                           ("touring", r"\btouring\b"), ("lung", r"\b(\d{3,4} ?l|long)\b"), ("adventure", r"\badventure\b"), ("sp", r"\bsp\b"), ("rally", r"\brall?y\b"), ("tractor", r"\b(l7|t3b?|numar negru|inmatriculat\w*)\b")]]
 NOT_IT = re.compile(r"\b(snowmobil\w*|ski ?doo|sea ?doo|motoschi|skijet|jet ?ski|spyder|remorca|platforma|piese|dezmembr\w*|motor complet|casca|geaca|cizme|manusi|jante|anvelope|copii|jucarie|cumpar|inchiriez|rampa|troliu|cutie|"
-                    r"card? ?cart|golf ?cart)\b")
+                    r"go ?kart|golf ?cart|pista|circuit|track ?day|stunt|proiect|fara acte)\b")
 STOP = set("vand vind vanzare schimb sau de cu si la din in an anul fabr fabricatie motor motocicleta motociclete moto motoreta scuter scooter atv quad utv buggy maxiscuter noua nou urgent pret impecabil impecabila stare "
            "foarte buna perfecta cc cm cmc ccm abs efi new model import germania italia recent".split())
 # stil „58” pentru 58.000 km: la un vehicul de peste 3 ani nu e un număr credibil

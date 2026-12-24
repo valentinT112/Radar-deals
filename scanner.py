@@ -35,6 +35,7 @@ from radar import guard
 from radar import identify as rident
 from radar import marketprice as mprice
 from radar import moto
+from radar import newsletter
 from radar import repair
 from radar import vehicle
 from radar import wide
@@ -2982,6 +2983,50 @@ def safe(name, fn, *args):
         return None
 
 
+def scan_newsletters(cfg, st, every=3600):
+    """Ofertele din newslettere (căsuță dedicată: secretele MAIL_USER și MAIL_PASS). Merg doar în botul privat."""
+    user, pw = os.environ.get("MAIL_USER", "").strip(), os.environ.get("MAIL_PASS", "").replace(" ", "")
+    m = st.setdefault("mail", {})
+    if not user or not pw or time.time() - m.get("ts", 0) < every:
+        return 0
+    m["ts"] = time.time()
+    try:
+        news, m["uid"] = newsletter.fetch(user, pw, int(m.get("uid", 0)))
+    except Exception as e:                                # fără detalii în jurnalul public: ar putea conține adresa
+        m["err"] = m.get("err", 0) + 1
+        log("Newslettere: nu am putut citi căsuța:", type(e).__name__)
+        if m["err"] == 3:
+            send(st, "⚠️ Nu pot citi căsuța de newslettere. Verifică secretele MAIL_USER și MAIL_PASS din GitHub (parola trebuie să fie „parola pentru aplicații”).")
+        return 0
+    m["err"] = 0
+    if not m.get("ok"):
+        m["ok"] = True
+        send(st, f"📬 Căsuța de newslettere e conectată. Am citit {len(news)} newslettere de acum.")
+    log(f"Newslettere: {len(news)} noi, {sum(len(n['products']) for n in news)} reduceri, {sum(bool(n['codes']) for n in news)} cu cod.")
+    sent = m.setdefault("sent", {})
+    now, day = time.time(), 86400
+    for k in [k for k, t in sent.items() if now - t > 14 * day]:
+        del sent[k]
+    lines = []
+    for n in news:
+        rows = []
+        for p in sorted(n["products"], key=lambda p: -p["pct"])[:12]:
+            key = f"{n['domain']}|{p['name'].lower()[:60]}|{round(p['new'])}"
+            if key in sent:
+                continue
+            idt = rident.identify(p["name"])
+            other = shopdb.find(DBX, idt)[:1] if DBX and idt.identifiable and not idt.accessory else []
+            if other and other[0]["price"] <= p["new"]:
+                continue                                  # „reducerea” e mai scumpă decât în alt magazin
+            sent[key] = now
+            rows.append(f"• {p['name'][:90]}: {fmt(p['new'])} lei (era {fmt(p['old'])}, −{p['pct']}%)" + (f" · ✅ {other[0]['shop']}: {fmt(other[0]['price'])} lei" if other else ""))
+        if rows or n["codes"]:
+            lines.append(f"🏬 {n['shop']}" + (f" · cod: {', '.join(n['codes'])}" if n["codes"] else "") + ("\n" + "\n".join(rows[:5]) if rows else f"\n{n['subject']}"))
+    if lines and not st["settings"].get("pauza"):
+        send(st, ("📬 DIN NEWSLETTERE\nPrețul vechi e cel scris de magazin. ✅ = verificat cu alt magazin.\n\n" + "\n\n".join(lines[:8]))[:4000])
+    return len(lines)
+
+
 def data_pull():
     """La pornire: aduce memoria criptată de pe ramura „data” și o decriptează în data/."""
     global DBX
@@ -3103,6 +3148,7 @@ def daemon(cfg, minutes):
             pulse(st)
             safe("Magazine", scan_shops, cfg, st)
             safe("Feed-uri", scan_feeds, cfg, st)
+            safe("Newslettere", scan_newsletters, cfg, st)
             pulse(st)
             safe("Surse auto", scan_auto_sources, eff_cfg(cfg, st), st)
             try:
