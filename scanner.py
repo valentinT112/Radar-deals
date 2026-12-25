@@ -38,6 +38,7 @@ from radar import friends
 from radar import guard
 from radar import identify as rident
 from radar import imob
+from radar import laptop
 from radar import marketprice as mprice
 from radar import moto
 from radar import newsletter
@@ -2909,6 +2910,8 @@ REPAIR = re.compile(r"defect|spart|crapat|fisur|\bars|\bdung|trebuie|necesita|de
 def check_before_send(meta):
     """Deschide anunțul chiar înainte de alertă. Întoarce (trimitem?, avertisment). Dacă pagina nu răspunde, trimitem cu mențiune."""
     url = meta.get("u", "")
+    if DBX and str(meta.get("n", "")).startswith("Mașini") and DBX.car_twin(url):
+        return False, "trimisă deja de pe celălalt site"
     if site_of(url) not in ("olx.ro", "autovit.ro") or not allowed_by_robots(url):
         return True, ""
     try:
@@ -2926,7 +2929,9 @@ def check_before_send(meta):
         return False, "preț crescut"
     if meta.get("v") == "reparat":
         return (True, "") if repair.check(meta.get("t", ""), d["desc"]) else (False, "nu mai e de reparat")
-    hard, warn = adcheck.judge(d["desc"], meta.get("t", ""))
+    hard, warn = adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
+    if not hard and DBX and meta.get("a"):
+        hard = laptop.problem(meta.get("t", ""), d["desc"], meta["p"], DBX.evidence_titles(meta["a"]))
     if hard:
         return False, hard
     return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""

@@ -18,6 +18,8 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("ecran defect", r"\b(?:ecran|display)\w* (?:e |este |are |prezinta )(?:un |o )?(?:pocnit\w*|spart\w*|dung[ai]|lini[ie]|pata|pete|ars\w*)\b|\b(?:dung[ai]|linii|linie) (?:verzi |verde |alb\w* |negre )?pe (?:ecran|display)\w*\b"),
     ("fără semnal sau date", r"\bnu (?:imi |mai |ii )?(?:citeste|prinde|recunoaste|are) (?:datele|date mobile|cartela|sim\w*|semnal\w*|retea\w*)\b"),
     ("doar o parte din pachet", r"\b(?:se vinde|vand|vind) (?:doar|numai) (?:drona|aparatul fara|consola fara)\b"),
+    ("ecran cu probleme", r"\b(?:doar|numai|singur\w* problem\w*|mai putin|in afara de) (?:ecran\w*|display\w*|sticla) (?:cum |asa |dupa |se |este |e |are )|\b(?:ecran|display)\w* (?:asa )?(?:cum|dupa cum) se vede\b"),
+    ("vrea schimb", r"\b(prefer\w* schimb\w*|(?:doar|numai) (?:la )?schimb\b|nu vand,? (?:doar )?schimb\w*)"),
     ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
 BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
@@ -52,9 +54,21 @@ def _phones(t):
     return {(m[1] or "samsung", m[2] or m[3]) for m in PHONE.finditer(t)}
 
 
-def judge(desc: str, title: str = "") -> tuple[str, list]:
+EURO = re.compile(r"(\d[\d., ]*\d)\s*(?:€|eur\b|euro\b)", re.I)
+
+
+def in_euro(text: str, price: float) -> bool:
+    """„Preț 4800€” la un anunț pus cu 4.800 lei: vânzătorul a ales moneda greșită."""
+    return bool(price) and any(abs(float(re.sub(r"\D", "", re.sub(r"[.,]\d\d?$", "", m[1].strip())) or 0) - price) < 1 for m in EURO.finditer(text or ""))
+
+
+def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
     t = norm_text(desc)
+    if re.match(r"(?:ofer (?:la |spre |pentru )?)?schimb\b", norm_text(title)):
+        return "vrea schimb", []
+    if in_euro(f"{title} . {desc}", price):
+        return "preț în euro", []
     for name, rx in HARD:
         if rx.search(t):
             return name, []

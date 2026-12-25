@@ -172,6 +172,20 @@ class DB:
         r = self.c.execute("SELECT alerted_price FROM listings WHERE id=?", (listing_id,)).fetchone()
         return bool(r and r["alerted_price"] is not None and price >= r["alerted_price"] * 0.97)
 
+    def car_twin(self, url, days=14, now=None) -> bool:
+        """Aceeași mașină, trimisă deja de pe celălalt site: același model, an, kilometraj și preț."""
+        return bool(self.c.execute("""SELECT 1 FROM cars a JOIN cars b ON b.mk=a.mk AND b.year=a.year AND b.km=a.km AND b.url<>a.url AND ABS(b.price-a.price)<=a.price*0.03
+            JOIN listings l ON l.url=b.url JOIN deal_analyses d ON d.listing_id=l.id AND d.alerted=1 AND d.ts>? WHERE a.url=? AND a.km>1000 LIMIT 1""", (int(now or time.time()) - days * 86400, url)).fetchone())
+
+    def evidence_titles(self, analysis_id) -> list:
+        """[(titlu, preț)] pentru anunțurile cu care s-a făcut comparația."""
+        r = self.c.execute("SELECT evidence FROM deal_analyses WHERE id=?", (analysis_id,)).fetchone()
+        out = []
+        for e in json.loads((r and r[0]) or "[]"):
+            t = self.c.execute("SELECT title FROM listings WHERE url=?", (e.get("url"),)).fetchone()
+            out.append(((t and t[0]) or str(e.get("url", "")).rsplit("/", 1)[-1].rsplit("-ID", 1)[0], e.get("price") or 0))
+        return out
+
     def mark_alerted(self, listing_id, price, analysis_id=None):
         self.c.execute("UPDATE listings SET alerted_price=? WHERE id=?", (price, listing_id))
         if analysis_id:

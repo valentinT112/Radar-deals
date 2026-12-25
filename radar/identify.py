@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .laptop import FAMILY, MAKERS
 from .models import norm_text
 
 BRANDS = """apple iphone ipad macbook samsung galaxy xiaomi redmi huawei honor google pixel oneplus oppo motorola nokia sony
@@ -53,7 +54,7 @@ ACC_WORDS = {"husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarca
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
              "bratara", "dock", "stand", "suport", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
              "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
-             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "perii", "elicii", "stylus", "keyboard", "saci", "furtun", "furtunuri", "capete", "curele", "bratari", "butoane", "toba", "jocuri", "joc", "manual", "valiza", "bol"}
+             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "perii", "elicii", "stylus", "keyboard", "saci", "furtun", "furtunuri", "capete", "curele", "bratari", "butoane", "tank", "toba", "jocuri", "joc", "manual", "valiza", "bol"}
 CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 # accesorii scrise ca expresie, oriunde în titlu (dacă nu sunt „cu/și/plus …”)
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
@@ -104,6 +105,9 @@ class Identity:
     line: str = ""                               # primul cuvânt de linie după marcă (switch, fenix, marlin)
     accessory: str = ""                          # cuvântul de accesoriu, dacă anunțul E un accesoriu
     bundle: str = ""                             # corp | kit | ""
+    kinds: set = field(default_factory=set)      # ceas, tabletă sau căști de la un producător de telefoane
+    family: set = field(default_factory=set)     # laptopuri: Victus ≠ Pavilion, IdeaPad ≠ IdeaPad Gaming
+    combo: bool = False                          # DJI Fly More Combo ≠ doar drona
     system: str = ""                             # calculator | laptop | placa: sistemul întreg ≠ piesa din el
     mac: tuple = ()                              # MacBook: (mărime, an, cip, variantă cip)
     query: str = ""                              # interogare scurtă pentru o căutare dedicată
@@ -184,6 +188,10 @@ def _computer(idt: Identity, t: str):
     lap = re.search(r"\b(laptop|notebook)\b", t)
     if lap or PC_WORDS.search(t) or (GPU_RE.search(t) and CPU_RE.search(t)):
         idt.system = "laptop" if lap else "calculator"
+
+
+KINDS = [("ceas", re.compile(r"\b(watch|smartwatch)\b")), ("tableta", re.compile(r"\b(ipad|tab|pad|tablet\w*)\b")), ("casti", re.compile(r"\b(airpods|buds|casti)\b"))]
+COMBO = re.compile(r"\b(combo|fly more)\b")
 
 
 def _signature(idt: Identity, t: str):
@@ -334,6 +342,12 @@ def identify(title: str, description: str = "") -> Identity:
     idt.accessories = [a for a in idt.accessories if a not in gone]
     _signature(idt, t)
     _computer(idt, t)
+    if idt.brand in PHONES:
+        idt.kinds = {k for k, rx in KINDS if rx.search(t)}
+    if idt.brand in MAKERS:
+        idt.codes -= {"i3", "i5", "i7", "i9"}         # „Laptop Dell i5” poate avea 3 sau 13 ani
+        idt.family = set(FAMILY.findall(t)) | ({"gaming"} if re.search(r"\bideapad gaming\b", t) else set())
+    idt.combo = idt.brand == "dji" and bool(COMBO.search(t))
     if "macbook" in t:
         size = re.search(r"\b(1[1-7])(?: ?(?:inch\w*|inchi))?\b", re.sub(r"\b(macbook|i[579]|a\d{4})\b", " ", t))
         year, chip = re.search(r"\b(20[012]\d)\b", t), re.search(r"\bm([1-9])\b(?: (pro|max|ultra)\b)?", t)
@@ -363,6 +377,14 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.05              # accesoriu ≠ produsul întreg
     if a.accessory and a.accessory != b.accessory:
         return "different", 0.05              # volan ≠ card de memorie, chiar dacă ambele sunt „pentru PS5”
+    if a.kinds != b.kinds:
+        return "different", 0.05              # iPhone 12 ≠ Apple Watch 12; Galaxy S9 ≠ Tab S9
+    if a.combo != b.combo:
+        return "different", 0.15
+    if a.brand in MAKERS and a.family != b.family and not a.accessory and not (a.family & b.family and "gaming" not in a.family ^ b.family):
+        return "different", 0.15              # HP 15 ≠ HP Victus 15
+    if a.brand == "bugaboo" and any(c.isdigit() for c in a.codes) != any(c.isdigit() for c in b.codes):
+        return "similar", 0.4                 # Donkey fără număr poate fi prima generație
     if a.brand in BIKES and bool(EBIKE & set(a.tokens)) != bool(EBIKE & set(b.tokens)):
         return "different", 0.1               # Cube Reaction Pro ≠ Cube Reaction Hybrid Pro (electrică)
     if a.brand == "dyson" and "supersonic" in a.tokens and any(re.fullmatch(r"hd\d\d", c) for c in a.codes) != any(re.fullmatch(r"hd\d\d", c) for c in b.codes):
