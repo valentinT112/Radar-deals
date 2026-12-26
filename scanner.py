@@ -2467,13 +2467,16 @@ def vehicle_comps(ad, pool):
     km, year = _num(ad.get("km")), _num(ad.get("year"))
     if not vehicle.complete(ad):
         return []
-    out = []
+    out, twins = [], set()
     for c in same_age(ad, pool, strict=True):
         ck = _num(c.get("km"))
+        if (key := (_num(c.get("year")), ck, round(c["price"], -2))) in twins:
+            continue                                       # aceeași mașină pe OLX și pe Autovit e o singură dovadă
         if ck == km and ck % 1000 and year == _num(c.get("year")):
             continue                                       # aceiași kilometri la unitate: aceeași mașină, pusă și pe celălalt site
         if c["url"] == ad["url"] or not ck or not min(0.8 * km, km - 10000) <= ck <= max(1.4 * km, km + 15000) or (_num(c.get("year")) or 0) > year or not vehicle.comparable(ad, c):
             continue
+        twins.add(key)
         out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85,
                     "year": str(c.get("year") or ""), "car": vehicle.label(c)})
     same = [c for c in out if c["year"] == str(ad.get("year"))]
@@ -2597,6 +2600,8 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     is_car = not name
     name = name or "Mașini " + wide.label(ad["mk"])
     med = robust_median([c["price"] for c in comps])
+    if adcheck.PLUS_TVA.search(ad["title"]):
+        ad = {**ad, "price": round(ad["price"] * 1.21)}         # „23.099 € + TVA”: tu plătești și TVA-ul
     below = (med - ad["price"]) / med * 100
     if not deal_pct <= below < max_below:
         return None
@@ -2934,6 +2939,11 @@ def check_before_send(meta):
         hard = laptop.problem(meta.get("t", ""), d["desc"], meta["p"], DBX.evidence_titles(meta["a"]))
     if hard:
         return False, hard
+    if DBX:                                       # același anunț pus din nou, cu alt link
+        sent = [x for x in DBX.cache_get("descrieri", 7 * 86400) or [] if x[0] > time.time() - 7 * 86400]
+        if any(u != url and abs(p - meta["p"]) <= 0.05 * p and adcheck.same_text(t, d["desc"][:600]) for _, u, p, t in sent):
+            return False, "repostat"
+        DBX.cache_put("descrieri", [x for x in sent if x[1] != url][-250:] + [[int(time.time()), url, meta["p"], d["desc"][:600]]])
     return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""
 
 

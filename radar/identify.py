@@ -60,7 +60,7 @@ CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
                         r"apple pencil|thermomix friend|friend tm\d|ghimbal camera|camera ghimbal|psvr ?2?|ps ?vr ?2?|vr2|playstation vr)\b")
 # accesorii doar când titlul ÎNCEPE cu ele („cutie”, „memorie” apar normal și în titlurile produselor întregi)
-ACC_FIRST = {"cutie", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
+ACC_FIRST = {"cutie", "landou", "landoul", "scoica", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
 # aparate la care mai multe cuvinte ÎNAINTEA mărcii înseamnă accesoriu sau joc („Super Mario … Nintendo Switch”)
 DEVICES = {"iphone", "ipad", "macbook", "playstation", "ps5", "ps4", "xbox", "switch", "nintendo", "thermomix"}
 DEVICE_NOUN = {"aspirator", "consola", "telefon", "drona", "laptop", "pistol", "masina", "robot", "tableta"}
@@ -313,7 +313,7 @@ def game_for(title: str) -> bool:
 
 def identify(title: str, description: str = "") -> Identity:
     raw = re.sub(r"(?i)de['’` ]\s*longhi", "delonghi", f"{title} {description}").replace("+", " plus ")
-    t = UNIT_RE.sub(r"\1\2", norm_text(raw))
+    t = re.sub(r"\bpromax\b", "pro max", UNIT_RE.sub(r"\1\2", norm_text(raw)))
     idt = Identity()
     for k, v in MULTI.items():
         if re.search(rf"\b{k}\b", t):
@@ -347,6 +347,8 @@ def identify(title: str, description: str = "") -> Identity:
     if idt.brand in MAKERS:
         idt.codes -= {"i3", "i5", "i7", "i9"}         # „Laptop Dell i5” poate avea 3 sau 13 ani
         idt.family = set(FAMILY.findall(t)) | ({"gaming"} if re.search(r"\bideapad gaming\b", t) else set())
+    if idt.brand in PHONES and not idt.accessory and re.search(r"(?<!cu )\bplac[ai] (?:de )?baza\b", t):
+        idt.accessory = "placa de baza"
     idt.combo = idt.brand == "dji" and bool(COMBO.search(t))
     if "macbook" in t:
         size = re.search(r"\b(1[1-7])(?: ?(?:inch\w*|inchi))?\b", re.sub(r"\b(macbook|i[579]|a\d{4})\b", " ", t))
