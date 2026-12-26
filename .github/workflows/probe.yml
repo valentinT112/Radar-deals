@@ -1,0 +1,13 @@
+name: probe
+on: {push: {branches: [probe-quality]}}
+permissions: {contents: read}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    env: {TELEGRAM_TOKEN: "${{ secrets.TELEGRAM_TOKEN }}", TWOP_EMAIL: "${{ secrets.TWOP_EMAIL }}", TWOP_PASSWORD: "${{ secrets.TWOP_PASSWORD }}", PROFITSHARE_USER: "${{ secrets.PROFITSHARE_USER }}", PROFITSHARE_KEY: "${{ secrets.PROFITSHARE_KEY }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: git fetch -q --depth 1 origin data && git show FETCH_HEAD:radar.db.enc > /tmp/r.enc && python poc/e2_models/masura.py
