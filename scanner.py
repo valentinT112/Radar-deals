@@ -34,6 +34,7 @@ from radar import dealster
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import executari
+from radar import carcheck
 from radar import friends
 from radar import guard
 from radar import identify as rident
@@ -2927,19 +2928,23 @@ def check_before_send(meta):
         return False, "scos"
     if r.status_code != 200:
         return True, "ℹ️ Nu am putut deschide anunțul ca să-i citesc descrierea."
-    d = adcheck.parse_detail(r.text)
+    is_car = str(meta.get("n", "")).startswith("Mașini")
+    d = adcheck.parse_detail(r.text) or carcheck.parse_autovit(r.text)
     if not d:
-        return True, ""
+        log("Descriere necitită:", site_of(url))         # dacă un site își schimbă pagina, se vede în jurnal, nu trece în tăcere
+        return True, "ℹ️ Nu am putut citi descrierea anunțului: citește-o tu înainte să suni."
+    if d["cur"] == "EUR" and d["price"]:
+        d = {**d, "price": d["price"] * 5, "cur": "RON"}     # aproximativ; ne interesează doar o creștere de peste 15%
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
     if meta.get("v") == "reparat":
         return (True, "") if repair.check(meta.get("t", ""), d["desc"]) else (False, "nu mai e de reparat")
-    hard, warn = adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
+    hard, warn = carcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0, d.get("flag", "")) if is_car else adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
     if not hard and DBX and meta.get("a"):
         hard = laptop.problem(meta.get("t", ""), d["desc"], meta["p"], DBX.evidence_titles(meta["a"]))
     if hard:
         return False, hard
-    if DBX:                                       # același anunț pus din nou, cu alt link
+    if DBX and not is_car:                        # același anunț pus din nou, cu alt link
         sent = [x for x in DBX.cache_get("descrieri", 7 * 86400) or [] if x[0] > time.time() - 7 * 86400]
         if any(u != url and abs(p - meta["p"]) <= 0.05 * p and adcheck.same_text(t, d["desc"][:600]) for _, u, p, t in sent):
             return False, "repostat"

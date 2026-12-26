@@ -91,6 +91,12 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     b = BATTERY.search(desc or "")
     if b and int(b[1] or b[2]) < 80:
         warn.append(f"baterie {b[1] or b[2]}% (de schimbat)")
+    return "", (warn + soft(desc))[:3]
+
+
+def soft(desc: str) -> list:
+    """Fragmentele de citit înainte să suni."""
+    warn = []
     for part in re.split(r"[.!?;\n•*]+", desc or ""):          # pe propoziții, ca negația să nu treacă dincolo de ele
         p, last = norm_text(part), -99
         for m in SOFT.finditer(p):
@@ -105,6 +111,6 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
             last = m.start()
             a, z = max(0, p.rfind(" ", 0, max(0, m.start() - 22)) + 1), p.find(" ", min(len(p), m.end() + 22))
             warn.append(p[a:z if z > 0 else len(p)].strip())
-            if len(warn) >= 3:
-                return "", warn
-    return "", warn
+            if len(warn) >= 6:
+                return warn
+    return warn
