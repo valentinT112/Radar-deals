@@ -19,7 +19,7 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("spate spart", r"(?<!husa )(?<!husa de )(?<!folia )(?<!folia de )(?<!folie )(?<!folie de )(?<!capac )\b(?:spatele|capacul|sticla (?:din |de |pe |la )?spate|geamul (?:din |de |pe )?spate)(?: (?!nu\b|fara\b|nici\w*\b|husa\b|foli\w+\b)\w+){0,3}? (?:spart\w*|crapat\w*|fisurat\w*)\b|\b(?:spart|crapat|fisurat)\w* (?:putin )?(?:pe |la |in )?spate\w*\b"),
     ("fără semnal sau date", r"\bnu (?:imi |mai |ii )?(?:citeste|prinde|recunoaste|are) (?:datele|date mobile|cartela|sim\w*|semnal\w*|retea\w*)\b"),
     ("doar o parte din pachet", r"\b(?:se vinde|vand|vind) (?:doar|numai) (?:drona|aparatul fara|consola fara)\b"),
-    ("ecran cu probleme", r"\b(?:doar|numai|singur\w* problem\w*|mai putin|in afara de) (?:ecran\w*|display\w*|sticla) (?:cum |asa |dupa |se |este |e |are )|\b(?:ecran|display)\w* (?:asa )?(?:cum|dupa cum) se vede\b"),
+    ("ecran cu probleme", r"\b(?:doar|numai|singur\w* problem\w*|mai putin|in afara de) (?:ecran\w*|display\w*|sticla) (?:cum |asa |dupa |se |este |e |are )|\b(?:ecran|display)\w* (?:asa )?(?:cum|dupa cum) se vede\b|\bspatele(?: telefon\w*)? (?:este |e |arata )?(?:asa )?(?:cum|dupa cum) se vede\b"),
     ("vrea schimb", r"\b(prefer\w* schimb\w*|(?:doar|numai) (?:la )?schimb\b|nu vand,? (?:doar )?schimb\w*)"),
     ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
@@ -42,7 +42,7 @@ def parse_detail(html: str) -> dict:
                     price = float((off or {}).get("price") or 0) or None
                 except (TypeError, ValueError, AttributeError):
                     price = None
-                return {"desc": re.sub(r"<[^>]+>", " ", str(x.get("description") or "")), "price": price,
+                return {"desc": re.sub(r"<[^>]+>", " ", str(x.get("description") or "")), "price": price, "name": str(x.get("name") or ""),
                         "cur": str((off or {}).get("priceCurrency") or "RON").upper() if isinstance(off, dict) else "RON"}
     return {}
 

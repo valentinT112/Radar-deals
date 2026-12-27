@@ -31,7 +31,7 @@ def parse_autovit(html: str) -> dict:
         desc = re.sub(r"<[^>]+>", " . ", ad.get("description") or "")
         price = ad.get("price") or {}
         flag = next((FLAGS[x["key"]] for x in ad.get("details") or [] if x.get("key") in FLAGS and norm_text(str(x.get("value") or "")) not in ("", "nu", "0", "pe stanga")), "")
-        return {"desc": desc, "price": float(price.get("value") or 0) or None, "cur": str(price.get("currency") or "EUR").upper(), "flag": flag}
+        return {"desc": desc, "name": str(ad.get("title") or ""), "price": float(price.get("value") or 0) or None, "cur": str(price.get("currency") or "EUR").upper(), "flag": flag}
     except (TypeError, KeyError, ValueError, AttributeError):
         return {}
 

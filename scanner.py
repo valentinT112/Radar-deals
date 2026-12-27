@@ -2913,6 +2913,12 @@ def second_look(cfg, st, limit=700):
 REPAIR = re.compile(r"defect|spart|crapat|fisur|\bars|\bdung|trebuie|necesita|de schimbat|lipse|are ceva|umflat|avariat|lovit")
 
 
+def title_changed(old, new) -> bool:
+    """Vânzătorul a schimbat titlul după ce l-am citit: „iPhone 18” a devenit „iPhone 16”, sau a adăugat „pentru piese”."""
+    a, b = rident.identify(old), rident.identify(new)
+    return bool(b.broken and not a.broken or b.accessory and not a.accessory or a.identifiable and b.identifiable and rident.match(a, b)[0] == "different")
+
+
 def check_before_send(meta):
     """Deschide anunțul chiar înainte de alertă. Întoarce (trimitem?, avertisment). Dacă pagina nu răspunde, trimitem cu mențiune."""
     url = meta.get("u", "")
@@ -2937,6 +2943,8 @@ def check_before_send(meta):
         d = {**d, "price": d["price"] * 5, "cur": "RON"}     # aproximativ; ne interesează doar o creștere de peste 15%
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
+    if not is_car and d.get("name") and meta.get("v") != "reparat" and title_changed(meta.get("t", ""), d["name"]):
+        return False, "titlu schimbat"
     if meta.get("v") == "reparat":
         return (True, "") if repair.check(meta.get("t", ""), d["desc"]) else (False, "nu mai e de reparat")
     hard, warn = carcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0, d.get("flag", "")) if is_car else adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)

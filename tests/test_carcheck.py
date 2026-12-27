@@ -32,7 +32,7 @@ def test_avertismente():
 
 def test_campurile_autovit():
     p = C.parse_autovit
-    assert p(page()) == {"desc": " . Masina ingrijita . ", "price": 25500.0, "cur": "EUR", "flag": ""}
+    assert p(page()) == {"desc": " . Masina ingrijita . ", "name": "", "price": 25500.0, "cur": "EUR", "flag": ""}
     assert p(page(details=[("leasing_concession", "Da")]))["flag"] == "leasing de preluat" and p(page(details=[("damaged", "Da")]))["flag"] == "avariată" and p(page(details=[("rhd", "Pe dreapta")]))["flag"] == "volan pe dreapta"
     assert not p(page(details=[("damaged", "Nu"), ("rhd", "Pe stânga"), ("registered", "Da")]))["flag"]
     assert p("<html></html>") == {} and p('<script id="__NEXT_DATA__">{"props":{}}</script>') == {}

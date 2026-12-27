@@ -349,6 +349,16 @@ def identify(title: str, description: str = "") -> Identity:
         idt.family = set(FAMILY.findall(t)) | ({"gaming"} if re.search(r"\bideapad gaming\b", t) else set())
     if idt.brand in PHONES and not idt.accessory and re.search(r"(?<!cu )\bplac[ai] (?:de )?baza\b", t):
         idt.accessory = "placa de baza"
+    if idt.brand in BIKES:
+        idt.codes -= {"20", "24", "26", "27", "275", "28", "29"}        # mărimea roții nu e un model
+    if idt.brand == "seiko":
+        idt.codes -= {"5"}                                 # Seiko 5 are sute de modele, de la 500 la 2.500 lei
+    if idt.brand == "rolex":
+        idt.codes -= {"26", "28", "31", "34", "36", "39", "40", "41", "42"}    # diametrul e același la unul din 1970 și la unul din 2024
+    if idt.brand == "xbox" and (one := re.search(r"\bxbox one(?: series)?(?: ([sx])\b)?", t)):
+        idt.codes = {c for c in idt.codes if not c.startswith("series")} | {"one" + (one[1] or "")}
+    if not idt.accessory and SCOOTER.search(t) and PART_FIRST.match(t):
+        idt.accessory = "piesa"
     idt.combo = idt.brand == "dji" and bool(COMBO.search(t))
     if "macbook" in t:
         size = re.search(r"\b(1[1-7])(?: ?(?:inch\w*|inchi))?\b", re.sub(r"\b(macbook|i[579]|a\d{4})\b", " ", t))
@@ -362,6 +372,8 @@ def identify(title: str, description: str = "") -> Identity:
     return idt
 
 
+SCOOTER = re.compile(r"\b(trotinet\w*|kukirin|kugoo|ninebot|segway|xiaomi|dualtron|inmotion|navee)\b")
+PART_FIRST = re.compile(r"^(?:(?:vand|vind|ofer|un|o|nou|noua) )*(?:motor(?!ola)\w*|roata|roti|furca|controler\w*|display|ghidon|anvelop\w*|cauciuc\w*|camera de aer|bord|placa)\b")
 BIKES = {"cube", "trek", "specialized", "scott", "canyon", "orbea", "cannondale", "giant", "merida", "haibike", "ktm", "focus", "ghost", "bulls", "kross"}
 EBIKE = {"hybrid", "electrica", "electric", "ebike", "emtb", "powertube", "bosch"}
 
