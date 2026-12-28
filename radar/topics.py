@@ -59,7 +59,7 @@ def card(text: str, meta: dict) -> str:
     if not price:
         return ""
     fix = meta.get("v") == "reparat"
-    head = "🔧 <b>De reparat</b> · " + escape(f(r"DE REPARAT · (.+)")) if fix else "🟡 De verificat" if meta.get("v") else "🟢 Bună"
+    head = "🔧 <b>De reparat</b> · " + escape(f(r"DE REPARAT · (.+)")) if fix else f"🟠 <b>Sub piață cu {f(r'SUB PIAȚĂ CU ([0-9]+)%')}%</b> · marjă mică" if meta.get("v") == "aproape" else "🟡 De verificat" if meta.get("v") else "🟢 Bună"
     out = [head, f"<b>{escape(title)}</b>", f"💰 <b>{price} lei</b>" + (f" (era {f(rf'era {N} lei')})" if f(rf"era {N} lei") else "") + (f" · {'funcțional' if fix else 'pe piață'} ~{med}" if med else "")]
     if fix:
         out.append(f"🧰 Rămân ~{f(rf'Rămân ~{N}')} lei pentru piese, muncă și câștig")

@@ -2387,7 +2387,7 @@ def is_junk(ad, search, defaults, check_promoted=True):
     return check_promoted and defaults.get("skip_promoted", True) and ad["promoted"]
 
 
-def same_age(ad, comps, strict=False):
+def same_age(ad, comps, strict=False, back=1):
     """Scoate comparabilele de alt an (BMW 2003 nu se compară cu BMW 2015). Anul vine din anunț sau din titlu.
     strict (mașini): comparabilele fără an cunoscut nu intră deloc."""
     def yr(x):
@@ -2399,7 +2399,7 @@ def same_age(ad, comps, strict=False):
     me = yr(ad)
     if me is None:
         return [] if strict else comps
-    return [c for c in comps if (abs(yr(c) - me) <= 1 if yr(c) else not strict)]
+    return [c for c in comps if (-1 <= me - yr(c) <= back if yr(c) else not strict)]
 
 
 def _num(x):
@@ -2463,20 +2463,23 @@ def normalize_source(url):
     return (urlparse(url).netloc or "").lower().removeprefix("www.")
 
 
-def vehicle_comps(ad, pool):
+def vehicle_comps(ad, pool, wider=False):
     """Mașini comparabile: același model, versiune, motor, putere și cutie (radar/vehicle.py), din același an sau cu un an mai veche,
-    cu cel puțin 80% din kilometrii ei. Una mai nouă (poate altă generație) sau mult mai puțin rulată ar umfla prețul."""
+    cu cel puțin 80% din kilometrii ei. Una mai nouă (poate altă generație) sau mult mai puțin rulată ar umfla prețul.
+    wider: și mașini cu până la 3 ani mai vechi sau mai rulate. Ele costă mai puțin, deci comparația rămâne prudentă
+    (28.12.2026, 1.088 de mașini: mediana lor e la 93% din cea strictă)."""
     km, year = _num(ad.get("km")), _num(ad.get("year"))
     if not vehicle.complete(ad):
         return []
     out, twins = [], set()
-    for c in same_age(ad, pool, strict=True):
+    top = max(2 * km, km + 40000) if wider else max(1.4 * km, km + 15000)
+    for c in same_age(ad, pool, strict=True, back=3 if wider else 1):
         ck = _num(c.get("km"))
         if (key := (_num(c.get("year")), ck, round(c["price"], -2))) in twins:
             continue                                       # aceeași mașină pe OLX și pe Autovit e o singură dovadă
         if ck == km and ck % 1000 and year == _num(c.get("year")):
             continue                                       # aceiași kilometri la unitate: aceeași mașină, pusă și pe celălalt site
-        if c["url"] == ad["url"] or not ck or not min(0.8 * km, km - 10000) <= ck <= max(1.4 * km, km + 15000) or (_num(c.get("year")) or 0) > year or not vehicle.comparable(ad, c):
+        if c["url"] == ad["url"] or not ck or not min(0.8 * km, km - 10000) <= ck <= top or (_num(c.get("year")) or 0) > year or not vehicle.comparable(ad, c):
             continue
         twins.add(key)
         out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": normalize_source(c["url"]), "match": 0.85,
@@ -2579,26 +2582,55 @@ def wide_cars(cfg, st):
     new = wide.save(DBX, ads)
     budget = {"left": int(cfg["defaults"].get("piata_masini_pe_scanare", 30))}
     todo = wide.cheap_first(DBX, wide.waiting(DBX))
-    out, judged_, asked = [], [], 0
+    out, near, judged_, asked, more, pools = [], [], [], 0, 0, {}
+
+    def around(ad, back=1):
+        k = (ad["mk"], ad["year"], back)
+        if k not in pools:
+            pools[k] = wide.pool(DBX, ad["mk"], ad["year"], back=back)
+        return pools[k]
     for i, ad in enumerate(todo):
         if i % 50 == 0:
             pulse(st)
-        comps = vehicle_comps(ad, wide.pool(DBX, ad["mk"], ad["year"]))
+        comps = vehicle_comps(ad, around(ad))
         if len(comps) < 6 and segment(cfg, ad["mk"], ad["year"], ad["fuel"], ad["hp"], budget):
             asked += 1
-            comps = vehicle_comps(ad, wide.pool(DBX, ad["mk"], ad["year"]))
+            pools.clear()
+            comps = vehicle_comps(ad, around(ad))
         if len(comps) < 4:
+            comps = vehicle_comps(ad, around(ad, 3), wider=True)
+            if len(comps) < 5:
+                comps = []
+            more += bool(comps)
+        if not comps:
             continue                                        # rămâne în așteptare: poate apar destule mașini la fel
         judged_.append(ad["url"])
-        q = judge_car(cfg, ad, comps)
+        q = judge_car(cfg, ad, comps, near=cfg["defaults"].get("masini_sub_piata"))
         if q:
-            out.append(q)
+            (near if q[3]["v"] == "aproape" else out).append(q)
     wide.done(DBX, judged_)
-    log(f"Mașini, toate mărcile: {len(ads)} anunțuri noi ({new} cu date complete), {len(todo)} de judecat, {len(judged_)} judecate, {asked} căutări de piață, {len(out)} candidate.")
+    if near:                                                # cele mai ieftine față de piață așteaptă la rând cel mult 48 h
+        box = st.setdefault("near", {})
+        old = [x for x in box.get("wait", []) if time.time() - x[4] < 48 * 3600]
+        box["wait"] = sorted(old + [[*q, int(time.time())] for q in near], key=lambda x: -x[0])[:40]
+    log(f"Mașini, toate mărcile: {len(ads)} anunțuri noi ({new} cu date complete), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu mașini mai vechi), {asked} căutări de piață, {len(out)} candidate, {len(near)} sub piață cu marjă mică.")
     return out
 
 
-def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True):
+def near_queue(cfg, st):
+    """Mașini mult sub piață, dar cu marjă mică de revânzare: puține pe scanare și pe zi, după alertele obișnuite."""
+    c, box = cfg["defaults"].get("masini_sub_piata") or {}, st.setdefault("near", {})
+    if box.get("day") != today():
+        box.update(day=today(), n=0)
+    if not c or box["n"] >= int(c.get("pe_zi", 15)):
+        return []
+    # luăm câteva în plus: unele cad la citirea descrierii; limita pe scanare se aplică la trimitere
+    k = 4 * int(c.get("pe_scanare", 2))
+    take, box["wait"] = box.get("wait", [])[:k], box.get("wait", [])[k:]
+    return [tuple(x[:4]) for x in take if time.time() - x[4] < 48 * 3600]
+
+
+def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True, near=None):
     is_car = not name
     name = name or "Mașini " + wide.label(ad["mk"])
     med = robust_median([c["price"] for c in comps])
@@ -2616,19 +2648,29 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     sc["categorii"] = {**(sc.get("categorii") or {}), name: limits or wide.limits(ad["price"])}
     acfg = {**cfg, "scor": sc, "profit": {**(cfg.get("profit") or {}), "curier": 0}}
     an = ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, liquidity="medie", category=name, query=name)
-    if not an.profit or not an.passed and not second_tier_ok(an, cfg):
+    if not an.profit:
         return None
+    small = False
+    if not an.passed and not second_tier_ok(an, cfg):
+        p = sorted(c["price"] for c in comps)
+        small = bool(near) and len(p) >= 5 and below >= float(near.get("minim_pct", 20)) and ad["price"] <= 0.95 * p[len(p) // 4] and not idt.high_risk
+        if not small:
+            return None
     DBX.upsert_listing(lst)
     aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
-    tier = "" if an.passed and sure else "verificat"
+    tier = "aproape" if small else "" if an.passed and sure else "verificat"
     text = ranalyze.alert_text(lst, an, search_name=name, marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt,
                                car=what or vehicle.label(ad), cars={c["url"]: c["car"] for c in comps})
     if not is_car:
         text = text.replace("🚗 Mașina:", "🏍 Vehicul:").replace("🔗 Mașini la fel (versiune, motor, putere, cutie)", "🔗 La fel (model, motor, an apropiat)")
         text += "" if sure else "\nℹ️ Anunțul nu spune kilometrii sau orele: întreabă."
-    if tier:
+    if small:
+        text = f"🟠 SUB PIAȚĂ CU {round(below)}% – față de {len(comps)} mașini comparabile, dar marja de revânzare e mică sau nesigură. Bună pentru tine ori dacă mai scazi prețul.\n\n" + text
+    elif tier:
         text = f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini' if is_car else 'vehicule'} comparabile, încredere {an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text
     meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
+    if small:
+        return round(below, 1), name, text, meta
     return (0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta
 
 
@@ -3200,14 +3242,20 @@ def scan_once(cfg, st):
     for part, fn in (("Mașini", wide_cars), ("Moto", wide_motos), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated)), ("De reparat", lambda c, s_: repair_searches(c, s_, dedicated))):
         deal_queue += safe(part, fn, cfg, st) or []
     deal_queue += second_look(cfg, st)
+    deal_queue += near_queue(cfg, st)
+    max_near, near_sent = int((cfg.get("defaults", {}).get("masini_sub_piata") or {}).get("pe_scanare", 2)), 0
     deal_queue += [tuple(x[:4]) for x in st.get("unsent", []) if time.time() - x[4] < 3 * 3600]
     retry = st["unsent"] = []
     dropped = Counter()
     for score, nm, text, meta in dedupe_queue(deal_queue):
-        if sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour:
+        rep, low = meta.get("v") == "reparat", meta.get("v") == "aproape"
+        full = sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour
+        if full and not low:
             continue
-        rep = meta.get("v") == "reparat"
-        if meta.get("v") and (len(fixes) >= max_fix if rep else len(tier2) >= max_tier2):
+        if low and (full or near_sent >= max_near):
+            st["near"]["wait"] = [[score, nm, text, meta, int(time.time()) - 3600]] + st["near"].get("wait", [])
+            continue
+        if meta.get("v") and not low and (len(fixes) >= max_fix if rep else len(tier2) >= max_tier2):
             continue
         ok, extra = check_before_send(meta)
         if not ok:
@@ -3217,7 +3265,7 @@ def scan_once(cfg, st):
             text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
             if not rep and REPAIR.search(extra) and not extra.startswith("ℹ️"):
                 text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
-        if meta.get("v"):
+        if meta.get("v") and not low:
             (fixes if rep else tier2).append(time.time())
         if send_deal(st, text, meta) is False:
             log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
@@ -3225,6 +3273,9 @@ def scan_once(cfg, st):
             continue
         per[nm] = per.get(nm, 0) + 1
         sent += 1
+        if low:
+            near_sent += 1
+            st["near"]["n"] = st["near"].get("n", 0) + 1
         hourly.append(time.time())
         if DBX:
             DBX.mark_alerted(meta["l"], meta["p"], meta["a"])

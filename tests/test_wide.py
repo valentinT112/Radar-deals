@@ -86,3 +86,59 @@ def test_masinile_vechi_nu_sunt_judecate_ca_produse(tmp_path):
     for i, s in enumerate(["OLX Skoda Octavia", "Autovit VW Golf", "Mașini Mazda 6", "makita"]):
         x.c.execute("INSERT INTO listings(id,source,url,title,last_seen,first_seen,last_price,search) VALUES(?,?,?,?,?,?,?,?)", (s, "olx.ro", s, "t", now, now, 9000, s))
     assert [r["id"] for r in x.to_look_again(())] == ["makita"]
+
+
+N = {**C, "defaults": {**C["defaults"], "masini_sub_piata": {"minim_pct": 20, "pe_scanare": 1, "pe_zi": 2}}}
+
+
+def test_comparatia_larga_e_prudenta():
+    ad = car("x", 20000, year="2015")
+    older = [car(f"o{i}", 30000 + i * 500, year="2012", km=300000 + i) for i in range(5)]
+    newer = [car(f"n{i}", 60000, year="2017", km=200000 + i) for i in range(5)] + [car(f"r{i}", 60000, year="2013", km=90000 + i) for i in range(5)]
+    assert scanner.vehicle_comps(ad, older + newer) == []
+    assert {c["price"] for c in scanner.vehicle_comps(ad, older + newer, wider=True)} == {c["price"] for c in older}
+
+
+def near(st, pages, n=4):
+    pages["autovit.ro/autoturisme/mazda/6/de-la-2014"] = [car(f"c{i}", 38000 + i * 400, site="av", km=200000 + 700 * i) for i in range(9)]
+    pages["olx.ro"] = [car(f"a{i}", 30500 - 100 * i, km=201000 + i * 911) for i in range(n)]
+    q = scanner.wide_cars(N, st)
+    return q
+
+
+def test_sub_piata_cu_marja_mica(web):
+    st, pages, _, _ = web
+    assert near(st, pages) == []
+    w8 = st["near"]["wait"]
+    assert len(w8) == 4 and [x[0] for x in w8] == sorted((x[0] for x in w8), reverse=True) and w8[0][3]["v"] == "aproape"
+    text, meta = w8[0][2], w8[0][3]
+    assert text.startswith("🟠 SUB PIAȚĂ CU 2")
+    from radar import topics
+    c = topics.card(text, meta)
+    assert c.startswith("🟠 <b>Sub piață cu 2") and "marjă mică" in c.split("\n")[0]
+    assert len(scanner.near_queue(N, st)) == 4 and st["near"]["wait"] == []
+    st["near"]["n"] = 2
+    st["near"]["wait"] = w8
+    assert scanner.near_queue(N, st) == [] and st["near"]["wait"] == w8
+
+
+def test_fara_setare_nu_se_trimit(web):
+    st, pages, _, _ = web
+    pages["autovit.ro/autoturisme/mazda/6/de-la-2014"] = [car(f"c{i}", 38000 + i * 400, site="av", km=200000 + 700 * i) for i in range(9)]
+    pages["olx.ro"] = [car("a", 30500, km=201000)]
+    scanner.wide_cars(C, st)
+    assert not st.get("near")
+
+
+def test_limita_pe_scanare(web, monkeypatch):
+    st, pages, _, sent = web
+    near(st, pages)
+    keep = [list(x) for x in st["near"]["wait"]]
+    monkeypatch.setattr(scanner, "wide_cars", lambda c, s: [])
+    monkeypatch.setattr(scanner, "check_before_send", lambda m: (True, ""))
+    pages.clear()
+    scanner.scan_once(N, st)
+    assert st["near"]["n"] == 1 and len(st["near"]["wait"]) == 3 and {x[3]["u"] for x in st["near"]["wait"]} < {x[3]["u"] for x in keep}
+    scanner.scan_once(N, st)
+    scanner.scan_once(N, st)
+    assert st["near"]["n"] == 2

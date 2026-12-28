@@ -33,6 +33,8 @@ defaults:
   scade: true                   # resigilate eMAG/Altex/evoMAG (scade.ro), 3 pagini pe oră, doar cele sub prețul de pe OLX
   dealster: true                # oferte alese de comunitatea dealster.ro (RSS public), o dată pe oră
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
+  # „🟠 sub piață, marjă mică”: cu cel puțin minim_pct sub mijlocul mașinilor la fel și sub sfertul lor cel mai ieftin, dar fără profitul cerut
+  masini_sub_piata: {minim_pct: 20, pe_scanare: 2, pe_zi: 15}
   piata_masini_pe_scanare: 30   # căutări Autovit pentru „aceeași mașină” (cache 3 zile)
   pagini_categorie: 3
   pagini_moto: 4                # motociclete, scutere, ATV: toate mărcile, comparate cu același model

@@ -74,13 +74,13 @@ def save(db, ads, now=None) -> int:
     return n
 
 
-def pool(db, mk, year, days=30, now=None) -> list:
+def pool(db, mk, year, days=30, now=None, back=1) -> list:
     cut = int(now or time.time()) - days * 86400
-    return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE mk=? AND year BETWEEN ? AND ? AND ts>=?", (mk, year - 1, year, cut))]
+    return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE mk=? AND year BETWEEN ? AND ? AND ts>=?", (mk, year - back, year, cut))]
 
 
-def waiting(db, hours=48, now=None, limit=4000) -> list:
-    """Mașini nejudecate încă, din ultimele 48 de ore."""
+def waiting(db, hours=168, now=None, limit=12000) -> list:
+    """Mașini nejudecate încă, din ultimele 7 zile: cu timpul se adună destule la fel ca să le putem compara."""
     return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit))]
 
 
