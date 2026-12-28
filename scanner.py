@@ -52,6 +52,7 @@ from radar import public_feeds as rfeeds
 from radar import scade
 from radar import scoring as rscoring
 from radar import shopdb
+from radar import variant
 from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
 from radar.models import normalize
@@ -2913,6 +2914,17 @@ def second_look(cfg, st, limit=700):
 REPAIR = re.compile(r"defect|spart|crapat|fisur|\bars|\bdung|trebuie|necesita|de schimbat|lipse|are ceva|umflat|avariat|lovit")
 
 
+_COMMON = {"ts": 0.0, "words": set()}
+
+
+def common_words() -> set:
+    """Cuvintele folosite la multe mărci, recalculate de câteva ori pe zi din titlurile adunate."""
+    if time.time() - _COMMON["ts"] > 6 * 3600:
+        rows = ((next((w for w in rident.norm_text(r[0] or "").split() if w in rident.BRANDS), ""), r[0]) for r in DBX.c.execute("SELECT title FROM listings"))
+        _COMMON.update(ts=time.time(), words=variant.common_words(x for x in rows if x[0]))
+    return _COMMON["words"]
+
+
 def title_changed(old, new) -> bool:
     """Vânzătorul a schimbat titlul după ce l-am citit: „iPhone 18” a devenit „iPhone 16”, sau a adăugat „pentru piese”."""
     a, b = rident.identify(old), rident.identify(new)
@@ -2950,6 +2962,11 @@ def check_before_send(meta):
     hard, warn = carcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0, d.get("flag", "")) if is_car else adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
     if not hard and DBX and meta.get("a"):
         hard = laptop.problem(meta.get("t", ""), d["desc"], meta["p"], DBX.evidence_titles(meta["a"]))
+    if not hard and not is_car and str(meta.get("n", "")).startswith("Categorie") and (meta.get("p") or 0) > 2500 and rident.vehicle(meta.get("t", "")):
+        hard = "vehicul fără an"
+    if not hard and not is_car and DBX and meta.get("a") and (w := variant.missing(meta.get("t", ""), d["desc"], [t for t, _ in DBX.evidence_titles(meta["a"])], common_words())):
+        hard = "comparat cu altă variantă"
+        log("Altă variantă:", w)
     if hard:
         return False, hard
     if DBX and not is_car:                        # același anunț pus din nou, cu alt link

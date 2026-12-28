@@ -359,6 +359,12 @@ def identify(title: str, description: str = "") -> Identity:
         idt.codes = {c for c in idt.codes if not c.startswith("series")} | {"one" + (one[1] or "")}
     if not idt.accessory and SCOOTER.search(t) and PART_FIRST.match(t):
         idt.accessory = "piesa"
+    if idt.brand == "dyson":                              # Nural, i.d. și Co-anda 2x sunt modele noi, cu alt preț
+        idt.kinds = {k for k, rx in DYSON if rx.search(t)}
+    if idt.brand == "hilti":                              # platforma de acumulatori: TE 6-A (36 V, veche) ≠ TE 6-A22 ≠ TE 6-22 (Nuron)
+        idt.kinds = {"nuron"} if re.search(r"\bnuron\b|(?<![a-z\d])22\b", t) else set(re.findall(r"\ba ?(?:12|18|22|36)\b", t.replace("a 22", "a22")))
+    if idt.codes == {"primadonna"}:
+        idt.codes = set()                                  # PrimaDonna: de la ESAM 6600 din 2010 la Elite
     idt.combo = idt.brand == "dji" and bool(COMBO.search(t))
     if "macbook" in t:
         size = re.search(r"\b(1[1-7])(?: ?(?:inch\w*|inchi))?\b", re.sub(r"\b(macbook|i[579]|a\d{4})\b", " ", t))
@@ -374,6 +380,10 @@ def identify(title: str, description: str = "") -> Identity:
 
 SCOOTER = re.compile(r"\b(trotinet\w*|kukirin|kugoo|ninebot|segway|xiaomi|dualtron|inmotion|navee)\b")
 PART_FIRST = re.compile(r"^(?:(?:vand|vind|ofer|un|o|nou|noua) )*(?:motor(?!ola)\w*|roata|roti|furca|controler\w*|display|ghidon|anvelop\w*|cauciuc\w*|camera de aer|bord|placa)\b")
+DYSON = [("nural", re.compile(r"\b(nural|hd1[67])\b")), ("id", re.compile(r"\b(i ?d(?: ?\d\w*)?|hs08)\b")), ("coanda2x", re.compile(r"\bco ?anda ?2x?\b"))]
+CAR_BRANDS = {"bmw", "audi", "mercedes", "volkswagen", "vw", "skoda", "dacia", "renault", "ford", "opel", "toyota", "hyundai", "kia", "peugeot", "citroen", "volvo", "mazda", "nissan", "seat", "porsche", "tesla"}
+MOTO_BRANDS = {"suzuki", "kawasaki", "aprilia", "piaggio", "vespa", "ducati", "triumph", "kymco", "sym", "benelli", "keeway", "malaguti"}
+MOTO_WORD = re.compile(r"\b(motocicl\w*|scuter\w*|moto|cbr\w*|burgman|varadero|hornet|transalp|africa|goldwing|xmax|tmax|nmax|mt ?\d\d|r[16]|yzf|tracer|tenere|duke|enduro|supermoto)\b")
 BIKES = {"cube", "trek", "specialized", "scott", "canyon", "orbea", "cannondale", "giant", "merida", "haibike", "ktm", "focus", "ghost", "bulls", "kross"}
 EBIKE = {"hybrid", "electrica", "electric", "ebike", "emtb", "powertube", "bosch"}
 
@@ -447,3 +457,9 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
     if not ca and not cb and a.variants and a.brand and a.brand == b.brand and j >= 0.5:
         return "exact", 0.75                  # Switch OLED = Switch OLED (fără coduri, variantă identică)
     return ("similar" if j >= 0.45 else "different"), round(j, 2)
+
+
+def vehicle(title: str) -> bool:
+    """Mașină sau motocicletă întreagă: fără an și km, prețul nu se poate compara doar după titlu."""
+    a = identify(title)
+    return not a.accessory and (a.brand in CAR_BRANDS | MOTO_BRANDS or a.brand in ("honda", "yamaha", "ktm") and bool(MOTO_WORD.search(norm_text(title))))
