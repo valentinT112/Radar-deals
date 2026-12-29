@@ -9,24 +9,26 @@ from .models import norm_text
 NEG = r"(?<!nu are )(?<!nu are nici )(?<!nu e )(?<!nu este )(?<!fara )(?<!fara niciun )(?<!nici un )(?<!niciun )(?<!zero )"
 HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("nu funcționează", r"\b(nu (?:mai )?(?:porneste|functioneaza|merge|se aprinde|da semne de viata)|(?:telefon|consola|placa|laptop|motor|aparat|produs)\w* (?:e |este )?defect\w*|se vinde (?:ca )?defect\w*|vand defect\w*)\b"),
-    ("pentru piese", r"\b(pentru piese|ptr? piese|de piese|la piese|dezmembr\w*)\b"),
+    ("pentru piese", r"\b(pentru piese|ptr? piese|(?:pentru|de|ptr?) reparat sau (?:de )?piese|piese sau (?:de |pentru )?reparat|de piese|la piese|dezmembr\w*)\b"),
     ("blocat", r"\b((?:blocat|activ|legat|are|cu) (?:pe |in |de |cu |cont )?icloud|icloud (?:blocat|activ|lock)|cont google (?:blocat|activ)|blocat\w* (?:pe |in |la )?(?:o )?(?:retea\w*|cont|operator\w*)|are cod(?:ul)? de blocare)\b"),
     ("ecran spart", r"\b(?:display\w*|ecran\w*|sticla) (?:e |este |are )?(?:spart\w*|crapat\w*|fisurat\w*)\b|\bspart\w* (?:ecran|display|sticla)\w*\b"),
     ("nu e produsul întreg", r"\b(doar cuti[ae]|numai cuti[ae]|doar carcasa|cutie goala|vand doar (?:husa|carcasa|incarcator\w*))\b"),
     ("cerere sau închiriere", r"\b(cumpar (?:telefoane|console|laptop\w*|orice)|inchiriez|de inchiriat|ofer spre inchiriere)\b"),
-    ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|calitate(?:a)? 1 1|1 1 cu originalul|(?:arata |e |este )?(?:1 1|identic\w*|exact) ca (?:cel|cea|un|o) original\w*)\b"),
-    ("ecran defect", r"\b(?:ecran|display)\w* (?:ul )?defect\w*\b|\b(?:ecran|display)\w* (?:ul )?(?:e |este |are |prezinta )(?:un |o )?(?:defect\w*|pocnit\w*|spart\w*|dung[ai]|lini(?:e|i|a|ile)|pata|pete|ars\w*)\b|\b(?:dung[ai]|linii|linie) (?:verzi |verde |alb\w* |negre )?pe (?:ecran|display)\w*\b"),
+    ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|calitate(?:a)? 1 1|1 1 android|1 1 (?:cu|perfect|ca)\b|1 1 cu originalul|(?:arata |e |este )?(?:1 1|identic\w*|exact) ca (?:cel|cea|un|o) original\w*)\b"),
+    ("nu e original", r"\bnu (?:e|este|sunt) original\w*\b"),
+    ("nu e o vânzare", r"\b(?:castiga|obtine) (?:un |o )?(?:\w+ ){0,3}gratuit\b|\bprogramul prin care\b"),
+    ("ecran defect", r"\b(?:puncte?|pete?) de presiune\b|\b(?:ecran|display)\w* (?:ul )?defect\w*\b|\b(?:ecran|display)\w* (?:ul )?(?:e |este |are |prezinta )(?:un |o )?(?:defect\w*|pocnit\w*|spart\w*|dung[ai]|lini(?:e|i|a|ile)|pata|pete|ars\w*)\b|\b(?:dung[ai]|linii|linie) (?:verzi |verde |alb\w* |negre )?pe (?:ecran|display)\w*\b"),
     ("spate spart", r"\bspate spart\b|(?<!husa )(?<!husa de )(?<!folia )(?<!folia de )(?<!folie )(?<!folie de )(?<!capac )\b(?:spatele|capacul|sticla (?:din |de |pe |la )?spate|geamul (?:din |de |pe )?spate)(?: (?!nu\b|fara\b|nici\w*\b|husa\b|foli\w+\b)\w+){0,3}? (?:spart\w*|crapat\w*|fisurat\w*)\b|\b(?:spart|crapat|fisurat)\w* (?:putin )?(?:pe |la |in )?spate\w*\b"),
     ("fără semnal sau date", r"\bnu (?:imi |mai |ii )?(?:citeste|prinde|recunoaste|are) (?:datele|date mobile|cartela|sim\w*|semnal\w*|retea\w*)\b"),
     ("doar o parte din pachet", r"\b(?:se vinde|vand|vind) (?:doar|numai) (?:drona|aparatul fara|consola fara)\b"),
     ("ecran cu probleme", r"\b(?:doar|numai|singur\w* problem\w*|mai putin|in afara de) (?:ecran\w*|display\w*|sticla) (?:cum |asa |dupa |se |este |e |are )|\b(?:ecran|display)\w* (?:asa )?(?:cum|dupa cum) se vede\b|\bspatele(?: telefon\w*)? (?:este |e |arata )?(?:asa )?(?:cum|dupa cum) se vede\b"),
     ("baterii moarte", r"\b(?:bateri\w*|acumulator\w*)(?: \w+){0,4} nu (?:mai )?(?:tin|tine|incarca)\b"),
-    ("cere bani în avans", r"\b(?:nu (?:trimit|expediez|livrez) (?:fara|decat cu) (?:avans|plata)|(?:doar|numai|trimit) (?:cu )?(?:plata )?(?:in )?avans|plata (?:doar |integral )?in avans)\b"),
+    ("cere bani în avans", r"\b(?:nu (?:trimit|expediez|livrez) (?:fara|decat cu) (?:avans|plata)|(?:doar|numai|trimit) (?:cu )?(?:plata )?(?:in )?avans|plata (?:doar |integral )?in avans|(?<!nu )cer avans|(?<!nu )se cere avans)\b"),
     ("vrea schimb", r"\b(prefer\w* schimb\w*|(?:doar|numai) (?:la )?schimb\b|nu vand,? (?:doar )?schimb\w*)"),
     ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
 BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
-SOFT = re.compile(NEG + r"\b(defect\w*|stricat\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
+SOFT = re.compile(NEG + r"\b(defect\w*|accident\w*|dauna|daune|stricat\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp)|rate|leasing|avans|schimb)\b")
 
 

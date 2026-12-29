@@ -2956,6 +2956,11 @@ def second_look(cfg, st, limit=700):
 REPAIR = re.compile(r"defect|spart|crapat|fisur|\bars|\bdung|trebuie|necesita|de schimbat|lipse|are ceva|umflat|avariat|lovit")
 
 
+def car_km(url) -> float:
+    r = DBX.c.execute("SELECT km FROM cars WHERE url=?", (url,)).fetchone() if DBX else None
+    return float((r and r[0]) or 0)
+
+
 _COMMON = {"ts": 0.0, "words": set()}
 
 
@@ -3001,7 +3006,7 @@ def check_before_send(meta):
         return False, "titlu schimbat"
     if meta.get("v") == "reparat":
         return (True, "") if repair.check(meta.get("t", ""), d["desc"]) else (False, "nu mai e de reparat")
-    hard, warn = carcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0, d.get("flag", "")) if is_car else adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
+    hard, warn = carcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0, d.get("flag", ""), car_km(url)) if is_car else adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
     if not hard and DBX and meta.get("a"):
         hard = laptop.problem(meta.get("t", ""), d["desc"], meta["p"], DBX.evidence_titles(meta["a"]))
     if not hard and not is_car and str(meta.get("n", "")).startswith("Categorie") and (meta.get("p") or 0) > 2500 and rident.vehicle(meta.get("t", "")):
@@ -3013,9 +3018,9 @@ def check_before_send(meta):
         return False, hard
     if DBX and not is_car:                        # același anunț pus din nou, cu alt link
         sent = [x for x in DBX.cache_get("descrieri", 7 * 86400) or [] if x[0] > time.time() - 7 * 86400]
-        if any(u != url and abs(p - meta["p"]) <= 0.05 * p and adcheck.same_text(t, d["desc"][:600]) for _, u, p, t in sent):
-            return False, "repostat"
-        DBX.cache_put("descrieri", [x for x in sent if x[1] != url][-250:] + [[int(time.time()), url, meta["p"], d["desc"][:600]]])
+        if any(x[1] != url and abs(x[2] - meta["p"]) <= 0.05 * x[2] and (adcheck.same_text(x[3], d["desc"][:600]) or len(x) > 4 and x[2] == meta["p"] and x[4] == meta.get("t") and x[0] > time.time() - 86400 and min(len(x[3].split()), len(d["desc"].split())) < 15) for x in sent):
+            return False, "repostat"                # aceeași descriere, sau același titlu și preț în aceeași zi, cu un text prea scurt ca să-l comparăm
+        DBX.cache_put("descrieri", [x for x in sent if x[1] != url][-250:] + [[int(time.time()), url, meta["p"], d["desc"][:600], meta.get("t")]])
     return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""
 
 

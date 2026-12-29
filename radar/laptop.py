@@ -47,8 +47,21 @@ def same(a: dict, b: dict):
     return None if not known else all(known)
 
 
+INCH = re.compile(r"\b(1[1-8])(?:[.,]\d)?\s?(?:\"|”|“|''|’’|-?\s?inch|-?\s?inci)", re.I)
+
+
+def other_size(title: str, desc: str, comps: list) -> bool:
+    """MacBook Pro 2019 fără mărime în titlu, dar „13 inch” în descriere, comparat cu modelele de 16 inch."""
+    if not re.search(r"\bmacbook\b", title, re.I) or INCH.search(title) or not (m := INCH.search(desc or "")):
+        return False
+    seen = [x[1] for t, _ in comps if (x := INCH.search(t))]
+    return bool(seen) and sum(abs(int(s) - int(m[1])) > 1 for s in seen) >= len(seen) / 2
+
+
 def problem(title: str, desc: str, price: float, comps: list) -> str:
     """Motivul pentru care comparația nu ține; gol dacă e bună. comps: [(titlu, preț)]."""
+    if other_size(title, desc, comps):
+        return "MacBook de altă mărime"
     if not IS.search(norm_text(title)):
         return ""
     me, strong = specs(title + " . " + desc), exact(title)

@@ -50,7 +50,7 @@ MULTI_MODEL = (re.compile(r"\b(1[1-7]|[6-9])\b(?!\s*(?:gb|tb|ani|luni|zile|ore|m
 VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "neo", "turbo", "xl", "oled", "slim",
             "digital", "disc", "portal", "fold", "flip", "nano", "classic", "premium", "compact", "brushless"}
 # accesorii/piese: un anunț cu ele ca produs principal nu e comparabil cu produsul întreg
-ACC_WORDS = {"husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarcatoare", "cablu", "adaptor", "controller",
+ACC_WORDS = {"powercase", "husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarcatoare", "cablu", "adaptor", "controller",
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
              "bratara", "dock", "stand", "suport", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
              "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
@@ -60,7 +60,7 @@ CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
                         r"apple pencil|thermomix friend|friend tm\d|ghimbal camera|camera ghimbal|psvr ?2?|ps ?vr ?2?|vr2|playstation vr)\b")
 # accesorii doar când titlul ÎNCEPE cu ele („cutie”, „memorie” apar normal și în titlurile produselor întregi)
-ACC_FIRST = {"cutie", "landou", "landoul", "scoica", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
+ACC_FIRST = {"dualsense", "dualshock", "cutie", "landou", "landoul", "scoica", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
 # aparate la care mai multe cuvinte ÎNAINTEA mărcii înseamnă accesoriu sau joc („Super Mario … Nintendo Switch”)
 DEVICES = {"iphone", "ipad", "macbook", "playstation", "ps5", "ps4", "xbox", "switch", "nintendo", "thermomix"}
 DEVICE_NOUN = {"aspirator", "consola", "telefon", "drona", "laptop", "pistol", "masina", "robot", "tableta"}
@@ -357,6 +357,10 @@ def identify(title: str, description: str = "") -> Identity:
         idt.codes -= {"26", "28", "31", "34", "36", "39", "40", "41", "42"}    # diametrul e același la unul din 1970 și la unul din 2024
     if idt.brand == "xbox" and (one := re.search(r"\bxbox one(?: series)?(?: ([sx])\b)?", t)):
         idt.codes = {c for c in idt.codes if not c.startswith("series")} | {"one" + (one[1] or "")}
+    if idt.brand in ("sony", "playstation") and not idt.accessory and re.search(r"\bplaystation portal\b|\bps portal\b|\bremote play\b", t):
+        idt.accessory = "playstation portal"
+    if idt.brand == "xiaomi" and not idt.accessory and (sb := re.search(r"\b(soundbar|boxa|televizor|aspirator|purificator|monitor|ceas|router)\b", t)):
+        idt.accessory = sb[1]                              # Xiaomi Pro 2 e trotinetă; Soundbar Pro 2.0, nu
     if not idt.accessory and SCOOTER.search(t) and PART_FIRST.match(t):
         idt.accessory = "piesa"
     if idt.brand == "dyson":                              # Nural, i.d. și Co-anda 2x sunt modele noi, cu alt preț
@@ -407,7 +411,7 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.15
     if a.brand in MAKERS and a.family != b.family and not a.accessory and not (a.family & b.family and "gaming" not in a.family ^ b.family):
         return "different", 0.15              # HP 15 ≠ HP Victus 15
-    if a.brand == "bugaboo" and any(c.isdigit() for c in a.codes) != any(c.isdigit() for c in b.codes):
+    if a.brand in ("bugaboo", "dji") and any(c.isdigit() for c in a.codes) != any(c.isdigit() for c in b.codes):
         return "similar", 0.4                 # Donkey fără număr poate fi prima generație
     if a.brand in BIKES and bool(EBIKE & set(a.tokens)) != bool(EBIKE & set(b.tokens)):
         return "different", 0.1               # Cube Reaction Pro ≠ Cube Reaction Hybrid Pro (electrică)

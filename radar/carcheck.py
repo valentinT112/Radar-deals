@@ -19,6 +19,10 @@ HARD = [(n, re.compile(NO + rx)) for n, rx in [
     ("cerere sau închiriere", r"\b(?:inchiriez|de inchiriat|ofer spre inchiriere)\b")]]
 HARD.append(("nu pornește", re.compile(r"\bnu (?:mai )?porneste\b")))
 LIGHT = re.compile(NO + r"\b(?:martor\w*(?: \w+){0,4} aprins\w*|check engine)\b")
+RUN = re.compile(r"(?P<pre>[^\n]{0,28}?)(?<![\d.,])(?P<n>\d{2,3}(?:[. ]?\d{3})) ?(?:de )?(?P<u>km|kilometri|mile|miles|mi)\b", re.I)
+NOT_RUN = re.compile(r"\b(la|limita|pana|peste|dupa|inainte|ultimii|ultimele|acum|schimbat\w*|garantie\w*|facut\w*|fiecare|distributie\w*|revizi\w*|sub|de la|autonomie|urmatorii|inca|aproximativ in|facuti|parcurs in)\b[^.;•^]*$")
+NOHEAT = re.compile(NO + r"\b(?:nu da caldura|nu face frig|nu raceste|se incalzeste motorul|garnitur\w* de chiul\w* (?:arsa|de schimbat))\b")
+ENGLAND = re.compile(r"\b(?:din|import|adus\w*) (?:recent )?(?:din )?(?:anglia|marea britanie|uk)\b")
 LOAN = re.compile(r"\b(?:rate|leasing|avans)\b")
 FLAGS = {"leasing_concession": "leasing de preluat", "monthly_payment": "leasing de preluat", "damaged": "avariată", "rhd": "volan pe dreapta"}
 
@@ -36,16 +40,33 @@ def parse_autovit(html: str) -> dict:
         return {}
 
 
-def judge(desc: str, title: str = "", price: float = 0, flag: str = "") -> tuple[str, list]:
+def mileage(desc: str, km: float) -> str:
+    """Rulajul din descriere față de cel din câmpul anunțului: „350.000 km” la o mașină trecută cu 299.999, sau mile trecute drept km."""
+    if not km:
+        return ""
+    for m in RUN.finditer(desc or ""):
+        n, unit = int(re.sub(r"\D", "", m["n"])), m["u"].lower()
+        if unit.startswith("mi") and unit != "min" and abs(n - km) <= 0.03 * km:
+            return "mile trecute drept km"
+        if unit.startswith("k") and 1.12 * km + 5000 < n <= 700000 and not NOT_RUN.search(norm_text(m["pre"])):
+            return "alt kilometraj în descriere"
+    return ""
+
+
+def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente). La mașini, „oglinda nu funcționează” e un avertisment, nu o anulare."""
     if flag:
         return flag, []
     t = norm_text(f"{title} . {desc}")
     if adcheck.in_euro(f"{title} . {desc}", price):
         return "preț în euro", []
+    if why := mileage(desc, km):
+        return why, []
     for name, rx in HARD:
         if rx.search(t):
             return name, []
-    warn = [m[0] for m in [LIGHT.search(t)] if m]
+    warn = [m[0] for m in (LIGHT.search(t), NOHEAT.search(t)) if m]
+    if ENGLAND.search(t):
+        warn.append("adusă din Anglia: întreabă pe ce parte e volanul")
     warn += [w for w in adcheck.soft(desc) if not LOAN.search(w)]       # „avans 0, rate” e reclamă la credit, nu o problemă
     return "", warn[:3]
