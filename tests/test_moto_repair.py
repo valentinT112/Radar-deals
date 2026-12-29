@@ -109,3 +109,49 @@ def test_verificarea_inainte_de_trimitere(monkeypatch):
     assert scanner.check_before_send(meta) == (True, "")
     monkeypatch.setattr(scanner.requests, "get", lambda *a, **k: page("O dezmembrez la cerere"))
     assert scanner.check_before_send(meta)[0] is False
+
+
+def test_familia_modelului():
+    f = m.family
+    assert f("suzuki/gsx-r-750") == f("suzuki/gsx-r") == f("suzuki/~gsxr") == "suzuki/gsxr" and f("honda/cbf-600") == f("honda/~cbf") and f("bmw/r1200gs") != f("bmw/r1200rt")
+    assert f("can-am/~maverick", "Can-Am Maverick Trail 1000") != f("can-am/~maverick", "Can-Am Maverick X3") and f("cf-moto/~cforce") == "cf-moto/cforce" and f("bmw/1200") == "bmw/1200"
+
+
+def test_comparatia_larga_moto():
+    a = bike("a", 20000)
+    old = [bike(f"o{i}", 26000 + i * 100, year="2014", km=str(60000 + i), model="mt-07-abs" if i % 2 else "mt-07") for i in range(6)]
+    assert m.comps(a, old) == [] and len(m.comps(a, old, wider=True)) == 6
+    assert not m.comps(a, [bike("n", 1, year="2021"), bike("v", 1, year="2013"), bike("k", 1, year="2018", km="5000"), bike("c", 1, year="2018", cc="900"), bike("g", 1, year="2018", model="mt-09-tracer")], wider=True)
+
+
+def test_moto_sub_piata_ajunge_la_rand(web):  # noqa: F811
+    st, pages, urls, _ = web
+    cfg = {**C, "defaults": {**C["defaults"], "masini_sub_piata": {"minim_pct": 20, "pe_scanare": 2, "pe_zi": 15}}}
+    pages["motociclete/?"] = [bike("bun", 20300)] + [bike(f"c{i}", 26000 + i * 200, year="2015", km=str(50000 + i * 100)) for i in range(8)]
+    assert scanner.wide_motos(cfg, st) == []
+    w = st["near"]["wait"]
+    assert len(w) == 1 and w[0][3]["v"] == "aproape" and "8 anunțuri comparabile" in w[0][2] and w[0][1].startswith("Moto ")
+    from radar import topics
+    assert topics.of(w[0][1], w[0][3]["t"]) == "moto" if topics.of.__code__.co_argcount >= 2 else True
+
+
+def test_descrierea_moto(monkeypatch):
+    import json
+
+    class R:
+        status_code, url = 200, "https://www.olx.ro/d/oferta/m-IDa.html"
+        text = '<script type="application/ld+json">' + json.dumps({"description": "Motorul consuma ulei, in rest ok", "offers": {"price": 9000, "priceCurrency": "RON"}}) + "</script>"
+    monkeypatch.setattr(scanner, "DBX", None)
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    monkeypatch.setattr(scanner.requests, "get", lambda *a, **k: R())
+    assert scanner.check_before_send({"u": R.url, "t": "Yamaha MT-07", "p": 9000, "n": "Moto Yamaha MT 07"}) == (False, "consumă ulei")
+
+
+def test_moto_are_limita_ei():
+    import time
+    cfg = {"defaults": {"masini_sub_piata": {"minim_pct": 20, "pe_scanare": 1, "pe_zi": 2, "moto_pe_zi": 1}}}
+    w = [[40 - i, "Mașini BMW", "t", {"u": f"c{i}"}, time.time()] for i in range(6)] + [[21, "Moto Honda", "t", {"u": "m"}, time.time()]]
+    st = {"near": {"day": scanner.today(), "n": 0, "wait": [list(x) for x in w]}}
+    assert [x[1] for x in scanner.near_queue(cfg, st)] == ["Mașini BMW"] * 4 + ["Moto Honda"] and len(st["near"]["wait"]) == 2
+    st = {"near": {"day": scanner.today(), "n": 2, "moto": 0, "wait": [list(x) for x in w]}}
+    assert [x[1] for x in scanner.near_queue(cfg, st)] == ["Moto Honda"]

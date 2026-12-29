@@ -23,7 +23,7 @@ ATV_LINES = re.compile(r"\b(outlander|renegade|maverick|sportsman|scrambler|rzr|
 DEFAULT_LINE = {"cf-moto": "cforce", "linhai": "linhai", "tgb": "blade"}      # la restul, un ATV fără linie numită nu se poate compara
 # ce ridică prețul: o ofertă fără ele nu se compară cu una care le are
 PREM = [(n, re.compile(rx)) for n, rx in [("max", r"\bmax\b"), ("xmr", r"\bx ?mr\b"), ("xxc", r"\bx ?xc\b"), ("xtp", r"\bxt ?p\b"), ("ltd", r"\b(ltd|limited)\b"), ("premium", r"\bpremium\b"), ("6x6", r"\b6 ?x ?6\b"),
-                                          ("touring", r"\btouring\b"), ("lung", r"\b(\d{3,4} ?l|long)\b"), ("adventure", r"\badventure\b"), ("sp", r"\bsp\b"), ("rally", r"\brall?y\b"), ("tractor", r"\b(l7|t3b?|numar negru|inmatriculat\w*)\b")]]
+                                          ("touring", r"\btouring\b"), ("lung", r"\b(\d{3,4} ?l|long)\b"), ("adventure", r"\badventure\b"), ("sp", r"\bsp\b"), ("rally", r"\brall?y\b"), ("dakar", r"\bdakar\b"), ("tractor", r"\b(l7|t3b?|numar negru|inmatriculat\w*)\b")]]
 NOT_IT = re.compile(r"\b(snowmobil\w*|ski ?doo|sea ?doo|motoschi|skijet|jet ?ski|spyder|remorca|platforma|piese|dezmembr\w*|motor complet|casca|geaca|cizme|manusi|jante|anvelope|copii|jucarie|cumpar|inchiriez|rampa|troliu|cutie|"
                     r"go ?kart|golf ?cart|pista|circuit|track ?day|stunt|proiect|fara acte)\b")
 STOP = set("vand vind vanzare schimb sau de cu si la din in an anul fabr fabricatie motor motocicleta motociclete moto motoreta scuter scooter atv quad utv buggy maxiscuter noua nou urgent pret impecabil impecabila stare "
@@ -87,9 +87,22 @@ def usable(a: dict) -> bool:
     return bool(a.get("mk") and num(a.get("year")) and cc and cc >= (200 if a.get("kind") in (ATV, UTV) else 49) and not a.get("new") and a.get("fuel") != "electric" and not NOT_IT.search(norm_text(a["title"])))
 
 
-def comparable(ad: dict, c: dict) -> bool:
+def family(mk: str, title: str = "") -> str:
+    """Același model scris diferit de vânzători: suzuki/gsx-r-750, suzuki/gsx-r și suzuki/~gsxr sunt „suzuki/gsxr”. Motorul se compară separat."""
+    a, _, b = mk.partition("/")
+    w = "".join(x for x in re.split(r"[-\s]+", b.lstrip("~")) if x not in ("abs", "se", "a", "new"))
+    f = re.sub(r"\d+", "", w)
+    if f == "maverick":                                    # Trail, Sport, X3 și R costă de la 50.000 la 285.000 lei
+        m = re.search(r"\bmaverick (?:\w+ )?(trail|sport|x3|r)\b", norm_text(title))
+        f += m[1] if m else "?"
+    return f"{a}/{f}" if f else mk
+
+
+def comparable(ad: dict, c: dict, wider=False) -> bool:
     y, cy, cc, ccc = num(ad["year"]), num(c["year"]), num(ad["cc"]), num(c["cc"])
-    if ad["mk"] != c["mk"] or ad.get("kind") != c.get("kind") or not (cc and ccc and y and cy) or not y - 2 <= cy <= y or abs(cc - ccc) > 0.08 * cc:
+    back = 5 if wider else 2
+    same = family(ad["mk"], ad["title"]) == family(c["mk"], c["title"]) if wider else ad["mk"] == c["mk"]
+    if not same or ad.get("kind") != c.get("kind") or not (cc and ccc and y and cy) or not y - back <= cy <= y or abs(cc - ccc) > 0.08 * cc:
         return False
     hp, chp = num(ad.get("hp")), num(c.get("hp"))
     if ad.get("kind") == 0 and hp and chp and abs(hp - chp) > 0.15 * max(hp, chp):
@@ -97,14 +110,16 @@ def comparable(ad: dict, c: dict) -> bool:
     if set((c.get("prem") or "").split()) - set((ad.get("prem") or "").split()):
         return False
     km, ck = num(ad.get("km")), num(c.get("km"))
-    return not (km and ck) or 0.7 * km - 1000 <= ck <= 2 * km + 5000
+    return not (km and ck) or 0.7 * km - 1000 <= ck and (wider or ck <= 2 * km + 5000)
 
 
-def comps(ad: dict, pool: list) -> list:
+def comps(ad: dict, pool: list, wider=False) -> list:
+    """wider: și cu până la 5 ani mai vechi sau mai rulate, cu modelul scris altfel. Prețul lor e mai mic
+    (29.12.2026: mediana e la 97% din cea strictă), deci comparația rămâne prudentă."""
     out, seen = [], set()
     for c in pool:
         k = (norm_text(c["title"]), round(c["price"]))
-        if c["url"] == ad["url"] or k in seen or k == (norm_text(ad["title"]), round(ad["price"])) or not comparable(ad, c):
+        if c["url"] == ad["url"] or k in seen or k == (norm_text(ad["title"]), round(ad["price"])) or not comparable(ad, c, wider):
             continue
         seen.add(k)
         out.append({"url": c["url"], "title": c["title"], "price": c["price"], "source": "olx.ro", "match": 0.85, "year": str(c["year"]), "car": label(c)})
@@ -155,7 +170,12 @@ def pool(db, ad, days=45, now=None) -> list:
     return [dict(r) for r in db.c.execute("SELECT * FROM motos WHERE mk=? AND year BETWEEN ? AND ? AND ts>=?", (ad["mk"], y - 2, y, int(now or time.time()) - days * 86400))]
 
 
-def waiting(db, hours=72, now=None, limit=1500) -> list:
+def pool_make(db, ad, days=45, now=None) -> list:
+    """Toate modelele mărcii, pentru comparația largă."""
+    return [dict(r) for r in db.c.execute("SELECT * FROM motos WHERE mk LIKE ? AND ts>=?", (ad["mk"].partition("/")[0] + "/%", int(now or time.time()) - days * 86400))]
+
+
+def waiting(db, hours=336, now=None, limit=8000) -> list:
     return [dict(r) for r in db.c.execute("SELECT * FROM motos WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit))]
 
 
