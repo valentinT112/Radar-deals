@@ -60,7 +60,7 @@ CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
                         r"apple pencil|thermomix friend|friend tm\d|ghimbal camera|camera ghimbal|psvr ?2?|ps ?vr ?2?|vr2|playstation vr)\b")
 # accesorii doar când titlul ÎNCEPE cu ele („cutie”, „memorie” apar normal și în titlurile produselor întregi)
-ACC_FIRST = {"dualsense", "dualshock", "cutie", "landou", "landoul", "scoica", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
+ACC_FIRST = {"controler", "controller", "maneta", "dualsense", "dualshock", "cutie", "landou", "landoul", "scoica", "ambalaj", "memorie", "card", "spate", "rama", "mufa", "placa baza", "modul", "difuzor", "volan", "sticla", "accesorii"}
 # aparate la care mai multe cuvinte ÎNAINTEA mărcii înseamnă accesoriu sau joc („Super Mario … Nintendo Switch”)
 DEVICES = {"iphone", "ipad", "macbook", "playstation", "ps5", "ps4", "xbox", "switch", "nintendo", "thermomix"}
 DEVICE_NOUN = {"aspirator", "consola", "telefon", "drona", "laptop", "pistol", "masina", "robot", "tableta"}
@@ -307,12 +307,15 @@ def game_for(title: str) -> bool:
     m = re.match(rf"\s*(.{{2,}}?)\s*[(\[]\s*(?:joc |pentru |for )?(?:{PLATFORM})\s*[)\]]", title, re.I)
     if m and not CONSOLE.search(m[1]):
         return True
+    if re.search(r"\bps ?4\b.{0,8}\bps ?5\b|\bps ?5\b.{0,8}\bps ?4\b", title, re.I) and not re.search(r"\bconsol|\b(?:slim|pro|\d+ ?[gt]b|disk|disc)\b", title, re.I):
+        return True                               # „Deadpool PS4 PS5”: consola nu e pentru amândouă
     p = re.search(rf"\b(?:{PLATFORM})\b", title, re.I)
     return bool(p and GAME.search(title[:p.start()]) and not CONSOLE.search(title[:p.start()]) and not re.search(r"\bconsol", title, re.I))
 
 
 def identify(title: str, description: str = "") -> Identity:
-    raw = re.sub(r"(?i)de['’` ]\s*longhi", "delonghi", f"{title} {description}").replace("+", " plus ")
+    raw = re.sub(r"(?i)\bamanet\w*\s+[a-z]{1,2}\s?\d+\b", " ", f"{title} {description}")      # „Amanet F28” e magazinul, nu modelul
+    raw = re.sub(r"(?i)de['’` ]\s*longhi", "delonghi", raw).replace("+", " plus ")
     t = re.sub(r"\bpromax\b", "pro max", UNIT_RE.sub(r"\1\2", norm_text(raw)))
     idt = Identity()
     for k, v in MULTI.items():

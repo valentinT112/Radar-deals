@@ -53,10 +53,24 @@ def mileage(desc: str, km: float) -> str:
     return ""
 
 
+MAKES = r"(gas ?gas|yamaha|honda|ktm|suzuki|kawasaki|husqvarna|beta|sherco)"
+
+
+def other_frame(title: str, desc: str) -> bool:
+    """„Yamaha WR250F cadru GasGas”: cadrul e de la altă marcă decât motocicleta, deci actele și valoarea sunt altele."""
+    own = re.search(rf"\b{MAKES}\b", norm_text(title))
+    m = re.search(rf"\bcadru\w*(?: (?:e|este|de|din|la|un)){{0,3}} {MAKES}\b", norm_text(f"{title} . {desc}"))
+    return bool(m and own and m[1] != own[1])
+
+
 def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente). La mașini, „oglinda nu funcționează” e un avertisment, nu o anulare."""
     if flag:
         return flag, []
+    if adcheck.reserved(title, desc):
+        return "rezervată", []
+    if other_frame(title, desc):
+        return "cadru de la altă motocicletă", []
     t = norm_text(f"{title} . {desc}")
     if adcheck.in_euro(f"{title} . {desc}", price):
         return "preț în euro", []
@@ -68,5 +82,7 @@ def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: floa
     warn = [m[0] for m in (LIGHT.search(t), NOHEAT.search(t)) if m]
     if ENGLAND.search(t):
         warn.append("adusă din Anglia: întreabă pe ce parte e volanul")
+    if adcheck.PLUS_TVA.search(desc or ""):
+        warn.insert(0, "prețul pare fără TVA: adaugă 21%")
     warn += [w for w in adcheck.soft(desc) if not LOAN.search(w)]       # „avans 0, rate” e reclamă la credit, nu o problemă
     return "", warn[:3]

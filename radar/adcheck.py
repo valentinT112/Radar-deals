@@ -11,7 +11,7 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("nu funcționează", r"\b(nu (?:mai )?(?:porneste|functioneaza|merge|se aprinde|da semne de viata)|(?:telefon|consola|placa|laptop|motor|aparat|produs)\w* (?:e |este )?defect\w*|se vinde (?:ca )?defect\w*|vand defect\w*)\b"),
     ("pentru piese", r"\b(pentru piese|ptr? piese|(?:pentru|de|ptr?) reparat sau (?:de )?piese|piese sau (?:de |pentru )?reparat|de piese|la piese|dezmembr\w*)\b"),
     ("blocat", r"\b((?:blocat|activ|legat|are|cu) (?:pe |in |de |cu |cont )?icloud|icloud (?:blocat|activ|lock)|cont google (?:blocat|activ)|blocat\w* (?:pe |in |la )?(?:o )?(?:retea\w*|cont|operator\w*)|are cod(?:ul)? de blocare)\b"),
-    ("ecran spart", r"\b(?:display\w*|ecran\w*|sticla) (?:e |este |are )?(?:spart\w*|crapat\w*|fisurat\w*)\b|\bspart\w* (?:ecran|display|sticla)\w*\b"),
+    ("ecran spart", r"(?<!folia )(?<!folie )(?<!folia de )(?<!folie de )\b(?:display\w*|ecran\w*|sticla) (?:e |este |are )?(?:spart\w*|crapat\w*|fisurat\w*)\b|\bspart\w* (?:ecran|display|sticla)\w*\b"),
     ("nu e produsul întreg", r"\b(doar cuti[ae]|numai cuti[ae]|doar carcasa|cutie goala|vand doar (?:husa|carcasa|incarcator\w*))\b"),
     ("cerere sau închiriere", r"\b(cumpar (?:telefoane|console|laptop\w*|orice)|inchiriez|de inchiriat|ofer spre inchiriere)\b"),
     ("copie", r"\b(replica|copie (?:1|fidela|aaa)|first copy|calitate(?:a)? 1 1|1 1 android|1 1 (?:cu|perfect|ca)\b|1 1 cu originalul|(?:arata |e |este )?(?:1 1|identic\w*|exact) ca (?:cel|cea|un|o) original\w*)\b"),
@@ -70,6 +70,15 @@ def same_text(a: str, b: str) -> bool:
 
 
 GLASS = re.compile(r"\b(iphone|samsung|galaxy|ipad|tablet\w*|telefon|xiaomi|redmi|pixel|huawei|honor|oneplus|motorola|watch)\b")
+ONE_ONE = re.compile(r"(?<![\d.,:/])1\s?[:/]\s?1(?![\d.,:/])")
+COPY_NAME = re.compile(r"\b(iphone|samsung|airpods|watch|dyson|telefon)\b")
+SAMSUNG = re.compile(r"\b[saz]\d{2}\b")
+PHONE_STOP = [(n, re.compile(rx)) for n, rx in [
+    ("blocat", r"(?<!nu e )(?<!nu este )(?<!fara )(?<!nu )\bblocat\b(?! ecran)"),
+    ("nu suportă resetare", r"\bnu suporta (?:resetar\w*|update\w*|actualiz\w*)|\bla fiecare resetare\b"),
+    ("ecran spart", r"(?<!folia )(?<!folie )\b(?:geam\w*|ecran\w*|display\w*) (?:e |este |putin |usor )?(?:crapat|spart|fisurat)\w*"),
+    ("fără wifi", r"\b(?:in afara de|nu merge|nu functioneaza|fara) (?:wi ?fi|retea|semnal)\b"),
+    ("pentru piese", r"\bpt?r?u? ?(?:pese|pise)\b|\bpentru (?:pese|pise)\b")]]
 CRACK = re.compile(r"(?<!nu )\b(?:prezinta|are|cu) (?:o |mici |cateva )?(?:mica |mici )?(?:crapatur\w*|fisur\w*)\b")
 FOREIGN = re.compile(r"(?:whats?\s?app?|viber|telegram|tel\w*)[^.\n]{0,40}(?:\+|\b00)(?!\s?40)\d{1,3}[\s.\d*-]{5,}", re.I)      # „scrie-mi pe WhatsApp +33…”: schema clasică de țeapă
 EURO = re.compile(r"(\d[\d., ]*\d)\s*(?:€|eur\b|euro\b)", re.I)
@@ -80,6 +89,12 @@ def in_euro(text: str, price: float) -> bool:
     return bool(price) and any(abs(float(re.sub(r"\D", "", re.sub(r"[.,]\d\d?$", "", m[1].strip())) or 0) - price) < 1 for m in EURO.finditer(text or ""))
 
 
+def reserved(title: str, desc: str) -> bool:
+    """„REZERVATĂ” în titlu sau chiar la începutul descrierii; „nu rezerv” și „drepturi rezervate” nu contează."""
+    rx = r"(?<!nu e )(?<!nu este )(?<!nu )\brezervat[a]?\b"
+    return bool(re.search(rx, norm_text(title)) or re.match(r"(?:\W*\w+){0,2}\W*" + r"\brezervat[a]?\b", norm_text(desc or "")) and re.search(rx, norm_text(desc or "")[:60]))
+
+
 def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
     t = norm_text(desc)
@@ -87,7 +102,19 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
         return "vrea schimb", []
     if in_euro(f"{title} . {desc}", price):
         return "preț în euro", []
-    if GLASS.search(norm_text(title)) and CRACK.search(t):
+    if reserved(title, desc):
+        return "rezervat", []
+    name = norm_text(title)
+    if COPY_NAME.search(name) and ONE_ONE.search(f"{title} . {desc}"):
+        return "copie", []
+    if GLASS.search(name):
+        for why, rx in PHONE_STOP:
+            if rx.search(f"{name} . {t}"):
+                return why, []
+        mine, said = set(SAMSUNG.findall(name)), set(SAMSUNG.findall(t))
+        if re.search(r"\bsamsung\b", name) and mine and said and not mine & said:
+            return "alt model în descriere", []
+    if GLASS.search(name) and CRACK.search(t):
         return "sticlă crăpată", []
     if FOREIGN.search(desc or ""):
         return "contact din străinătate", []
