@@ -9,6 +9,7 @@ doar anunțurile mult sub prețul pieței. Se controlează din Telegram (/ajutor
 """
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -2617,14 +2618,16 @@ def wide_cars(cfg, st):
 def near_queue(cfg, st):
     """Mașini mult sub piață, dar cu marjă mică de revânzare: puține pe scanare și pe zi, după alertele obișnuite."""
     c, box = cfg["defaults"].get("masini_sub_piata") or {}, st.setdefault("near", {})
-    if box.get("day") != today():
-        box.update(day=today(), n=0, moto=0)
-    if not c:
+    if box.get("day") != today() or not box.get("paced"):
+        box.update(day=today(), n=0, moto=0, paced=1)
+    h = ro_hour()
+    if not c or not 8 <= h <= 22:                           # noaptea nu se trimit: altfel limita pe zi se termina până la 3 dimineața
         return []
+    part = (h - 7) / 15                                     # limita crește treptat, ca să ajungă pentru toată ziua
     # luăm câteva în plus: unele cad la citirea descrierii; limita pe scanare se aplică la trimitere
     k, take = 4 * int(c.get("pe_scanare", 2)), []
     for bike, key, cap in ((False, "n", int(c.get("pe_zi", 15))), (True, "moto", int(c.get("moto_pe_zi", 8)))):      # moto și ATV au limita lor, altfel mașinile ar ocupa tot
-        if box.get(key, 0) < cap:
+        if box.get(key, 0) < math.ceil(cap * part):
             take += [x for x in box.get("wait", []) if str(x[1]).startswith("Moto ") == bike][:k]
     box["wait"] = [x for x in box.get("wait", []) if x not in take]
     return [tuple(x[:4]) for x in take if time.time() - x[4] < 48 * 3600]

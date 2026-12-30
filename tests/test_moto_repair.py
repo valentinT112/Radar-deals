@@ -147,11 +147,21 @@ def test_descrierea_moto(monkeypatch):
     assert scanner.check_before_send({"u": R.url, "t": "Yamaha MT-07", "p": 9000, "n": "Moto Yamaha MT 07"}) == (False, "consumă ulei")
 
 
-def test_moto_are_limita_ei():
+def test_moto_are_limita_ei(monkeypatch):
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 22)
     import time
     cfg = {"defaults": {"masini_sub_piata": {"minim_pct": 20, "pe_scanare": 1, "pe_zi": 2, "moto_pe_zi": 1}}}
     w = [[40 - i, "Mașini BMW", "t", {"u": f"c{i}"}, time.time()] for i in range(6)] + [[21, "Moto Honda", "t", {"u": "m"}, time.time()]]
-    st = {"near": {"day": scanner.today(), "n": 0, "wait": [list(x) for x in w]}}
+    st = {"near": {"day": scanner.today(), "n": 0, "paced": 1, "wait": [list(x) for x in w]}}
     assert [x[1] for x in scanner.near_queue(cfg, st)] == ["Mașini BMW"] * 4 + ["Moto Honda"] and len(st["near"]["wait"]) == 2
-    st = {"near": {"day": scanner.today(), "n": 2, "moto": 0, "wait": [list(x) for x in w]}}
+    st = {"near": {"day": scanner.today(), "n": 2, "moto": 0, "paced": 1, "wait": [list(x) for x in w]}}
     assert [x[1] for x in scanner.near_queue(cfg, st)] == ["Moto Honda"]
+
+
+def test_sub_piata_se_imparte_pe_zi(monkeypatch):
+    import time
+    cfg = {"defaults": {"masini_sub_piata": {"pe_scanare": 2, "pe_zi": 15, "moto_pe_zi": 8}}}
+    def go(h, n):
+        monkeypatch.setattr(scanner, "ro_hour", lambda: h)
+        return len(scanner.near_queue(cfg, {"near": {"day": scanner.today(), "n": n, "paced": 1, "wait": [[30, "Mașini BMW", "t", {"u": "x"}, time.time()]]}}))
+    assert go(3, 0) == 0 and go(23, 0) == 0 and go(8, 0) == 1 and go(8, 1) == 0 and go(15, 7) == 1 and go(15, 8) == 0 and go(22, 14) == 1 and go(22, 15) == 0

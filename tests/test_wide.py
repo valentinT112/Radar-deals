@@ -106,7 +106,8 @@ def near(st, pages, n=4):
     return q
 
 
-def test_sub_piata_cu_marja_mica(web):
+def test_sub_piata_cu_marja_mica(web, monkeypatch):
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 22)
     st, pages, _, _ = web
     assert near(st, pages) == []
     w8 = st["near"]["wait"]
@@ -131,6 +132,7 @@ def test_fara_setare_nu_se_trimit(web):
 
 
 def test_limita_pe_scanare(web, monkeypatch):
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 22)
     st, pages, _, sent = web
     near(st, pages)
     keep = [list(x) for x in st["near"]["wait"]]
