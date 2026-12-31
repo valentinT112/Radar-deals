@@ -55,6 +55,7 @@ from radar import public_feeds as rfeeds
 from radar import scade
 from radar import scoring as rscoring
 from radar import shopdb
+from radar import unpir
 from radar import variant
 from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
@@ -3436,6 +3437,51 @@ def exec_note(i):
 DBX_EUR = {"v": 5.1}
 
 
+def scan_unpir(cfg, st, every=2 * 3600, show=6):
+    """Licitațiile online UNPIR: fiecare o singură dată, din nou doar dacă repornește cu cel puțin 5% mai jos."""
+    m, health, now = st.setdefault("unpir", {}), Health(st), time.time()
+    if not DBX or not cfg["defaults"].get("unpir") or now - m.get("ts", 0) < every or not health.allowed("unpir"):
+        return 0
+    m["ts"], got, bad = int(now), [], 0
+    for cat, _, _ in unpir.CATS:
+        u = unpir.url(cat)
+        if not allowed_by_robots(u):
+            continue
+        pulse(st)
+        try:
+            got += unpir.items(fetch(u), cat)
+        except requests.RequestException as e:
+            bad += 1
+            log(f"UNPIR {cat}: nu am putut citi", type(e).__name__)
+            if bad >= 2:
+                break
+        time.sleep(random.uniform(2, 3.5))
+    if not got:
+        health.failure("unpir", "nicio licitație citită")       # și când pagina își schimbă forma, nu doar la erori
+        log("UNPIR: nicio licitație citită")
+        return 0
+    health.success("unpir", len(got))
+    seen = m["seen"] = {k: v for k, v in m.get("seen", {}).items() if now - v[1] < 120 * 86400}
+    good = [x for x in {x["id"]: x for x in got}.values() if unpir.wanted(x, now)]
+    new = [x for x in good if x["id"] not in seen or x["price"] <= 0.95 * seen[x["id"]][0]]
+    rows = [(x, unpir.market(DBX, x)) for x in new]
+    # întâi mașinile mult sub cât se cere pe OLX, apoi restul vehiculelor, apoi ce începe mai repede
+    rows.sort(key=lambda r: (r[0]["price"] / r[1][0] if r[1] and not unpir.BROKEN.search(rident.norm_text(r[0]["title"])) else 2, not r[0]["cat"].startswith("auto/"), r[0]["when"]))
+    sent = 0
+    if rows and 8 <= ro_hour() <= 21 and not st["settings"].get("pauza"):
+        t = "🏛 <b>Licitații online din insolvență</b> (UNPIR)\n\n" + "\n\n".join(unpir.line(x, fmt, k) for x, k in rows[:show]) + (
+            "\n\n<blockquote expandable>Înainte să licitezi\nPrețul e doar cel de pornire și poate crește. Bunul se ia „văzut-plăcut”, fără garanție. Întreabă practicianul de TVA, acte, chei și termenul de plată. "
+            "Dacă renunți după ce câștigi, pierzi garanția.</blockquote>")
+        if auction_send(st, t, html=True) is not False:
+            sent = len(rows[:show])
+            for x, _ in rows[:show]:
+                seen[x["id"]] = [x["price"], int(now)]
+    done = set(st.get("ch_posted", []))
+    publish_auctions(st, cfg, [{"url": x["url"], "title": x["title"], "price": x["price"]} for x in good if x["url"] not in done and x["cat"].startswith("auto/")])
+    log(f"UNPIR: {len(got)} licitații deschise, {len(good)} potrivite, {len(new)} noi, {sent} trimise.")
+    return sent
+
+
 def scan_executari(cfg, st, pages=8, show=5):
     """Registrul public al executorilor: câteva pagini pe scanare, pe rând, și căutarea „Arges” o dată pe oră."""
     if not DBX or not cfg["defaults"].get("executari") or not allowed_by_robots(executari.API):
@@ -3879,6 +3925,7 @@ def daemon(cfg, minutes):
             safe("Newslettere", scan_newsletters, ecfg, st)
             safe("Imobiliare", scan_imob, ecfg, st)
             safe("Executări", scan_executari, ecfg, st)
+            safe("UNPIR", scan_unpir, ecfg, st)
             safe("Profitshare", scan_profitshare, ecfg, st)
             safe("Dealster", scan_dealster, ecfg, st)
             safe("Canal: Dealster", post_dealster, ecfg, st)

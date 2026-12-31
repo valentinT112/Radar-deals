@@ -40,6 +40,8 @@ REGISTRY = {s.id: s for s in [
            False, ("autovit.ro",)),
     Source("insolventa", "licitatii-insolventa.ro", ACTIVE, ["new_listings"],
            "Pagini publice; anunțurile de lichidare sunt publice prin lege.", True, ("licitatii-insolventa.ro",)),
+    Source("unpir", "licitatii-unpir.ro (licitații online UNPIR)", ACTIVE, ["new_listings"],
+           "Pagini publice fără cont; robots.txt permite, termenii nu interzic citirea (31.12.2026).", True, ("licitatii-unpir.ro",)),
     Source("tbauctions", "Licitații UE (Vavato/Troostwijk/Surplex)", ACTIVE, ["new_listings", "ending_soon"],
            "Pagini publice de categorii permise de robots.txt; termenii nu interzic accesul automat; doar alerte private.",
            False, ("vavato.com", "troostwijkauctions.com", "surplex.com")),
