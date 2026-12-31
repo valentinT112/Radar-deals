@@ -99,7 +99,8 @@ def done(db, urls):
 
 
 def prune(db, now=None, keep=60000):
-    db.c.execute("DELETE FROM cars WHERE ts<?", (int(now or time.time()) - 45 * 86400,))
+    from . import archive
+    archive.move(db, "masina", "ts<?", (int(now or time.time()) - 45 * 86400,))
     n = db.c.execute("SELECT COUNT(*) FROM cars").fetchone()[0]
     if n > keep:
-        db.c.execute("DELETE FROM cars WHERE url IN (SELECT url FROM cars ORDER BY ts LIMIT ?)", (n - keep,))
+        archive.move(db, "masina", "url IN (SELECT url FROM cars ORDER BY ts LIMIT ?)", (n - keep,))

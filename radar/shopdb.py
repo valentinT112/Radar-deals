@@ -78,6 +78,7 @@ def record(db, pid, shop, title, link, price, ean="", now=None, min_drop=20, sta
                      (pid, shop, title[:160], link, ean or "", price, t, t, json.dumps([[t, price]]), state))
         return None
     if t - r["last_day"] > 5:      # nu l-am mai văzut de mult: istoricul nu mai dovedește nimic, îl reluăm
+        _keep(db, pid, json.loads(r["hist"]))
         db.c.execute("UPDATE shop_products SET price=?, first_day=?, last_day=?, hist=? WHERE pid=?", (price, t, t, json.dumps([[t, price]]), pid))
         return None
     hist = json.loads(r["hist"])
@@ -96,18 +97,26 @@ def record(db, pid, shop, title, link, price, ean="", now=None, min_drop=20, sta
             hist.append([t, price])
         keep = [h for h in hist if h[0] >= t - WINDOW - 1]
         older = [h for h in hist if h[0] < t - WINDOW - 1]
+        _keep(db, pid, older[:-1])
         hist = older[-1:] + keep
     db.c.execute("UPDATE shop_products SET title=?, link=?, ean=CASE WHEN ?<>'' THEN ? ELSE ean END, price=?, last_day=?, hist=? WHERE pid=?",
                  (title[:160], link, ean or "", ean or "", price, t, json.dumps(hist), pid))
     return out
 
 
+def _keep(db, pid, old):
+    """Prețurile mai vechi de o lună ies din baza de lucru, dar rămân în arhivă."""
+    if old:
+        db.c.execute("INSERT INTO arhiva(kind, data) VALUES('magazin_pret', ?)", (json.dumps([pid, old]),))
+
+
 def prune(db, now=None):
     t = day(now)
-    db.c.execute("DELETE FROM shop_products WHERE last_day < ?", (t - 45,))
+    from . import archive
+    archive.move(db, "magazin", "last_day < ?", (t - 45,))
     n = db.c.execute("SELECT COUNT(*) FROM shop_products").fetchone()[0]
     if n > MAX_PRODUCTS:   # peste limită ies cele nevăzute de mult, apoi cele ieftine
-        db.c.execute("DELETE FROM shop_products WHERE pid IN (SELECT pid FROM shop_products ORDER BY last_day, price LIMIT ?)", (n - MAX_PRODUCTS,))
+        archive.move(db, "magazin", "pid IN (SELECT pid FROM shop_products ORDER BY last_day, price LIMIT ?)", (n - MAX_PRODUCTS,))
 
 
 def counts(db):

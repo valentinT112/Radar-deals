@@ -73,7 +73,8 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
-        from . import imob, moto, wide
+        from . import archive, imob, moto, wide
+        self.c.executescript(archive.SCHEMA)
         self.c.executescript(wide.SCHEMA)
         self.c.executescript(imob.SCHEMA)
         self.c.executescript(moto.SCHEMA)
@@ -111,13 +112,18 @@ class DB:
 
     # ---------- persistență criptată ----------
     @classmethod
-    def load_encrypted(cls, enc_path: Path, work_path: Path, token: str | None) -> "DB":
+    def load_encrypted(cls, enc_path: Path, work_path: Path, token: str | None, strict=False) -> "DB":
+        """strict: o memorie care există, dar nu se poate deschide, oprește pornirea (altfel am suprascrie-o cu una goală)."""
         work_path = Path(work_path)
         if token and Path(enc_path).exists():
             try:
                 work_path.write_bytes(_unzip(decrypt(Path(enc_path).read_bytes(), token)))
+                if strict and (bad := sqlite3.connect(str(work_path)).execute("PRAGMA quick_check").fetchone()[0]) != "ok":
+                    raise ValueError(f"bază stricată: {bad[:60]}")
             except Exception:
                 work_path.unlink(missing_ok=True)   # cheie schimbată sau fișier stricat: pornim curat
+                if strict:
+                    raise
         return cls(work_path)
 
     def to_bytes(self) -> bytes:
@@ -136,32 +142,33 @@ class DB:
 
     def save_encrypted(self, enc_path: Path, token: str):
         self.prune()
+        from . import archive
         blob = encrypt(_zip(self.to_bytes()), token)
         if len(blob) > SOFT_LIMIT:                          # GitHub refuză fișierele de peste 100 MB: tăiem din timp ce se poate reface
             self.c.execute("DELETE FROM comp_cache WHERE ts < ?", (int(time.time() - 2 * 86400),))
-            self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (int(time.time() - 5 * 86400),))
+            archive.move(self, "analiza", "ts < ? AND alerted = 0", (int(time.time() - 5 * 86400),))
             self.c.commit()
             blob = encrypt(_zip(self.to_bytes()), token)
         Path(enc_path).write_bytes(blob)
 
     def prune(self, keep_days=120):
+        """Ține baza de lucru mică. Datele istorice nu se șterg: trec în coada arhivei (radar/archive.py)."""
+        from . import archive, imob, moto, shopdb, wide
         cut = int(time.time() - keep_days * 86400)
-        self.c.execute("DELETE FROM listing_snapshots WHERE ts < ?", (cut,))
-        self.c.execute("DELETE FROM looks WHERE ts < ?", (int(time.time() - 7 * 86400),))
-        self.c.execute("DELETE FROM listings WHERE last_seen < ? AND alerted_price IS NULL", (cut,))
-        self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (int(time.time() - min(keep_days, 21) * 86400),))      # 15 MB în 12 zile
-        from . import shopdb
-        shopdb.prune(self)
-        from . import wide, moto
-        wide.prune(self)
-        moto.prune(self)
-        from . import imob
-        imob.prune(self)
+        self.c.execute("DELETE FROM looks WHERE ts < ?", (int(time.time() - 7 * 86400),))          # doar o listă de „am mai văzut”
+        archive.move(self, "analiza", "ts < ? AND alerted = 0", (int(time.time() - min(keep_days, 21) * 86400),))      # 15 MB în 12 zile
+        for m in (shopdb, wide, moto, imob):
+            m.prune(self)
+        archive.move(self, "anunt", "last_seen < ? AND alerted_price IS NULL", (cut,))
         # baza criptată se salvează la fiecare scanare: păstrăm cel mult 70.000 de anunțuri, cele mai recente
         n = self.c.execute("SELECT COUNT(*) FROM listings WHERE alerted_price IS NULL").fetchone()[0]
         if n > MAX_LISTINGS:
-            self.c.execute("DELETE FROM listings WHERE id IN (SELECT id FROM listings WHERE alerted_price IS NULL ORDER BY last_seen LIMIT ?)", (n - MAX_LISTINGS,))
-        self.c.execute("DELETE FROM listing_snapshots WHERE listing_id NOT IN (SELECT id FROM listings)")
+            archive.move(self, "anunt", "id IN (SELECT id FROM listings WHERE alerted_price IS NULL ORDER BY last_seen LIMIT ?)", (n - MAX_LISTINGS,))
+        # un singur preț văzut e deja în rândul anunțului; în arhivă trec doar schimbările de preț
+        gone = "listing_id NOT IN (SELECT id FROM listings)"
+        archive.move(self, "pret", f"{gone} AND listing_id IN (SELECT listing_id FROM listing_snapshots GROUP BY listing_id HAVING COUNT(*) > 1)")
+        self.c.execute(f"DELETE FROM listing_snapshots WHERE {gone}")
+        archive.move(self, "pret", "ts < ?", (cut,))
         self.c.commit()
 
     # ---------- anunțuri ----------

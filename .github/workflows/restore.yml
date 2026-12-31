@@ -1,0 +1,40 @@
+name: Restaurează memoria
+
+# Pune o copie de siguranță în locul memoriei botului. Întâi oprește rularea „Radar Deal-uri”
+# (Actions → Radar Deal-uri → Cancel), altfel aceasta așteaptă până se termină.
+on:
+  workflow_dispatch:
+    inputs:
+      copie:
+        description: "Ce copie folosesc"
+        type: choice
+        options: [backup-zi-0, backup-zi-1, backup-zi-2, backup-sapt-0, backup-sapt-1, data-backup, data-pre-2.0, data-inainte-de-restaurare]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Verifică și pune copia
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          COPIE: ${{ github.event.inputs.copie }}
+        run: python scanner.py --restore "$COPIE"
+      - name: Repornește botul
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run scan.yml --ref main

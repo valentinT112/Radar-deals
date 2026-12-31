@@ -163,4 +163,5 @@ def card(a: dict, j: dict, why: str, fmt) -> str:
 
 
 def prune(db, now=None):
-    db.c.execute("DELETE FROM imob WHERE ts<?", (int(now or time.time()) - 60 * 86400,))
+    from . import archive
+    archive.move(db, "imob", "ts<?", (int(now or time.time()) - 60 * 86400,))

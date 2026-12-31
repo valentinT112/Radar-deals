@@ -194,4 +194,5 @@ def done(db, urls):
 
 
 def prune(db, now=None):
-    db.c.execute("DELETE FROM motos WHERE ts<?", (int(now or time.time()) - 60 * 86400,))
+    from . import archive
+    archive.move(db, "moto", "ts<?", (int(now or time.time()) - 60 * 86400,))

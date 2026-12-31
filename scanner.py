@@ -20,6 +20,7 @@ import sys
 import time
 import unicodedata
 import urllib.robotparser
+import zlib
 from collections import Counter
 from html import escape as html_escape
 from pathlib import Path
@@ -31,6 +32,8 @@ from bs4 import BeautifulSoup
 
 from radar import adcheck
 from radar import analyze as ranalyze
+from radar import archive as rarchive
+from radar import backup as rbackup
 from radar import compare
 from radar import crawler as rcrawl
 from radar import dealster
@@ -162,7 +165,9 @@ def save_state(st):
     for k, v in st["prices"].items():
         if isinstance(v, list):
             st["prices"][k] = v[-300:]
-    STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp = STATE_FILE.with_suffix(".tmp")                # scriere întreagă sau deloc: o oprire la mijloc nu strică starea
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, STATE_FILE)
 
 
 def site_of(url):
@@ -2202,7 +2207,7 @@ def _process_updates(st, cfg):
                 if who == str(owner) or who in friends.all_of(st):
                     handle_take(st, cq, who, (friends.all_of(st).get(who) or {}).get("name") or (cq.get("from") or {}).get("first_name") or "Prietenul tău")
                 continue
-            if not owner or str((cq.get("from") or {}).get("id")) == str(owner) or str(((cq.get("message") or {}).get("chat") or {}).get("id")) == str(owner):
+            if owner and str(owner) in (who, str(((cq.get("message") or {}).get("chat") or {}).get("id"))):
                 handle_feedback(st, cq)
             continue
         mcm = u.get("my_chat_member") or {}
@@ -2225,6 +2230,9 @@ def _process_updates(st, cfg):
         if not chat:
             continue
         if not owner:
+            if _LOADED["listings"]:                         # există memorie, dar fără proprietar: nu îl alegem pe primul care scrie
+                log("Memoria nu are proprietar. Pune TELEGRAM_CHAT_ID în GitHub Secrets.")
+                continue
             owner = st["owner"] = chat
             log("Proprietar Telegram setat.")
         if chat != str(owner):
@@ -3365,7 +3373,10 @@ def main():
     ap.add_argument("--loop", type=int)
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--daemon", type=int, help="rulează continuu N minute (GitHub Actions), cu scanare la fiecare 20 min")
+    ap.add_argument("--restore", help="pune o copie de siguranță în locul memoriei (ex. backup-zi-1)")
     args = ap.parse_args()
+    if args.restore:
+        return restore(args.restore)
     cfg = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8"))
     cfg.setdefault("defaults", {})
     if args.daemon:
@@ -3455,6 +3466,9 @@ def silent_sources(st, now=None) -> list:
         out.append(f"cursul euro: ultimul citit {day or 'niciodată'}")
     if _LOADED.get("fail", 0) >= 3:
         out.append(f"memoria nu s-a salvat de {_LOADED['fail']} ori la rând")
+    copie = json.loads(r[0]) if DBX and (r := DBX.c.execute("SELECT v FROM meta WHERE k='copie'").fetchone()) else {}
+    if copie and (not copie["ok"] or now - copie["ts"] > 50 * 3600):
+        out.append(f"copia de siguranță: {copie['err'] or 'cea mai nouă are peste două zile'}")
     return out
 
 
@@ -3831,9 +3845,24 @@ def scan_newsletters(cfg, st, every=3600):
     return len(lines)
 
 
-def data_pull():
-    """La pornire: aduce memoria criptată de pe ramura „data” și o decriptează în data/."""
+def _open_memory(ref):
+    """Aduce fișierele criptate dintr-un commit în data/ și deschide baza. Orice fișier care nu se poate citi e o eroare."""
     global DBX
+    for name, dest in ENC_FILES.items():
+        r = _git("show", f"{ref}:{name}")
+        if r.returncode or not r.stdout:
+            continue
+        if dest is None:
+            (DATA_DIR / name).write_bytes(r.stdout)
+        else:
+            dest.write_bytes(decrypt(r.stdout, TOKEN))
+    DBX = DB.load_encrypted(DATA_DIR / "radar.db.enc", DB_FILE, TOKEN, strict=True)
+
+
+def data_pull():
+    """La pornire: aduce memoria criptată de pe ramura „data” și o decriptează în data/. Dacă e stricată, ia cea mai nouă copie bună."""
+    global DBX
+    DBX = None
     if os.environ.get("GITHUB_ACTIONS") and TOKEN:
         for i in range(4):
             got = _git("fetch", "-q", "--depth", "1", "origin", DATA_BRANCH).returncode == 0
@@ -3845,27 +3874,61 @@ def data_pull():
             if ls.returncode or ls.stdout.strip():
                 _stop("Nu pot aduce memoria de pe GitHub; opresc, ca să nu o suprascriu cu una goală.")
         if got:
-            for name, dest in ENC_FILES.items():
-                r = _git("show", f"FETCH_HEAD:{name}")
-                if r.returncode or not r.stdout:
-                    continue
-                target = DATA_DIR / name
-                target.write_bytes(r.stdout)
-                if dest is None:
-                    try:
-                        decrypt(r.stdout, TOKEN)
-                    except Exception:
-                        _stop(f"{name} nu se poate decripta (token schimbat sau fișier stricat); opresc. Copia de siguranță e pe ramura {DATA_BRANCH}-backup.")
-                if dest is not None:
-                    try:
-                        dest.write_bytes(decrypt(r.stdout, TOKEN))
-                    except Exception as e:
-                        _stop(f"Nu pot decripta {name} (token schimbat?): {type(e).__name__}. Copia de siguranță e pe ramura {DATA_BRANCH}-backup.")
-            log("Memoria criptată a fost adusă de pe ramura data.")
+            try:
+                _open_memory("FETCH_HEAD")
+                log("Memoria criptată a fost adusă de pe ramura data.")
+            except Exception as e:
+                log(f"Memoria nu se poate deschide ({type(e).__name__}); caut o copie de siguranță bună.")
+                if not (used := recover()):
+                    _stop("Nicio copie nu se poate deschide (token schimbat?); opresc, fără să suprascriu nimic.")
+                _LOADED["recuperat"] = used
         else:
             log("Ramura data nu există încă: pornesc din state.json (migrare).")
-    DBX = DB.load_encrypted(DATA_DIR / "radar.db.enc", DB_FILE, TOKEN)
+    if not DBX:
+        DBX = DB.load_encrypted(DATA_DIR / "radar.db.enc", DB_FILE, TOKEN)
     _LOADED["listings"] = _count()
+    _LOADED["facts"] = rbackup.state_facts(load_state())
+
+
+BACKUPS = [f"backup-zi-{i}" for i in range(rbackup.DAILY)] + [f"backup-sapt-{i}" for i in range(rbackup.WEEKLY)] + [f"{DATA_BRANCH}-backup"]
+
+
+def recover():
+    """Cea mai nouă copie de siguranță care chiar se deschide; întoarce numele ramurii sau None."""
+    found = []
+    for b in BACKUPS:
+        if _git("fetch", "-q", "--depth", "1", "origin", b).returncode == 0:
+            sha = _git("rev-parse", "FETCH_HEAD").stdout.decode().strip()
+            when = _git("show", "-s", "--format=%ct", sha).stdout.decode().strip()
+            found.append((int(when) if when.isdigit() else 0, b, sha))
+    for ts, b, sha in sorted(found, reverse=True):
+        try:
+            _open_memory(sha)
+            log(f"Am pornit din copia {b}.")
+            return b
+        except Exception as e:
+            log(f"{b}: {type(e).__name__}")
+    return None
+
+
+def restore(branch):
+    """Pune o copie de siguranță în locul memoriei. Memoria de acum rămâne pe ramura „data-inainte-de-restaurare”."""
+    if branch not in BACKUPS + ["data-pre-2.0", "data-inainte-de-restaurare"]:
+        raise SystemExit("Copie necunoscută: " + branch)
+    # fără --depth: ramurile au un singur commit, iar un commit adus „superficial” nu mai poate fi trimis înapoi
+    get = lambda b: _git("rev-parse", "FETCH_HEAD").stdout.decode().strip() if _git("fetch", "-q", "origin", b).returncode == 0 else ""
+    new, cur = get(branch), get(DATA_BRANCH)
+    if not new:
+        raise SystemExit("Nu pot aduce copia de pe GitHub.")
+    r = rbackup.check(_git("show", f"{new}:radar.db.enc").stdout, _git("show", f"{new}:state.json.enc").stdout, TOKEN)
+    log(f"Copia {branch}: {'bună' if r['ok'] else 'NU se poate folosi (' + r['err'] + ')'} · {r['counts'].get('listings', 0)} anunțuri")
+    if not r["ok"]:
+        raise SystemExit(1)
+    if cur and _git("push", "-q", "-f", "origin", f"{cur}:refs/heads/data-inainte-de-restaurare").returncode:
+        raise SystemExit("Nu am putut păstra memoria de acum; nu schimb nimic.")
+    if (r := _git("push", "-q", "-f", "origin", f"{new}:refs/heads/{DATA_BRANCH}")).returncode:
+        raise SystemExit("Nu am putut pune copia în loc: " + r.stderr.decode()[-300:])
+    log("Gata. La următoarea pornire botul folosește copia.")
 
 
 def _count():
@@ -3882,8 +3945,14 @@ def git_save(msg="memorie radar (criptată)"):
     if DBX and _count() < 0.5 * _LOADED["listings"]:
         log(f"Nu salvez: memoria a scăzut de la {_LOADED['listings']} la {_count()} anunțuri.")
         return
+    if gone := rbackup.lost(_LOADED.get("facts") or {}, rbackup.state_facts(load_state())):
+        log(f"Nu salvez: din starea botului a dispărut {gone}.")
+        return
     try:
-        entries = []
+        if DBX:
+            DBX.prune()
+            safe("Arhivă", push_archive)
+        entries, blobs = [], {}
         for name, src in ENC_FILES.items():
             if src is None:
                 if not DBX:
@@ -3894,9 +3963,10 @@ def git_save(msg="memorie radar (criptată)"):
                 blob = encrypt(src.read_bytes(), TOKEN)
             else:
                 continue
+            blobs[name] = blob
             sha = _git("hash-object", "-w", "--stdin", check=True, inp=blob).stdout.decode().strip()
             entries.append(f"100644 blob {sha}\t{name}")
-        readme = b"Memoria botului, criptata (Fernet). Nu contine date in clar.\n"
+        readme = "Memoria botului, criptată (Fernet). Nu conține date în clar.\n".encode()
         sha = _git("hash-object", "-w", "--stdin", check=True, inp=readme).stdout.decode().strip()
         entries.append(f"100644 blob {sha}\tREADME.md")
         tree = _git("mktree", check=True, inp=("\n".join(entries) + "\n").encode()).stdout.decode().strip()
@@ -3910,12 +3980,53 @@ def git_save(msg="memorie radar (criptată)"):
             _LOADED["fail"] = _LOADED.get("fail", 0) + 1
             return
         _LOADED["fail"] = 0
-        if _LOADED.get("backup") != today():         # o copie pe zi, pe altă ramură, tot criptată
-            if _git("push", "-q", "-f", "origin", f"{commit}:refs/heads/{DATA_BRANCH}-backup").returncode == 0:
-                _LOADED["backup"] = today()
+        if _LOADED.get("backup") != today():
+            safe("Copie de siguranță", daily_backup, commit, blobs)
         migrate_plain_state()
     except Exception as e:
         log("Salvarea memoriei a eșuat:", e)
+
+
+def daily_backup(commit, blobs, now=None):
+    """O dată pe zi: verifică efectiv memoria tocmai salvată (o restaurează separat) și abia apoi o pune peste copia de acum 3 zile."""
+    if not DBX or "radar.db.enc" not in blobs or "state.json.enc" not in blobs:
+        return None
+    meta = lambda k: (r := DBX.c.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()) and r[0]
+    t0 = time.time()
+    r = rbackup.check(blobs["radar.db.enc"], blobs["state.json.enc"], TOKEN)
+    bad, done = rbackup.compare(r, rbackup.counts(DBX.c)), []
+    if not bad:
+        wk = meta("copie_sapt")
+        for b in rbackup.slots(now, int(wk) if wk else None) + [f"{DATA_BRANCH}-backup"]:
+            if _git("push", "-q", "-f", "origin", f"{commit}:refs/heads/{b}").returncode == 0 and _git("ls-remote", "origin", f"refs/heads/{b}").stdout.decode().startswith(commit):
+                done.append(b)
+        bad = "" if done else "GitHub nu a primit copia"
+    if any(b.startswith("backup-sapt") for b in done):
+        DBX.c.execute("INSERT OR REPLACE INTO meta VALUES('copie_sapt', ?)", (str(rbackup.week(now)),))
+    DBX.c.execute("INSERT OR REPLACE INTO meta VALUES('copie', ?)", (json.dumps({"ts": int(now or time.time()), "ok": not bad, "err": bad, "ramuri": done, "anunturi": r["counts"].get("listings", 0)}),))
+    DBX.c.commit()
+    if not bad:
+        _LOADED["backup"] = today()
+    log(f"Copie de siguranță: {'verificată și pusă pe ' + ', '.join(done) if not bad else 'NEREUȘITĂ: ' + bad} ({time.time() - t0:.0f} s)")
+    return not bad
+
+
+def push_archive(now=None):
+    """O dată pe zi, ce a ieșit din baza de lucru pleacă criptat pe ramura „arhiva-<an>-<lună>”. Coada se golește doar după confirmare."""
+    if _LOADED.get("arhiva") == today() or not rarchive.pending(DBX):
+        return None
+    raw, n, last = rarchive.pack(DBX)
+    blob = encrypt(zlib.compress(raw, 9), TOKEN)
+    if sum(len(v) for v in rarchive.unpack(zlib.decompress(decrypt(blob, TOKEN))).values()) != n:
+        raise ValueError("fișierul de arhivă nu se citește la loc")
+    t = time.gmtime((now or time.time()) + 7200)
+    if not rarchive.push(_git, time.strftime("arhiva-%Y-%m", t), time.strftime("%Y-%m-%d-%H%M.enc", t), blob, "arhivă radar (criptată)"):
+        log("Arhiva nu a plecat; rândurile rămân în bază până la următoarea încercare.")
+        return False
+    rarchive.clear(DBX, last)
+    _LOADED["arhiva"] = today()
+    log(f"Arhivă: {n} rânduri, {len(blob) // 1024} KB.")
+    return True
 
 
 def migrate_plain_state():
