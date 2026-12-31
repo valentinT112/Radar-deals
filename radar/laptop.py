@@ -58,10 +58,25 @@ def other_size(title: str, desc: str, comps: list) -> bool:
     return bool(seen) and sum(abs(int(s) - int(m[1])) > 1 for s in seen) >= len(seen) / 2
 
 
+PC = re.compile(r"\b(pc|desktop|calculator|sistem|unitate)\b")
+PC_PART = re.compile(r"\b(monitor|tastatura|mouse|carcasa|sursa|casti|scaun|birou|placa|procesor|memorie|cooler|laptop|all in one|mini)\b")
+
+
+def other_gpu(title: str, desc: str, comps: list) -> bool:
+    """PC de gaming: prețul îl face placa video. „Ryzen 7 7800X3D” cu RTX 4060 nu se compară cu unul cu RTX 5080."""
+    t = norm_text(title)
+    if not PC.search(t) or "gaming" not in t or PC_PART.search(t):
+        return False
+    me = specs(title + " . " + desc).get("gpu")
+    return not me or sum(specs(x).get("gpu") == me for x, _ in comps) < 3
+
+
 def problem(title: str, desc: str, price: float, comps: list) -> str:
     """Motivul pentru care comparația nu ține; gol dacă e bună. comps: [(titlu, preț)]."""
     if other_size(title, desc, comps):
         return "MacBook de altă mărime"
+    if other_gpu(title, desc, comps):
+        return "PC cu altă placă video"
     if not IS.search(norm_text(title)):
         return ""
     me, strong = specs(title + " . " + desc), exact(title)

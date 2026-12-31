@@ -69,3 +69,4 @@ def test_acelasi_titlu_si_pret_e_repostare(monkeypatch):
         page["d"] = d
         return scanner.check_before_send({"u": f"https://www.olx.ro/d/oferta/x-ID{i}.html", "t": t, "p": p})
     assert go("a", "Telefonul e folosit de 3 luni")[0] and go("b", "Telefon în stare bună") == (False, "repostat") and go("c", "stare buna", p=1300)[0] and go("d", "stare buna", t="Iphone 16 pro")[0]
+    assert go("e", "sigilat, finisaj bordo", t="iPhone 18 pro - Sigilat", p=3000)[0] and go("f", "sigilat, margini rotunjite", t="iPhone 18 pro - Sigilat", p=2900) == (False, "repostat")      # 31.12: aceeași ofertă, două anunțuri

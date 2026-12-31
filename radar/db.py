@@ -61,6 +61,7 @@ def decrypt(blob: bytes, token: str) -> bytes:
 
 
 MAX_LISTINGS = 70000
+SOFT_LIMIT = 70_000_000
 
 
 class DB:
@@ -135,14 +136,20 @@ class DB:
 
     def save_encrypted(self, enc_path: Path, token: str):
         self.prune()
-        Path(enc_path).write_bytes(encrypt(_zip(self.to_bytes()), token))
+        blob = encrypt(_zip(self.to_bytes()), token)
+        if len(blob) > SOFT_LIMIT:                          # GitHub refuză fișierele de peste 100 MB: tăiem din timp ce se poate reface
+            self.c.execute("DELETE FROM comp_cache WHERE ts < ?", (int(time.time() - 2 * 86400),))
+            self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (int(time.time() - 5 * 86400),))
+            self.c.commit()
+            blob = encrypt(_zip(self.to_bytes()), token)
+        Path(enc_path).write_bytes(blob)
 
     def prune(self, keep_days=120):
         cut = int(time.time() - keep_days * 86400)
         self.c.execute("DELETE FROM listing_snapshots WHERE ts < ?", (cut,))
         self.c.execute("DELETE FROM looks WHERE ts < ?", (int(time.time() - 7 * 86400),))
         self.c.execute("DELETE FROM listings WHERE last_seen < ? AND alerted_price IS NULL", (cut,))
-        self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (cut,))
+        self.c.execute("DELETE FROM deal_analyses WHERE ts < ? AND alerted = 0", (int(time.time() - min(keep_days, 21) * 86400),))      # 15 MB în 12 zile
         from . import shopdb
         shopdb.prune(self)
         from . import wide, moto

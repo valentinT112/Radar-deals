@@ -8,6 +8,7 @@ doar anunțurile mult sub prețul pieței. Se controlează din Telegram (/ajutor
   python scanner.py --test     # mesaj de test pe Telegram
 """
 import argparse
+import datetime
 import hashlib
 import json
 import math
@@ -622,6 +623,9 @@ def post_channel(st, text, daily_limit=None, kind="licitatii", ref="", html=Fals
     cnt = st.setdefault("ch_counts", {})
     if daily_limit is not None and cnt.get(kind, 0) >= daily_limit:
         return False
+    if ref and DBX and kind in ("feed", "reduceri", "magazine", "dealster", "licitatii") and DBX.c.execute(
+            "SELECT 1 FROM channel_posts WHERE ok=1 AND ref=? AND ts>=?", (ref, int(time.time()) - 14 * 86400)).fetchone():
+        return False                                   # același link a mai fost în canal
     text = text.rstrip() + ("  " if text.rstrip().split("\n")[-1].startswith("#") else "\n\n") + (tags or CH_TAGS.get(kind, ""))
     if html:
         prev = {"url": image, "prefer_large_media": True, "show_above_text": True} if image else {"is_disabled": True}
@@ -3077,7 +3081,7 @@ def check_before_send(meta):
         return False, hard
     if DBX and not is_car:                        # același anunț pus din nou, cu alt link
         sent = [x for x in DBX.cache_get("descrieri", 7 * 86400) or [] if x[0] > time.time() - 7 * 86400]
-        if any(x[1] != url and abs(x[2] - meta["p"]) <= 0.05 * x[2] and (adcheck.same_text(x[3], d["desc"][:600]) or len(x) > 4 and x[2] == meta["p"] and x[4] == meta.get("t") and x[0] > time.time() - 86400 and min(len(x[3].split()), len(d["desc"].split())) < 15) for x in sent):
+        if any(x[1] != url and abs(x[2] - meta["p"]) <= 0.05 * x[2] and (adcheck.same_text(x[3], d["desc"][:600]) or len(x) > 4 and (x[2] == meta["p"] or len(meta.get("t") or "") >= 18) and x[4] == meta.get("t") and x[0] > time.time() - 86400 and min(len(x[3].split()), len(d["desc"].split())) < 15) for x in sent):
             return False, "repostat"                # aceeași descriere, sau același titlu și preț în aceeași zi, cu un text prea scurt ca să-l comparăm
         DBX.cache_put("descrieri", [x for x in sent if x[1] != url][-250:] + [[int(time.time()), url, meta["p"], d["desc"][:600], meta.get("t")]])
     return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""
@@ -3437,6 +3441,35 @@ def exec_note(i):
 DBX_EUR = {"v": 5.1}
 
 
+MUST = {"olx": 3, "insolventa": 12, "tbauctions": 24, "2performant": 24, "profitshare": 24, "executari": 12, "unpir": 24}
+
+
+def silent_sources(st, now=None) -> list:
+    """Ce a tăcut fără să dea eroare: surse necitite de prea multe ore, curs vechi, memorie nesalvată."""
+    now, h = now or time.time(), st.get("source_health", {})
+    out = [f"{k}: necitit de {round((now - h[k]['last_ok']) / 3600)} ore" for k, hours in MUST.items() if h.get(k, {}).get("last_ok") and now - h[k]["last_ok"] > hours * 3600]
+    if DBX and (r := DBX.c.execute("SELECT max(ts) FROM cars WHERE url LIKE '%autovit.ro%'").fetchone()[0]) and now - r > 12 * 3600:
+        out.append(f"Autovit: nicio mașină citită de {round((now - r) / 3600)} ore")
+    day = st.get("eur_rate", {}).get("day")
+    if not day or (datetime.date.fromtimestamp(now) - datetime.date.fromisoformat(day)).days > 3:
+        out.append(f"cursul euro: ultimul citit {day or 'niciodată'}")
+    if _LOADED.get("fail", 0) >= 3:
+        out.append(f"memoria nu s-a salvat de {_LOADED['fail']} ori la rând")
+    return out
+
+
+def watch_sources(st):
+    """O dată pe zi, ziua: îți scrie ce nu mai merge. Tace când totul e bine."""
+    if not 9 <= ro_hour() <= 21 or st.get("watch_day") == today():
+        return
+    bad = silent_sources(st)
+    log(f"Paznic: {'; '.join(bad) or 'toate sursele merg'}")
+    if bad and send(st, "🛠 Ceva nu mai merge la bot:\n" + "\n".join("• " + b for b in bad) + "\n\nTrimite-i lui Claude acest mesaj.") is False:
+        return
+    if bad:
+        st["watch_day"] = today()
+
+
 def scan_unpir(cfg, st, every=2 * 3600, show=6):
     """Licitațiile online UNPIR: fiecare o singură dată, din nou doar dacă repornește cu cel puțin 5% mai jos."""
     m, health, now = st.setdefault("unpir", {}), Health(st), time.time()
@@ -3464,7 +3497,7 @@ def scan_unpir(cfg, st, every=2 * 3600, show=6):
     seen = m["seen"] = {k: v for k, v in m.get("seen", {}).items() if now - v[1] < 120 * 86400}
     good = [x for x in {x["id"]: x for x in got}.values() if unpir.wanted(x, now)]
     new = [x for x in good if x["id"] not in seen or x["price"] <= 0.95 * seen[x["id"]][0]]
-    rows = [(x, unpir.market(DBX, x)) for x in new]
+    rows = [r for x in new if unpir.worth(*(r := (x, unpir.market(DBX, x))))]
     # întâi mașinile mult sub cât se cere pe OLX, apoi restul vehiculelor, apoi ce începe mai repede
     rows.sort(key=lambda r: (r[0]["price"] / r[1][0] if r[1] and not unpir.BROKEN.search(rident.norm_text(r[0]["title"])) else 2, not r[0]["cat"].startswith("auto/"), r[0]["when"]))
     sent = 0
@@ -3477,7 +3510,7 @@ def scan_unpir(cfg, st, every=2 * 3600, show=6):
             for x, _ in rows[:show]:
                 seen[x["id"]] = [x["price"], int(now)]
     done = set(st.get("ch_posted", []))
-    publish_auctions(st, cfg, [{"url": x["url"], "title": x["title"], "price": x["price"]} for x in good if x["url"] not in done and x["cat"].startswith("auto/")])
+    publish_auctions(st, cfg, [{"url": x["url"], "title": x["title"], "price": x["price"]} for x in good if x["url"] not in done and x["cat"].startswith("auto/") and unpir.worth(x, unpir.market(DBX, x))])
     log(f"UNPIR: {len(got)} licitații deschise, {len(good)} potrivite, {len(new)} noi, {sent} trimise.")
     return sent
 
@@ -3874,7 +3907,9 @@ def git_save(msg="memorie radar (criptată)"):
             time.sleep(5)
         else:
             log("Nu am putut salva memoria (reîncerc la următoarea scanare).")
+            _LOADED["fail"] = _LOADED.get("fail", 0) + 1
             return
+        _LOADED["fail"] = 0
         if _LOADED.get("backup") != today():         # o copie pe zi, pe altă ramură, tot criptată
             if _git("push", "-q", "-f", "origin", f"{commit}:refs/heads/{DATA_BRANCH}-backup").returncode == 0:
                 _LOADED["backup"] = today()
@@ -3932,6 +3967,7 @@ def daemon(cfg, minutes):
             safe("Resigilate", scan_scade, ecfg, st)
             pulse(st)
             safe("Surse auto", scan_auto_sources, ecfg, st)
+            safe("Paznic", watch_sources, st)
             try:
                 scan_eu_auctions(ecfg, st)
             except Exception as e:

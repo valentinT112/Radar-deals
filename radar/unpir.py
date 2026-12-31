@@ -57,12 +57,17 @@ def market(db, x: dict) -> tuple[float, int] | None:
     """(mediana cerută pe OLX/Autovit, câte) pentru același model, an ±1; doar mașini întregi, cu anul scris."""
     if not x["cat"].startswith("auto/") or not x["year"]:
         return None
-    t = f" {norm_text(x['title'])} "
+    t = " " + re.sub(r"\bwolks?wagen\b|\bvolkswag\w+\b|\bvw\b", "volkswagen", norm_text(x["title"])) + " "
     names = [r[0] for r in db.c.execute("SELECT DISTINCT mk FROM cars") if r[0] and f" {norm_text(r[0].replace('/', ' ').replace('-', ' '))} " in t]
     if not names:
         return None
     p = [r[0] for r in db.c.execute("SELECT price FROM cars WHERE mk=? AND year BETWEEN ? AND ? AND ts>?", (max(names, key=len), x["year"] - 1, x["year"] + 1, int(time.time()) - 45 * 86400))]
     return (statistics.median(p), len(p)) if len(p) >= 5 else None
+
+
+def worth(x: dict, m) -> bool:
+    """Dacă știm piața, pornirea trebuie să fie clar sub ea: prețul crește la licitare și se adaugă drumuri și acte."""
+    return not m or x["price"] <= 0.8 * m[0]
 
 
 def line(x: dict, fmt, m=None) -> str:

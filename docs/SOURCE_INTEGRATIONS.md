@@ -51,3 +51,5 @@ Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, 
 - Cursul BNR vine de la `curs.bnr.ro`, cu BCE ca rezervă.
 - Site-uri în afara rețelelor de afiliere, 110 testate: Lensun răspundea la probă, dar a cerut verificare anti-robot la citirea reală, deci a fost scos. Flip (6.2.1 v) interzice citirea în scop comercial neautorizat; Interlink, PowerLaptop, BricoMix, ATVRom, Moto24, ElectronicMarket cer acord scris pentru folosirea conținutului; Anunțul.ro (7.4) interzice preluarea anunțurilor.
 - Licitații, 70 de site-uri testate: Zoll-Auktion (§ 8) nu permite refolosirea conținutului fără acord; Autobid, OPENLANE, Ayvens Carmarket, eCarsTrade sunt doar pentru comercianți auto. Rămân active: licitatii-insolventa.ro, registrul UNEJ, Vavato/Troostwijk/Surplex.
+- **licitatii-unpir.ro** integrat (`radar/unpir.py`): 7 categorii la 2 ore, doar licitații programate, cu pornirea la cel mult 80% din ce se cere pe OLX/Autovit când piața e cunoscută.
+- Paznic (`watch_sources`): scrie în privat când o sursă tace, cursul e vechi sau memoria nu se salvează. Memoria se taie singură peste 70 MB (GitHub refuză peste 100 MB).
