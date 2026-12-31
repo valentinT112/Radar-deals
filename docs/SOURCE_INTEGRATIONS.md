@@ -42,3 +42,10 @@ Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, 
 - **Profitshare (24.12.2026): ACTIVE, doar privat.** Interfața oficială pentru afiliați, doar citire; 40 de pagini pe scanare. Secrete: `PROFITSHARE_USER`, `PROFITSHARE_KEY`. eMAG refuză produsele prin API. Nimic din Profitshare nu merge în canal până nu există acordul lor pentru Telegram.
 - **Executări silite, unejr.ro/repes (24.12.2026): ACTIVE, doar privat.** Interfața publică a registrului executorilor judecătorești, fără cont. robots.txt permite; termenii nu au clauze despre citire automată. 8 pagini pe scanare. Nu se păstrează date despre debitori.
 - **Imobiliare OLX Argeș (24.12.2026): ACTIVE, doar privat.** Apartamente și terenuri intravilane, comparate pe metru pătrat.
+
+## Audit de prețuri, 31.12.2026
+
+- Prețurile din listele de produse (2Performant, Profitshare) se verifică pe pagina magazinului înainte de orice alertă (`radar/pagecheck.py`). Fără pagină citită, nu se trimite nimic.
+- 111 din 112 prețuri citite din 12 magazine corespundeau cu pagina. 17 magazine nu se lasă citite de pe serverul de acum; produsele lor nu mai ajung în alerte de reduceri.
+- PCMadd trimite prețul fără TVA și fiecare produs de două ori (rând vechi și rând nou). `price_discounted` din Profitshare nu se folosește.
+- Cursul BNR vine de la `curs.bnr.ro`, cu BCE ca rezervă.

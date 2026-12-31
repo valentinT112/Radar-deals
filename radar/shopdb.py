@@ -24,6 +24,9 @@ def migrate(c):
     if c.execute("PRAGMA user_version").fetchone()[0] < 1:
         c.execute("DELETE FROM shop_products WHERE pid LIKE 'tp:%' AND pid NOT LIKE 'tp:%:p%'")
         c.execute("PRAGMA user_version = 1")
+    if c.execute("PRAGMA user_version").fetchone()[0] < 2:
+        c.execute("DELETE FROM shop_products WHERE pid LIKE 'tp:ps%'")       # Profitshare: prețuri fără TVA și chei care se suprapuneau
+        c.execute("PRAGMA user_version = 2")
 
 
 def find(db, me, ean="", exclude="", days=3, now=None, limit=200):
@@ -82,7 +85,9 @@ def record(db, pid, shop, title, link, price, ean="", now=None, min_drop=20, sta
     out = None
     if changed:
         n, low, med = stats(r["first_day"], hist, t)
-        if n >= MIN_DAYS and price < low and price <= med * (1 - min_drop / 100):
+        # în aceeași zi l-am văzut și la alt preț: două liste se contrazic, deci scăderea nu e dovedită
+        clash = len(hist) > 1 and hist[-1][0] == t and abs(hist[-1][1] - hist[-2][1]) >= 0.01
+        if not clash and n >= MIN_DAYS and price < low and price <= med * (1 - min_drop / 100):
             out = {"pid": pid, "shop": shop, "title": title[:160], "link": link, "price": price, "min30": low, "med30": med,
                    "days": n, "drop": round((1 - price / med) * 100), "ean": ean or r["ean"] or "", "state": state}
         if hist and hist[-1][0] == t:

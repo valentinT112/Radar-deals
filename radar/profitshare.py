@@ -36,8 +36,10 @@ def call(user: str, key: str, route: str, params=None, get=None):
     return d.get("result")
 
 
-def product(x: dict) -> dict | None:
-    """{title, link, price, old, state}. „price_discounted” vine fără TVA (unde magazinul raportează TVA), deci îl aducem la prețul plătit."""
+def product(x: dict, vat_add: float = 0) -> dict | None:
+    """{title, link, price, old, state}. „price_discounted” nu corespunde cu paginile (PCMadd, CITGrup), deci produsele cu el se sar.
+
+    vat_add: magazine care trimit prețul fără TVA și în „price_vat” (PCMadd: 397 în listă, 480 pe pagină)."""
     import html
     import re
     f = lambda v: float(v or 0)
@@ -48,14 +50,14 @@ def product(x: dict) -> dict | None:
     title, link = " ".join(html.unescape(str(x.get("name") or "")).split()), str(x.get("link") or "").split("?utm_")[0]
     if gross <= 0 or not title or not link.startswith("http"):
         return None
-    price = round(cut * (gross / net if 0 < net <= gross else 1), 2) if cut else gross
-    if not 0 < price <= gross:
-        price = gross
+    if cut:
+        return None
+    price = round((net or gross) * (1 + vat_add), 2) if vat_add else gross
     used = re.search(r"resig|refurbished|reconditionat|recondiționat|open ?box", f"{title} {link}", re.I)
-    return {"title": title, "link": link, "price": price, "old": gross if price < gross else None, "state": "resigilat" if used else "nou"}
+    return {"title": title, "link": link, "price": price, "old": None, "upd": str(x.get("last_update") or ""), "state": "resigilat" if used else "nou"}
 
 
-def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda: None, get=None) -> tuple[list, list]:
+def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda: None, get=None, no_vat=()) -> tuple[list, list]:
     """Câte o pagină din fiecare magazin, pe rând, ca ofertele să vină amestecat din toate. (rânduri, magazine cu erori)."""
     import time
     names, at, rows, bad = list(shops), state.setdefault("at", {}), [], []
@@ -74,7 +76,7 @@ def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda:
             bad.append(f"{n} ({e})")
             break
         got = r.get("products") or []
-        rows += [(n, p) for p in map(product, got) if p]
+        rows += [(n, p) for p in (product(x, 0.21 if n in no_vat else 0) for x in got) if p]
         at[n] = 1 if page >= int(r.get("total_pages") or 0) else page + 1
         if not got:
             empty[n] = day

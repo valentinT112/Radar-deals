@@ -11,7 +11,7 @@ defaults:
   deal_pct: 20                 # SUPER deal = cel puțin 30% sub prețul obișnuit (/prag 35)
   min_profit: 200              # și cel puțin 200 lei profit posibil
   skip_promoted: true
-  eur_to_lei: 5.0
+  eur_to_lei: 5.35
   max_alerte_pe_scanare: 15    # cele mai bune deal-uri dintr-o scanare (max 2 pe produs)
   canal_licitatii_pe_zi: 5
   canal_executari_pe_zi: 8      # executări silite din toată țara (registrul public), câte una
@@ -28,6 +28,7 @@ defaults:
   imobiliare: true              # apartamente și terenuri intravilane din Argeș (OLX), comparate pe metru pătrat
   # magazinele Profitshare cu produse prin API (nume: id). eMAG refuză produsele prin API; Vonmag și Navigatiiandroid vin prin 2Performant
   profitshare:
+    fara_tva: [PCMadd.com]      # trimit prețul fără TVA; pe pagină e cu 21% mai mare (verificat 31.12.2026)
     pagini_pe_scanare: 30       # câte 20 de produse; ~1 minut
     magazine: {Vexio.ro: 103131, Dwyn.ro: 87557, CITGrup.ro: 67678, PCMadd.com: 59438, Karcher.com: 149514, Hotpick.ro: 142963, Alecoair.ro: 96348, MatHaus.ro: 124829, Techstar.ro: 88017, Contakt.ro: 130510, Geekmall.ro: 132216, Dualstore.ro: 127683, ABDComputer.ro: 62479}
   scade: true                   # resigilate eMAG/Altex/evoMAG (scade.ro), 3 pagini pe oră, doar cele sub prețul de pe OLX

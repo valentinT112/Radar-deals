@@ -42,7 +42,7 @@ def setup(tmp_path, monkeypatch, answer=None):
 def test_fara_termen_de_comparatie_spune_neverificat(tmp_path, monkeypatch):
     sent = setup(tmp_path, monkeypatch)
     st = {"settings": {}, "decl_pool": [offer(row(i), 600, 1000 + i) for i in range(6)]}
-    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 2 and "Neverificate" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
+    assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 2 and "Reduceri anunțate de magazin" in sent[0] and "google.com/search" in sent[0] and "-40%" not in sent[0]
     assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 0 and len(sent) == 1
     monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
     assert scanner.show_declared({"settings": {}, "decl_pool": [offer(row(i), 600, 1000) for i in range(6)]}) == 0
@@ -56,7 +56,7 @@ def test_reducerea_se_judeca_dupa_alte_magazine(tmp_path, monkeypatch):
     pool = [offer(row(i, title=f"Televizor TCL {m}, 164 cm"), p, o) for i, (m, p, o) in enumerate([("65C61KS", 2599, 5352), ("55C61KS", 2000, 3400), ("75C61KS", 4200, 7000), ("75C61KS", 4200, 7000)])]
     st = {"settings": {}, "decl_pool": pool}
     assert scanner.show_declared(st, per_shop=3, top=6, unsure=6) == 2
-    assert "65C61KS" not in sent[0] and "33% sub" in sent[0] and "emag.ro" in sent[0] and "Neverificate" not in sent[0]
+    assert "65C61KS" not in sent[0] and "33% sub" in sent[0] and "emag.ro" in sent[0] and "anunțate de magazin" not in sent[0]
     assert st["web_q"]["n"] == 3
 
 

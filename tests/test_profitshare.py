@@ -38,10 +38,10 @@ def raw(**k):
     return {"name": "Drujba Stihl MS 261", "link": "https://a.ro/p/1?utm_source=x", "price": 1000, "price_vat": 1210, "price_discounted": "", **k}
 
 
-def test_pretul_redus_are_tva():
-    x = p.product(raw(price_discounted="800.00"))
-    assert (x["price"], x["old"], x["link"]) == (968.0, 1210.0, "https://a.ro/p/1")
-    assert p.product(raw(price=1210, price_discounted="999.99"))["price"] == 999.99       # magazin fără TVA separat
+def test_pretul_din_lista():
+    assert p.product(raw(price_discounted="800.00")) is None                  # nu corespunde cu pagina: nu ghicim
+    x = p.product(raw(price=396.69, price_vat=397), 0.21)                     # PCMadd: 397 în listă, 480 pe pagină
+    assert (x["price"], x["old"], x["link"]) == (479.99, None, "https://a.ro/p/1")
     assert p.product(raw())["old"] is None and p.product(raw(price_vat=0)) is None
     assert p.product(raw(name="Calculator Nou Open Box HP 840"))["state"] == "resigilat" and p.product(raw())["state"] == "nou"
 
@@ -68,8 +68,8 @@ def test_ia_pe_rand_din_toate_magazinele(monkeypatch):
 def test_intra_la_comparatie_doar_privat(bot, monkeypatch):  # noqa: F811
     st = bot[0]
     monkeypatch.setenv("PROFITSHARE_USER", "u"), monkeypatch.setenv("PROFITSHARE_KEY", "k")
-    monkeypatch.setattr(p, "step", lambda *a, **k: ([("Dwyn.ro", p.product(raw(price_discounted="600"))), ("Dwyn.ro", p.product(raw(name="Dulap metalic", link="https://a.ro/p/2")))], []))
+    monkeypatch.setattr(p, "step", lambda *a, **k: ([("Dwyn.ro", {**p.product(raw(price_vat=1500)), "upd": "2026-12-30"}), ("Dwyn.ro", {**p.product(raw()), "upd": "2026-12-31"}), ("Dwyn.ro", p.product(raw(name="Dulap metalic", link="https://a.ro/p/2")))], []))
     c = {**CFG, "defaults": {**CFG["defaults"], "profitshare": {"magazine": {"Dwyn.ro": 87557}}}}
     assert scanner.scan_profitshare(c, st) == 1
     assert [r["shop"] for r in scanner.DBX.c.execute("SELECT shop FROM shop_products")] == ["dwyn.ro"]
-    assert st["decl_pool"][0]["p"] == 726 and st["decl_pool"][0]["pub"] is False
+    assert [r["price"] for r in scanner.DBX.c.execute("SELECT price FROM shop_products")] == [1210] and not st.get("decl_pool")      # rămâne rândul cel mai nou

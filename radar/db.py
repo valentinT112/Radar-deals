@@ -77,6 +77,21 @@ class DB:
         self.c.executescript(imob.SCHEMA)
         self.c.executescript(moto.SCHEMA)
         self._drop_year_prices()
+        self._real_euro()
+
+    def _real_euro(self):
+        """O singură dată (31.12.2026): prețurile mașinilor și motocicletelor fuseseră făcute lei cu 5,00, nu cu cursul real de 5,35."""
+        if self.c.execute("SELECT 1 FROM meta WHERE k='curs_real'").fetchone():
+            return
+        up = lambda p: round(p * 1.07) if p else p
+        for t in ("cars", "motos"):
+            self.c.execute(f"UPDATE {t} SET price=ROUND(price*1.07)")
+        for r in self.c.execute("SELECT q, data FROM comp_cache WHERE q LIKE 'veh%'").fetchall():
+            d = json.loads(r["data"])
+            if isinstance(d, list):
+                self.c.execute("UPDATE comp_cache SET data=? WHERE q=?", (json.dumps([{**x, "price": up(x.get("price"))} if isinstance(x, dict) else x for x in d], ensure_ascii=False), r["q"]))
+        self.c.execute("INSERT INTO meta(k, v) VALUES('curs_real', '5.35')")
+        self.c.commit()
 
     def _drop_year_prices(self):
         """O singură dată: șterge anunțurile al căror preț fusese citit din titlu („2017 euro 6” → 2.017 €)."""

@@ -8,6 +8,7 @@ doar anunțurile mult sub prețul pieței. Se controlează din Telegram (/ajutor
   python scanner.py --test     # mesaj de test pe Telegram
 """
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -44,6 +45,7 @@ from radar import laptop
 from radar import marketprice as mprice
 from radar import moto
 from radar import newsletter
+from radar import pagecheck
 from radar import repair
 from radar import topics
 from radar import vehicle
@@ -548,14 +550,17 @@ def update_eur_rate(st):
     """Cursul EUR de la BNR, o dată pe zi (audit L3). La eroare rămâne cel din config."""
     if st.get("eur_rate", {}).get("day") == today():
         return
-    try:
-        xml = requests.get("https://www.bnr.ro/nbrfxrates.xml", headers={"User-Agent": UA}, timeout=20).text
-        m = re.search(r'currency="EUR">([\d.]+)<', xml)
+    for name, url, rx in (("BNR", "https://curs.bnr.ro/nbrfxrates.xml", r'currency="EUR">([\d.]+)<'), ("BCE", "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", r"'RON' rate='([\d.]+)'")):
+        try:
+            m = re.search(rx, requests.get(url, headers={"User-Agent": UA}, timeout=20).text)
+        except requests.RequestException as e:
+            log(f"Cursul {name} nu e disponibil:", type(e).__name__)
+            continue
         if m and 4 < float(m.group(1)) < 7:
             st["eur_rate"] = {"day": today(), "value": float(m.group(1))}
-            log(f"Curs BNR: 1 EUR = {m.group(1)} lei")
-    except Exception as e:
-        log("Cursul BNR nu e disponibil:", e)
+            log(f"Curs {name}: 1 EUR = {m.group(1)} lei")
+            return
+        log(f"Cursul {name}: pagina nu mai are formatul știut")          # înainte tăcea, iar botul lucra luni întregi cu 5,00
 
 
 def eff_cfg(cfg, st):
@@ -910,7 +915,7 @@ def show_declared(st, per_shop=1, top=4, gap=15 * 60, unsure=3, per_kind=2):
     shown_already = lambda x: x["pid"] in seen and x["p"] > 0.95 * seen[x["pid"]][1]
     best, old = {}, {x["pid"]: x["mk"] for x in st.get("decl_pool", []) if x.get("mk")}
     for x in st.get("decl_pool", []):
-        if now - x["ts"] < 86400:
+        if now - x["ts"] < 86400 and not pagecheck.closed(st.setdefault("pg_closed", {}), x["u"]):
             if not x.get("mk") and x["pid"] in old and best.get(x["pid"], {}).get("p") == x["p"]:
                 x["mk"] = old[x["pid"]]
             best[x["pid"]] = x
@@ -943,6 +948,8 @@ def show_declared(st, per_shop=1, top=4, gap=15 * 60, unsure=3, per_kind=2):
             continue
         if m["v"] == "necunoscut" and len(open_) >= unsure:
             continue
+        if not page_ok(st, x["u"], x["p"]):
+            continue
         kinds[kind] = kinds.get(kind, 0) + 1
         shops[x["s"]] = shops.get(x["s"], 0) + 1
         names.add(n)
@@ -956,7 +963,7 @@ def show_declared(st, per_shop=1, top=4, gap=15 * 60, unsure=3, per_kind=2):
         parts.append("🛍 <b>Sub prețul din alte magazine</b>\n\n" + "\n\n".join(
             f"<b>{fmt(x['p'])} lei</b>{box(x)}\n{link(x)}\n{market_line(x['mk'], x['c'])}" for x in sorted(good, key=lambda x: -x["mk"]["save"])))
     if open_:
-        parts.append("❔ <b>Neverificate</b>\nMagazinul spune că e reducere, dar n-am găsit prețul în altă parte. Compară înainte să cumperi.\n\n" + "\n\n".join(
+        parts.append("❔ <b>Reduceri anunțate de magazin</b>\nPrețul e cel de pe pagină, dar n-am găsit produsul în altă parte ca să știu dacă e ieftin. Compară înainte să cumperi.\n\n" + "\n\n".join(
             f"<b>{fmt(x['p'])} lei</b>{box(x)} · preț vechi după magazin: {fmt(x['o'])}\n{link(x)}\n🔎 <a href=\"{escape(mprice.google_link(x.get('f') or x['t']))}\">Vezi prețurile pe Google</a>" for x in open_))
     if shop_send(st, "\n\n".join(parts), html=True) is False:
         return 0                                                   # netrimis: rămân în așteptare pentru scanarea următoare
@@ -991,7 +998,7 @@ def post_declared(cfg, st):
     pool = [x for x in pool if mprice.checkable(x.get("f") or x["t"]) and (x.get("mk") or {}).get("v") != "slab"]
     pool.sort(key=lambda x: ((x.get("mk") or {}).get("v") != "bun", bool((x.get("mk") or {}).get("web")), turn.get(x["s"], 0), -x["k"]))
     for x in pool[:4]:
-        if judged(st, x)["v"] != "bun":
+        if judged(st, x)["v"] != "bun" or not page_ok(st, x["u"], x["p"]):
             continue
         if post_channel(st, channel_card(x["t"], x["p"], x["o"], x["d"], x["s"], x["u"], x["c"], market=x["mk"]), kind="reduceri", ref=x["u"], html=True, image=x.get("img", ""),
                         daily_limit=int(cfg.get("defaults", {}).get("canal_reduceri_pe_zi", 9))):
@@ -1107,6 +1114,24 @@ def show_promotions(cfg, st, cli, state):
     st["promo_queue"] = (st.get("promo_queue", []) + [{"t": p["name"], "s": prog["name"], "u": link, "to": p["to"]} for p, prog, link in new if prog["public"]])[-20:]
 
 
+PAGE_CHECKS = 14
+
+
+def page_ok(st, link, price):
+    """Prețul se vede chiar acum pe pagina magazinului? Cel mult PAGE_CHECKS pagini pe scanare."""
+    pg, n = st.setdefault("pg_closed", {}), st.setdefault("pg_n", {})
+    if pagecheck.closed(pg, link):
+        v = "necitibil"
+    elif n.get("citite", 0) >= PAGE_CHECKS:
+        return None                                       # data viitoare
+    else:
+        n["citite"] = n.get("citite", 0) + 1
+        pulse(st)
+        v = pagecheck.check(pg, link, price)
+    n[v] = n.get(v, 0) + 1
+    return v == "ok"
+
+
 def shop_resale(cfg, st, rows, state, limit=80):
     """Produse noi din magazine care costă mai puțin decât se revând pe OLX, după istoricul nostru. Fără cereri în plus."""
     if not DBX or st["settings"].get("pauza"):
@@ -1130,7 +1155,7 @@ def shop_resale(cfg, st, rows, state, limit=80):
         an = with_history(lst, idt, [], {"title": x["title"]}, cfg, liquidity="medie", category="Magazine",
                           own=key + ("" if cond == "nou" else ":r"))
         # nou, din magazin, la sub jumătate din cât se cere pe OLX: aproape sigur alt produs (joc luat drept consolă, accesoriu)
-        if an.passed and an.estimate.used >= 5 and lst.price >= 0.5 * an.estimate.median:
+        if an.passed and an.estimate.used >= 5 and lst.price >= 0.5 * an.estimate.median and page_ok(st, x["url"], lst.price if prog["cur"] != "EUR" else -1):
             DBX.upsert_listing(lst)
             aid = DBX.save_analysis(lst.id, "Magazine", "Magazine", lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
             found.append(alert_item(lst, an, "Magazine", aid, cfg, note=f"🏬 Produs {cond.upper()} din magazin, sub prețul de revânzare de pe OLX pentru aceeași stare.", shop=prog["name"]))
@@ -1173,16 +1198,22 @@ def publish_drops(cfg, st):
     line = lambda d: (f"{d['title']}\n💰 {d['price']:.2f} lei · {d['shop']}\n📉 -{d['drop']}% față de prețul obișnuit ({d['med30']:.2f} lei); "
                       f"minimul văzut de noi în {d['days']} zile era {d['min30']:.2f} lei"
                       + ("\n📦 Produs resigilat" if d.get("state") == "resigilat" else "") + (f"\nℹ️ Mai ieftin acum: {d['better']}" if d.get("better") else "") + f"\n👉 {d['link']}")
-    fresh = [d for d in q if not d.get("priv")][:5]
+    # fiecare scădere se verifică pe pagina magazinului; ce nu se poate citi sau are alt preț nu pleacă nicăieri
+    for d in [d for d in q if not d.get("ok")]:
+        d["ok"] = page_ok(st, d["link"], d["price"])
+        if d["ok"] is False:
+            q.remove(d)
+    fresh = [d for d in q if d.get("ok") and not d.get("priv")][:5]
     if fresh and not st["settings"].get("pauza"):
         for d in fresh:
             d["priv"] = True
-        shop_send(st, "🛍 Reduceri confirmate de istoric\n\n" + "\n\n".join(("⚠️ Posibilă greșeală de preț\n" if d["drop"] > 70 else "") + line(d) for d in fresh))
+        shop_send(st, "🛍 Reduceri verificate pe pagina magazinului\n\n" + "\n\n".join(("⚠️ Posibilă greșeală de preț\n" if d["drop"] > 70 else "") + line(d) for d in fresh))
     pq = st.get("promo_queue", [])
     if pq and post_channel(st, f"🏷 {pq[0]['t']}\n🏬 {pq[0]['s']}" + (f"\n⏳ până la {pq[0]['to'][8:10]}.{pq[0]['to'][5:7]}" if len(pq[0]["to"]) == 10 else "")
                            + f"\n👉 {pq[0]['u']}\n\n#publicitate – link de afiliat", kind="promo", ref=pq[0]["u"], daily_limit=3):
         pq.pop(0)
-    for d in [x for x in q if x["public"] and not x.get("posted")][:1]:
+    done = {r[0] for r in DBX.c.execute("SELECT ref FROM channel_posts WHERE ok=1 AND ts>=?", (int(time.time()) - 14 * 86400,))} if DBX else set()
+    for d in [x for x in q if x["public"] and x.get("ok") and not x.get("posted") and x["link"] not in done and page_ok(st, x["link"], x["price"])][:1]:
         if post_channel(st, "🔥 " + line(d) + "\n\n#publicitate – link de afiliat", kind="feed", ref=d["link"],
                         daily_limit=int(cfg.get("defaults", {}).get("canal_feed_pe_zi", 8))):
             d["posted"] = True
@@ -3540,7 +3571,7 @@ def scan_profitshare(cfg, st):
     if not user or not key or not DBX or not shops or not health.allowed("profitshare"):
         return 0
     try:
-        got, bad = profitshare.step(user, key, st.setdefault("ps", {}), shops, int(c.get("pagini_pe_scanare", 40)), tick=lambda: pulse(st))
+        got, bad = profitshare.step(user, key, st.setdefault("ps", {}), shops, int(c.get("pagini_pe_scanare", 40)), tick=lambda: pulse(st), no_vat=c.get("fara_tva") or ())
     except requests.RequestException as e:
         health.failure("profitshare", type(e).__name__)
         log("Profitshare: eroare", type(e).__name__)
@@ -3549,9 +3580,15 @@ def scan_profitshare(cfg, st):
         health.success("profitshare", len(got))
     elif bad:
         health.failure("profitshare", "refuzat")
+    newest = {}
+    for n, p in got:                                      # același produs apare și cu rândul vechi, și cu cel nou: rămâne ultimul
+        k = (n, urlparse(p["link"]).path)
+        if k not in newest or p["upd"] > newest[k]["upd"]:
+            newest[k] = p
+    got = [(n, p) for (n, _), p in newest.items()]
     progs, rows, kept = {f"ps{i}": {"name": n.lower(), "cur": "RON", "public": False, "cat": "", "unique": ""} for n, i in shops.items()}, [], 0
     for n, p in got:
-        x = {"_prog": f"ps{shops[n]}", "prid": re.sub(r"\W+", "", urlparse(p["link"]).path)[-60:], "title": p["title"] + (" resigilat" if p["state"] == "resigilat" else ""), "url": p["link"], "price": p["price"]}
+        x = {"_prog": f"ps{shops[n]}", "prid": hashlib.md5(urlparse(p["link"]).path.encode()).hexdigest()[:16], "title": p["title"] + (" resigilat" if p["state"] == "resigilat" else ""), "url": p["link"], "price": p["price"]}
         if p["price"] < 80 or mprice.SKIP.search(t := rident.norm_text(p["title"])) or OFFICE.search(t) or not mprice.checkable(p["title"]):
             continue                                      # fără model clar nu se poate compara cu nimic
         kept += 1
@@ -3572,6 +3609,7 @@ def post_dealster(cfg, st):
     m["pub"] = [x for x in m.get("pub", []) if time.time() - x["ts"] < 2 * 86400]
     for x in sorted(m["pub"], key=lambda x: (not x["ok"], -x["ts"]))[:1]:
         t = (f"🛒 <b>{html_escape(x['t'])}</b>\n\n💰 <b>{fmt(x['p'])} lei</b> la {html_escape(x['s'] or 'magazin')}" + ("\n✅ Sub prețul găsit în alte magazine" if x["ok"] else "")
+             + "\nℹ️ Preț semnalat de comunitate; se poate schimba, verifică-l în magazin"
              + f"\n\n👉 <a href=\"{html_escape(x['u'])}\">Vezi oferta</a> (găsită de comunitatea dealster.ro)")
         if post_channel(st, t, daily_limit=int(cfg["defaults"].get("canal_dealster_pe_zi", 5)), kind="dealster", ref=x["u"], html=True, image=x["u"]):
             m["pub"].remove(x)
@@ -3614,7 +3652,7 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
         m.setdefault("pub", []).append({"t": x["title"], "u": x["url"], "p": p["price"], "s": p["shop"], "ok": mk["v"] == "bun", "ts": now})
     log(f"Dealster: {len(todo)} oferte noi, {len(good)} bune de revândut, {len(rest)} altele, {weak} mai ieftine în altă parte.")
     parts = (["💸 <b>Bune de revândut</b>\nCostă mai puțin decât se cere pe OLX. Verifică prețul în magazin înainte.\n\n" + "\n\n".join(good)] if good else []) + (
-        ["🛒 <b>Alese de comunitatea Dealster</b>\n\n" + "\n\n".join(sorted(rest, key=lambda s: "✅" not in s))] if rest else [])
+        ["🛒 <b>Alese de comunitatea Dealster</b>\nPrețul e cel semnalat pe dealster.ro, nu l-am putut verifica în magazin.\n\n" + "\n\n".join(sorted(rest, key=lambda s: "✅" not in s))] if rest else [])
     if parts and not st["settings"].get("pauza"):
         shop_send(st, "\n\n".join(parts), html=True)
     return len(good) + len(rest)
@@ -3823,29 +3861,31 @@ def daemon(cfg, minutes):
         st = load_state()
         st["settings"].setdefault("zona", cfg.get("zona", "pitesti"))
         st["settings"].setdefault("raza_km", cfg.get("raza_km", 50))
-        safe("Comenzi", process_updates, st, cfg)
+        safe("Comenzi", process_updates, st, eff_cfg(cfg, st))
         safe("Categorii Telegram", welcome_topics, st)
         safe("Canal: prezentare", channel_intro, st)
         if time.time() >= next_scan:
             next_scan = time.time() + interval
             update_eur_rate(st)
-            n = safe("Scanare", scan_once, cfg, st)
+            ecfg, st["pg_n"] = eff_cfg(cfg, st), {}                  # toate sursele folosesc cursul zilei
+            n = safe("Scanare", scan_once, ecfg, st)
             pulse(st)
-            safe("Magazine", scan_shops, cfg, st)
-            safe("Feed-uri", scan_feeds, cfg, st)
-            safe("Newslettere", scan_newsletters, cfg, st)
-            safe("Imobiliare", scan_imob, cfg, st)
-            safe("Executări", scan_executari, cfg, st)
-            safe("Profitshare", scan_profitshare, cfg, st)
-            safe("Dealster", scan_dealster, cfg, st)
-            safe("Canal: Dealster", post_dealster, cfg, st)
-            safe("Resigilate", scan_scade, cfg, st)
+            safe("Magazine", scan_shops, ecfg, st)
+            safe("Feed-uri", scan_feeds, ecfg, st)
+            safe("Newslettere", scan_newsletters, ecfg, st)
+            safe("Imobiliare", scan_imob, ecfg, st)
+            safe("Executări", scan_executari, ecfg, st)
+            safe("Profitshare", scan_profitshare, ecfg, st)
+            safe("Dealster", scan_dealster, ecfg, st)
+            safe("Canal: Dealster", post_dealster, ecfg, st)
+            safe("Resigilate", scan_scade, ecfg, st)
             pulse(st)
-            safe("Surse auto", scan_auto_sources, eff_cfg(cfg, st), st)
+            safe("Surse auto", scan_auto_sources, ecfg, st)
             try:
-                scan_eu_auctions(cfg, st)
+                scan_eu_auctions(ecfg, st)
             except Exception as e:
                 log("Licitații UE: eroare", e)
+            log(f"Preț pe pagina magazinului: {st['pg_n'] or 'nimic de verificat'}")
             try:
                 check_alerted(st)
                 maybe_send_digest(st, cfg)

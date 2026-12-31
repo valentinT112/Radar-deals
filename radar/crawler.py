@@ -49,6 +49,10 @@ def clean_domain(text):
         return h
 
 
+def host(url):
+    return (urlparse(url).hostname or "").lower().removeprefix("www.")
+
+
 def same_site(url, domain):
     p = urlparse(url)
     h = (p.hostname or "").lower()
