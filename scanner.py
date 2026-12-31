@@ -1168,6 +1168,7 @@ def shop_resale(cfg, st, rows, state, limit=80):
 def crawl_step(cfg, st, budget=4):
     """Rulează între scanări, câteva pagini odată, ca botul să răspundă în continuare la comenzi."""
     sites = st.setdefault("sites", {})
+    sites.pop("lensun.ro", None)                               # verificare anti-robot: nu insistăm
     for d in cfg["defaults"].get("site_uri") or []:            # verificate de mână: robots.txt, termeni, preț pe pagină
         if d not in sites:
             rcrawl.add_site(sites, d)
