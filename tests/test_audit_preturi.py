@@ -92,3 +92,11 @@ def test_preturile_vechi_trec_la_cursul_real_o_singura_data(tmp_path):
     db.c.commit()
     db._real_euro(), db._real_euro()
     assert db.c.execute("SELECT price FROM cars").fetchone()[0] == 37450 and db.cache_get("veh2:X")[0]["price"] == 37450
+
+
+def test_site_urile_din_config_se_adauga_singure(tmp_path, monkeypatch):
+    monkeypatch.setattr(scanner, "DBX", DB(tmp_path / "r.db"))
+    monkeypatch.setattr(scanner.rcrawl, "tick", lambda *a, **k: 0)
+    st, cfg = {"settings": {}, "sites": {"b.ro": {"status": "activ", "off": True}}}, {"defaults": {"site_uri": ["a.ro", "b.ro"]}}
+    scanner.crawl_step(cfg, st)
+    assert set(st["sites"]) == {"a.ro", "b.ro"} and st["sites"]["b.ro"]["off"]            # ce ai oprit din /site rămâne oprit

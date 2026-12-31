@@ -32,6 +32,7 @@ defaults:
     pagini_pe_scanare: 30       # câte 20 de produse; ~1 minut
     magazine: {Vexio.ro: 103131, Dwyn.ro: 87557, CITGrup.ro: 67678, PCMadd.com: 59438, Karcher.com: 149514, Hotpick.ro: 142963, Alecoair.ro: 96348, MatHaus.ro: 124829, Techstar.ro: 88017, Contakt.ro: 130510, Geekmall.ro: 132216, Dualstore.ro: 127683, ABDComputer.ro: 62479}
   scade: true                   # resigilate eMAG/Altex/evoMAG (scade.ro), 3 pagini pe oră, doar cele sub prețul de pe OLX
+  site_uri: [lensun.ro]         # citite direct de pe site (sitemap); robots.txt și termenii verificați la 31.12.2026
   dealster: true                # oferte alese de comunitatea dealster.ro (RSS public), o dată pe oră
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute
   # „🟠 sub piață, marjă mică”: cu cel puțin minim_pct sub mijlocul mașinilor la fel și sub sfertul lor cel mai ieftin, dar fără profitul cerut

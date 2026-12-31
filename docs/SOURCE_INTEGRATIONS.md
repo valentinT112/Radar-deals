@@ -49,3 +49,4 @@ Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, 
 - 111 din 112 prețuri citite din 12 magazine corespundeau cu pagina. 17 magazine nu se lasă citite de pe serverul de acum; produsele lor nu mai ajung în alerte de reduceri.
 - PCMadd trimite prețul fără TVA și fiecare produs de două ori (rând vechi și rând nou). `price_discounted` din Profitshare nu se folosește.
 - Cursul BNR vine de la `curs.bnr.ro`, cu BCE ca rezervă.
+- Site-uri în afara rețelelor de afiliere, 110 testate: Lensun integrat. Flip (6.2.1 v) interzice citirea în scop comercial neautorizat; Interlink, PowerLaptop, BricoMix, ATVRom, Moto24, ElectronicMarket cer acord scris pentru folosirea conținutului; Anunțul.ro (7.4) interzice preluarea anunțurilor.

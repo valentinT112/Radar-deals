@@ -1168,6 +1168,9 @@ def shop_resale(cfg, st, rows, state, limit=80):
 def crawl_step(cfg, st, budget=4):
     """Rulează între scanări, câteva pagini odată, ca botul să răspundă în continuare la comenzi."""
     sites = st.setdefault("sites", {})
+    for d in cfg["defaults"].get("site_uri") or []:            # verificate de mână: robots.txt, termeni, preț pe pagină
+        if d not in sites:
+            rcrawl.add_site(sites, d)
     if not sites or not DBX:
         return 0
     eur, drop_min = float(cfg["defaults"].get("eur_to_lei", 5.0)), int(cfg["defaults"].get("feed_scadere_min", 20))
