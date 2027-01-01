@@ -21,6 +21,7 @@ def box(monkeypatch, tmp_path):
     sent, out = [], {}
     monkeypatch.setattr(scanner, "DBX", DB(tmp_path / "r.db"))
     monkeypatch.setattr(scanner, "ro_hour", lambda: 14)
+    monkeypatch.setattr(scanner, "awake_hours", lambda since, now=None: ((now or time.time()) - since) / 3600)      # altfel testele ar depinde de ora la care rulează
     monkeypatch.setattr(scanner, "check_before_send", lambda m: (True, ""))
     monkeypatch.setattr(scanner, "final_deal", lambda st, cfg, meta, text, extra: (True, extra, text, {**meta, **out.get(meta["l"][7:], {})}))
     monkeypatch.setattr(scanner, "send_deal", lambda st, text, meta: sent.append(meta["l"][7:]))
@@ -96,6 +97,19 @@ def test_at_night_only_sure_deals_leave_the_line(box, monkeypatch):
     monkeypatch.setattr(scanner, "ro_hour", lambda: 9)
     run(st, [])
     assert sent == ["b", "d", "c"]
+
+
+def test_the_night_does_not_eat_the_waiting_time(box, monkeypatch):
+    """Găsită la 20:00, cu limita atinsă: la 8 dimineața așteptase 12 ore și se pierdea, deși abia atunci putea pleca."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    monkeypatch.undo()
+    at = lambda d, h, m=0: datetime(2027, 1, d, h, m, tzinfo=ZoneInfo("Europe/Bucharest")).timestamp()
+    assert scanner.awake_hours(at(1, 20), at(2, 8)) == 3.0 and scanner.awake_hours(at(1, 23, 30), at(2, 7)) == 0.0 and scanner.awake_hours(at(1, 10), at(1, 12, 30)) == 2.5
+    assert scanner.awake_hours(at(1, 20), at(3, 9)) == 3 + 15 + 1
+    monkeypatch.setattr(scanner.time, "time", lambda: at(2, 8, 5)), monkeypatch.setattr(scanner, "ro_hour", lambda: 8)
+    st = {"backlog": [[*item("seara"), at(1, 20)], [*item("sigura", v="", g="B"), at(1, 20)], [*item("ieri"), at(1, 9)]]}
+    assert [x[1] for x in scanner.backlog(st)] == ["Categorie seara"] and st["backlog"] == []      # cea sigură putea pleca și noaptea; cea de ieri dimineață a avut 14 ore
 
 
 @pytest.mark.parametrize("final", [True, False])

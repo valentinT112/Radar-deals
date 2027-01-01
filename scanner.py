@@ -2743,6 +2743,18 @@ def ro_hour():
     return datetime.now(ZoneInfo("Europe/Bucharest")).hour
 
 
+def awake_hours(since, now=None) -> float:
+    """Câte ore din interval cad ziua, între 8 și 23, ora României."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    a, b = (datetime.fromtimestamp(t, ZoneInfo("Europe/Bucharest")) for t in (since, now or time.time()))
+    out, day = 0.0, a.replace(hour=0, minute=0, second=0, microsecond=0)
+    while day <= b:
+        out += max(0.0, (min(b, day.replace(hour=23)) - max(a, day.replace(hour=8))).total_seconds() / 3600)
+        day += timedelta(days=1)
+    return out
+
+
 def near_text(hours):
     near = DBX.near_misses(hours=hours, n=3)
     if not near:
@@ -3278,16 +3290,22 @@ def near_queue(cfg, st):
 
 
 def backlog(st) -> list:
-    """Ofertele care nu au încăput în limita pe oră. Cele sigure așteaptă cel mult 6 ore; cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc
-    cele care așteaptă de peste 2 ore. Una de la 22:31 pleacă la 23:05, când s-a eliberat un loc, nu dimineața: altfel locul îl lua una mai slabă, dar mai nouă.
+    """Ofertele care nu au încăput în limita pe oră. Cele sigure așteaptă cel mult 6 ore. Cele „de verificat” și „de reparat” cel mult 12 ore de zi: noaptea stau pe loc,
+    iar timpul lor nu curge. Altfel, una găsită la 20:00 expira dimineața la 8, exact când putea pleca. Singurele care pleacă noaptea sunt cele care așteaptă de sub 2 ore:
+    una de la 22:31 iese la 23:05, când s-a eliberat un loc; altfel locul îl lua una mai slabă, dar mai nouă.
     Cu fiecare oră trec mai în spate: una nouă are șanse mai mari să fie încă acolo."""
     out, hold, now, day = [], [], time.time(), 8 <= ro_hour() <= 22
     for score, nm, text, meta, at in st.get("backlog", []):
-        sure, h = meta.get("g") in ("A", "B") and not meta.get("v"), (now - at) / 3600
+        sure, real = meta.get("g") in ("A", "B") and not meta.get("v"), (now - at) / 3600
+        h = real if sure else awake_hours(at, now)
         if h < (6 if sure else 12):
-            (out if sure or day or h < 2 else hold).append([meta.setdefault("sc", score), nm, text, {**meta, "at": at}, at])
+            first = meta.setdefault("sc", score)
+            if sure or day or real < 2:
+                out.append((first - 100 * h, nm, text, {**meta, "at": at}))
+            else:
+                hold.append([first, nm, text, {**meta, "at": at}, at])
     st["backlog"] = hold
-    return [(x[3]["sc"] - 100 * (now - x[4]) / 3600, *x[1:4]) for x in out]
+    return out
 
 
 def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True, near=None, aid=None, more=None, doubt=""):
