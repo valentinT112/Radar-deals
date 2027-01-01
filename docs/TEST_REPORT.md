@@ -187,7 +187,10 @@ Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import ș
 
 - 2.000 de titluri citite în ~1 s, 200.000 de potriviri în ~0,3 s, un anunț judecat în ~0,03 s. Testele pică dacă durează de câteva ori mai mult.
 - Repetiție cu baza reală, pe GitHub Actions: două scanări complete, 0 erori, 15,5 și 9,7 minute.
-- În funcționare, la 1 ianuarie între 03:52 și 07:56 UTC: 12 cicluri și 8 treceri rapide (114–145 s), 0 erori, maximum 803 MB de memorie (înainte de 2.0: ~290 MB).
+- Repetiție la pasul 10, tot cu baza reală: două scanări complete, 0 erori.
+- În funcționare, la 1 ianuarie între 03:52 și 11:00 UTC: 22 de cicluri și 13 treceri rapide (114–145 s), maximum 803 MB de memorie (înainte de 2.0: ~290 MB). O singură eroare: un flux RSS care nu a răspuns la timp.
+- **O greșeală a mea, în funcționare:** între 10:42 și 11:01 UTC, pasul 10 a oprit mașinile de pe OLX. Două liste din același fișier aveau același nume, iar testele de atunci nu treceau pe drumul acela. L-am găsit la verificarea de după publicare. Acum două teste îl prind, botul te anunță dacă mașinile vin fără marcă, iar paginile din intervalul acela au fost recitite.
+- Alerte trimise după pasul 10, deschise din nou una câte una: un telefon de clasa B, cu 41% sub șase identice; o mașină și o motocicletă „de verificat”, ambele cu defectul din descriere trecut în alertă. Toate corecte.
 
 ## Ce nu e dovedit
 

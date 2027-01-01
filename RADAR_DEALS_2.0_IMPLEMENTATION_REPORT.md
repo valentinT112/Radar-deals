@@ -230,11 +230,13 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 | Viteză | 2 |
 | Recuperare după erori | 20 |
 
-În plus, pe GitHub: două scanări complete cu baza reală, fără trimitere, apoi patru ore de funcționare reală (12 cicluri și 8 treceri rapide). 0 erori.
+În plus, pe GitHub: două scanări complete cu baza reală, fără trimitere, apoi șapte ore de funcționare reală (22 de cicluri și 13 treceri rapide). O singură eroare: un flux RSS care nu a răspuns la timp.
+
+**O greșeală a mea:** pasul 10 a oprit mașinile de pe OLX timp de 19 minute. Am văzut-o la verificarea de după publicare, am reparat-o, iar paginile au fost recitite. Acum un test o prinde, iar botul te anunță dacă se mai întâmplă.
 
 ## 7. Probleme rămase
 
-1. **Nicio alertă A sau B reală încă.** Versiunea nouă a pornit în noaptea de Anul Nou: vreo 40 de anunțuri noi pe scanare, față de ~280 într-o zi obișnuită. Primele alerte reale trebuie verificate una câte una.
+1. **O singură alertă B reală până acum.** Un telefon cu 41% sub șase identice; am deschis anunțurile și e corectă. Una nu dovedește nimic: următoarele trebuie verificate la fel. Versiunea nouă a pornit în noaptea de Anul Nou, cu puține anunțuri.
 2. **Precizia de 90% nu e dovedită pe date noi.** Cele 26 de oferte provin în mare parte din zile folosite și la reparații.
 3. **Recall-ul e mai mic decât precizia.** Multe titluri nu spun modelul; acolo oferta se pierde sau ajunge la „de verificat”.
 4. **Prețurile sunt cerute, nu de vânzare.** Nicio sursă legală nu arată vânzările încheiate. Corectăm cu vânzările tale, după ce notezi cel puțin 5.
