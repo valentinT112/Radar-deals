@@ -44,6 +44,9 @@ LINES = {
     "joie": {"ispin", "igemm", "isnug", "ilevel", "ianchor", "iprodigi", "iquest", "iharbour", "iplenti", "iventure", "iirvana", "parcel", "litetrax", "tourist", "mytrax", "versatrax", "pact", "finiti", "nitro", "vinca", "ramble", "calmi"}, "espiro": {"only", "galaxy", "sonic", "nano", "yoga", "fuel", "bueno", "next"}, "axkid": {"minikid", "rekid", "wolmax", "move", "bigkid", "modukid", "nextkid", "rearface"},
     "sony": {"linkbuds"}, "wd": {"blue", "black", "red", "green", "purple", "gold"}, "wacom": {"one", "intuos", "cintiq", "bamboo"}, "roborock": {"qrevo", "saros", "flexione"}, "kitchenaid": {"artisan", "classic", "mini"}, "sur-ron": {"bee", "ultra", "storm"}, "kaabo": {"mantis", "wolf", "skywalker"}, "doona": {"doona"}, "brompton": {"c", "p", "t", "g"}, "babyzen": {"yoyo"}, "rode": {"podmic", "videomic", "procaster", "podcaster"}, "dji": {"fpv"}, "surface": {"book", "go", "laptop", "studio"},
 }
+LINES["razer"] = set("deathadder blackshark huntsman viper basilisk kraken barracuda naga orochi cynosa ornata seiren blackwidow kishi wolverine leviathan nommo hammerhead kiyo tartarus iskur enki cobra blade".split())
+LINES["orbea"] = set("laufey occam alma onna rise wild oiz rallon orca avant terra gain kemen diem carpe urrun keram denna".split())
+LINES["cube"] = set("reaction stereo nuroad agree attain nulane litening aim analog attention acid access kathmandu touring ams two15 one44 aerium numove supreme elly".split())
 LINE_WORDS = {"quest", "ring", "ender", "era", "studio", "solo", "play", "move", "roam", "pace", "vantage", "mantis", "wolf"}
 WORDS_OF = {}
 for _w, _b in MORE.items():
@@ -68,13 +71,15 @@ def find(words: list) -> str:
 DDR = re.compile(r"\b(?:lp)?ddr\s?-?\s?([345])l?\b|\bpc([345])[l-]")
 RAM_WORD = re.compile(r"\b(?:memori[ei]\w*|rami?|ecc|registered|vengeance|ripjaws|trident|fury|dominator|ballistix|t-?force|kit|cl\s?\d\d|so-?\s?dimm|u?r?dimm|placut\w*)\b")
 NOT_RAM = re.compile(r"\b(?:i[3579][\s-]?\d{3,5}\w*|ryzen|xeon|celeron|pentium|rtx|gtx|rx \d|ssd|hdd|nvme|procesor|placa|unitate|sistem|monitor|telefon|tableta|emmc|cooler|sursa|carcasa)\b")
+# „Laptop Acer 16 GB RAM DDR5 … Windows 11” e un laptop, nu o memorie pentru laptop
+WHOLE_PC = re.compile(r"^\W*(?:(?:vand|vind|de vanzare|schimb|super|oferta|urgent)\W+)*(?:laptop|notebook|ultrabook|pc|calculator)\b(?!\W*(?:memori|ram|ddr|so))|\b(?:rtx|gtx|rx|i[3579]|ryzen)\s?-?\s?\d{3,5}|\bwindows \d|\b(?:aspire|nitro|ideapad|thinkpad|vivobook|zenbook|pavilion|elitebook|probook|latitude|inspiron|victus|swift)\b")
 SPEED = re.compile(r"\b(\d{4,5})\s?(?:mhz|mt/?s|cl\s?\d\d)|\b(2133|2400|2666|2933|3000|3200|3600|4000|4800|5200|5600|6000|6400|6800|7200|8000)\b")
 
 
 def ram_kit(s: str):
     """(„ddr5”, capacitatea totală în GB sau 0, „sodimm/dimm/server”, viteza) pentru un anunț de memorii; None dacă nu e așa ceva. `s` = titles.fold(titlu)."""
     m = DDR.search(s)
-    if not m or not RAM_WORD.search(s) or NOT_RAM.search(s):
+    if not m or not RAM_WORD.search(s) or NOT_RAM.search(s) or WHOLE_PC.search(s):
         return None
     form = "server" if re.search(r"\b(?:ecc|reg|registered|rdimm|lrdimm|server\w*)\b", s) else "sodimm" if re.search(r"\bso-?\s?dimm\b|\b(?:laptop\w*|notebook)\b", s) else "dimm"
     speed = SPEED.search(s)

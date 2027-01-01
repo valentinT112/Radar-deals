@@ -4,10 +4,12 @@
 
 1. `radar/identify.py` scoate din titlu și descriere marca, codurile, varianta, memoria, mărimea, generația, starea și ce lipsește.
 2. `radar/catalog.py` ține un index în memorie (marcă + cod) cu toate anunțurile din ultimele 45 de zile, plus căutarea dedicată a modelului.
-3. `identify.match` păstrează doar produsele **identice**. Nimic nu se compară dacă se contrazice un detaliu (Pro cu simplu, 128 cu 256 GB, corp cu kit, lemn cu electric).
+3. `identify.match` păstrează doar produsele **identice**. Nimic nu se compară dacă se contrazice un detaliu (Pro cu simplu, corp cu kit, lemn cu electric).
+   - **Singura excepție: memoria telefoanelor și tabletelor**, doar când sunt sub 5 anunțuri cu aceeași memorie. Prețul celorlalte se aduce la memoria anunțului: +7% la o dublare, −10% la o înjumătățire. Pe 180 de produse verificate, prețul obținut așa diferă cu 6,9% de cel real. Alerta scrie câte sunt aduse și cât cereau.
 4. Nou cu nou, resigilat cu resigilat, folosit cu folosit. Dacă sunt sub 4 în aceeași stare, se coboară doar spre stări mai slabe.
 5. Un vânzător contează o singură dată pentru același produs: trei culori ale aceluiași magazin nu sunt trei dovezi.
 6. Dacă titlul nu spune capacitatea, prețul se ia de la **cea mai ieftină** variantă întâlnită clar în cel puțin 5 anunțuri, iar alerta spune asta.
+   La o bicicletă fără an se compară cu jumătatea mai ieftină: poate fi din 2012 sau din 2025.
 7. Copiile (`radar/fakes.py`): AirPods, Dyson Airwrap, ceasuri și altele au prețuri separate pentru original și copie. „Probabil copie” nu se trimite.
 
 ## Cele cinci prețuri

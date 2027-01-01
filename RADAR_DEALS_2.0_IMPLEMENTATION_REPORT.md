@@ -1,6 +1,6 @@
 # Radar Deals 2.0 – raport de implementare
 
-1 ianuarie 2027. Publicat pe `main` în opt pași („Radar 2.0, pasul 1–8”). Înainte de 2.0 rula versiunea `2380268`.
+1 ianuarie 2027. Publicat pe `main` în nouă pași („Radar 2.0, pasul 1–9”). Înainte de 2.0 rula versiunea `2380268`.
 
 ## Pe scurt
 
@@ -71,7 +71,7 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 
 | Ce | Unde | Teste |
 |---|---|---|
-| Identificare, catalog, detalii din descriere | `radar/titles.py`, `identify.py`, `brands.py`, `details.py`, `catalog.py`, `names.py` | `test_product_intel`, `test_matching_sets`, `test_wide` |
+| Identificare, catalog, detalii din descriere | `radar/titles.py`, `identify.py`, `brands.py`, `details.py`, `catalog.py`, `names.py` | `test_product_intel`, `test_matching_sets`, `test_confuzii`, `test_wide` |
 | Preț, viteză de vânzare, copii suspecte | `radar/analyze.py`, `compare.py`, `survey.py`, `fakes.py` | `test_price_intel`, `test_marketprice` |
 | Mașini | `radar/vehicle.py`, `wide.py`, `carcheck.py`, `generation.py` | `test_car_market`, `test_generatie`, `test_vehicle`, `test_wide`, `test_carcheck` |
 | Motociclete, ATV | `radar/moto.py` | `test_moto_repair`, `test_moto` |
@@ -93,6 +93,7 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 - **Soluția:** titlul se curăță întâi (coduri de amanet, garanții, baterie, RAM separat de stocare). Apoi se află marca, modelul, varianta, generația și ce lipsește. Fiecare produs are o amprentă, iar contradicțiile dintre titlu și descriere coboară oferta.
 - **Riscuri:** o regulă prea strictă pierde produse bune; se vede la recall.
 - **Verificat:** pe cinci seturi de titluri reale, etichetate înainte de măsurare (secțiunea 5).
+- **Găsit pe urmă, în datele reale:** Redmi 13 ajungea sub același nume cu Xiaomi 13, Honor 600 Smart cu Honor 600, căștile Bose Earbuds cu cele mari. 618 produse din 43.958 aveau numele greșit; sunt reparate și au teste.
 
 ### Faza 4 – Market Price Intelligence
 
@@ -212,7 +213,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1179` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1239` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
@@ -220,8 +221,8 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 | Integrare | 262 |
 | Regresie | 206 |
 | Contractul surselor | 125 |
-| Identificare și potrivire | 248 |
-| Preț de piață | 129 |
+| Identificare și potrivire | 304 |
+| Preț de piață | 133 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |

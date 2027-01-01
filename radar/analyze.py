@@ -1,8 +1,9 @@
 """Orchestrare: anunț + comparabile → identificare → preț de piață → profit → scor."""
 from __future__ import annotations
 
+import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import identify as ident, names
 from . import compare, deals, details, pricing, profit, scoring
@@ -55,11 +56,24 @@ def _gb(s: str) -> float:
     return float(s[:-2]) * (1024 if s.endswith("tb") else 1)
 
 
+# Cât se schimbă prețul la o dublare a memoriei, pe același telefon. Măsurat la 1.01.2027 pe 7.300 de anunțuri: +6,8% la iPhone, +7,2% la Samsung.
+# În jos luăm mai mult decât am măsurat, ca un telefon cu memorie mică să nu fie prețuit prea sus.
+MORE, LESS = 0.07, 0.10
+
+
+def at_capacity(price: float, step: float) -> float:
+    """Prețul unui telefon identic, adus la altă memorie. step: câte dublări (negativ = mai puțină)."""
+    return round(price * math.exp(step * (MORE if step > 0 else LESS)))
+
+
 def cheapest_version(me, obs, need=5) -> tuple[list, dict]:
     """Anunțul nu spune capacitatea (sau „disc/digital”, sau mărimea ecranului): socotim prețul celei mai ieftine variante, scrisă
     clar în cel puțin 5 anunțuri. Dacă telefonul are mai mult, cu atât mai bine. Întoarce (anunțurile rămase, ce am presupus)."""
     got = {}
     for gap in me.gaps:
+        if gap == "anul" and len(obs) >= need:               # bicicletă fără an: poate fi din 2012 sau din 2025, deci o comparăm cu jumătatea mai ieftină
+            obs = sorted(obs, key=lambda o: o.price)[:max(need, (len(obs) + 1) // 2)]
+            continue
         groups = {}
         for o in obs:
             i = o.idt
@@ -69,7 +83,13 @@ def cheapest_version(me, obs, need=5) -> tuple[list, dict]:
                 groups.setdefault("digital" if "digital" in i.variants else "cu disc", []).append(o)
             elif gap == "mărimea ecranului" and i.mac and i.mac[0]:
                 groups.setdefault(i.mac[0] + " inch", []).append(o)
-        groups = {k: v for k, v in groups.items() if len(v) >= need}
+        known, groups = groups, {k: v for k, v in groups.items() if len(v) >= need}
+        if not groups and gap == "capacitatea" and me.handset and sum(map(len, known.values())) >= need:
+            base = min(known, key=_gb)                       # nicio memorie nu are destule anunțuri: le aducem pe toate la cea mai mică. Lipsa rămâne scrisă, deci oferta nu poate fi sigură
+            obs = known[base] + [replace(o, price=at_capacity(o.price, math.log2(_gb(base) / _gb(k))), asked=o.price) for k, v in known.items() if k != base for o in v]
+            for o in obs:
+                o.match_conf = max(o.match_conf, 0.8)
+            continue
         if not groups:
             continue
         if gap == "capacitatea":
@@ -103,7 +123,7 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     mine = compare.state_of(listing.title, (listing.extra or {}).get("state", "")) or "folosit"   # neprecizat = tratat prudent ca folosit
     if mine == "defect" and not me.broken:
         blockers.append("descrierea spune că e stricat sau blocat")
-    exact, seen = [], set()
+    exact, near, seen = [], [], set()
     for c in comparables:
         if c.get("url") == listing.url or c.get("url") in seen:
             continue
@@ -113,6 +133,9 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
         else:
             kind, conf = ident.match(me, other)
         if kind != "exact":
+            if not vehicle and (step := ident.capacity_step(me, other)):
+                near.append(pricing.Observation(price=at_capacity(float(c["price"]), step), url=c.get("url", ""), source=c.get("source", ""), observed_at=now, match_conf=0.8, idt=other,
+                                                condition=compare.state_of(c.get("title", ""), c.get("state", "")) or "folosit", asked=float(c["price"])))
             continue
         seen.add(c.get("url"))
         exact.append(pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""),
@@ -121,6 +144,8 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     exact = [o for o in exact if o.condition != "defect"]
     if not vehicle:
         exact = one_per_seller(exact)
+        if near and sum(o.condition == mine and o.match_conf >= 0.75 for o in exact) < 5:      # puține cu aceeași memorie: același telefon cu altă memorie, la prețul adus
+            exact += one_per_seller([o for o in near if o.condition != "defect"])
     # aceeași configurație întâi: anunțurile care nu spun capacitatea intră doar când nu sunt destule cu ea scrisă
     sure = [o for o in exact if o.match_conf >= 0.75]
     if len(sure) >= 5 and not (not vehicle and me.gaps):
@@ -131,7 +156,7 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     same = exact if vehicle else [o for o in exact if o.condition == mine]
     obs = same if len(same) >= 4 or len(lower) == 1 else [o for o in exact if o.condition in lower]
     low, assumed = (obs, {}) if vehicle else cheapest_version(me, obs)
-    if not vehicle and not assumed and me.gaps and len(sure := [o for o in obs if o.match_conf >= 0.75]) >= 5:
+    if not vehicle and not assumed and me.gaps and len(sure := [o for o in low if o.match_conf >= 0.75]) >= 5:
         low = sure
     same = low if obs is same else [o for o in same if o in low]
     obs = low
@@ -255,8 +280,8 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
     elif risks := me.risks + (["prea ieftin – verifică să nu fie țeapă"] if a.below_pct >= 50 else []):
         lines.append("⚠️ Riscuri: " + ", ".join(risks))
     lines.append(listing.url)
-    ev = sorted([e for e in est.evidence if e.get("url")], key=lambda e: abs(e["price"] - (est.median or 0)))[:3]
+    ev = sorted([e for e in est.evidence if e.get("url")], key=lambda e: (bool(e.get("gb")), abs(e["price"] - (est.median or 0))))[:3]
     if ev:   # după linkul anunțului, ca previzualizarea Telegram să rămână a anunțului
         lines.append("🔗 Mașini la fel (versiune, motor, putere, cutie), folosite la preț:" if car else "🔗 Produse identice folosite la preț:")
-        lines += [f"• {fmt(e['price'])} lei – " + (f"{cars[e['url']]}\n" if (cars or {}).get(e["url"]) else "") + e["url"] for e in ev]
+        lines += [f"• {fmt(e['price'])} lei – " + (f"cerut {fmt(e['asked'])} la {e['gb']} – " if e.get("gb") else "") + (f"{cars[e['url']]}\n" if (cars or {}).get(e["url"]) else "") + e["url"] for e in ev]
     return "\n".join(lines)

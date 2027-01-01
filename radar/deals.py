@@ -105,7 +105,8 @@ def reasons(an, speed=None, trend=None, vehicle=False) -> list:
     """De ce e o oportunitate, doar din ce am măsurat."""
     est, out = an.estimate, [f"cu {an.below_pct:.0f}% sub prețul cerut de obicei"]
     same = "în aceeași stare" if est.basis in ("nou", "resigilat", "folosit") else ""
-    out.append(f"{est.used} {'vehicule la fel' if vehicle else 'produse identice'}{' ' + same if same else ''}")
+    out.append(f"{est.used} {'vehicule la fel' if vehicle else 'produse identice'}{' ' + same if same else ''}" if not est.brought else
+               f"{est.used} anunțuri cu același telefon{' ' + same if same else ''}, din care {est.brought} cu altă memorie, cu prețul adus la a acestuia (±7–10% la o dublare)")
     if speed:
         out.append(f"jumătate din anunțuri dispar în ~{speed['days']:.0f} zile" + ("" if speed["level"] == "produs" else f" (pe {speed['level']})"))
     if trend is not None and trend >= 5:

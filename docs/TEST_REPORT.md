@@ -16,7 +16,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1179 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1239 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
@@ -25,8 +25,8 @@ Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folose
 | Integrare (tot drumul, de la anunț la mesaj) | 262 |
 | Regresie (greșeli vechi, să nu revină) | 206 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
-| Identificare și potrivire | 248 |
-| Preț de piață | 129 |
+| Identificare și potrivire | 304 |
+| Preț de piață | 133 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |
@@ -53,6 +53,22 @@ Fiecare set a fost etichetat de mână **înainte** de măsurare. După ce am v�
 - Seturile 5 și 6 sunt luate la întâmplare din toate categoriile, deci sunt mai grele: multe obiecte rare.
 - Greșeli care puteau duce la comparația cu alt produs: 6 din 115 (setul 5) și 9 din 124 (setul 6). Restul erau detalii lipsă.
 - Ca seturi de lucru, azi: precizie între 89,6% și 96,8%, recall între 73,4% și 98,3%.
+
+### Nume la fel, produse diferite
+
+Am căutat, în cele 43.958 de produse recunoscute din memorie, numele sub care prețurile erau prea împrăștiate. Așa au ieșit confuzii pe care seturile etichetate nu le prinseseră. Toate sunt reparate și au teste (`test_confuzii.py`).
+
+| Ajungeau sub același nume | De ce conta |
+|---|---|
+| Redmi 13 și Xiaomi 13 | 600 și 1.500 lei |
+| Honor 600 Smart și Honor 600 | 950 și 1.700 lei |
+| Xiaomi 13T Pro și 13 Pro, Galaxy S25 Edge și S25, Motorola Edge 50 Fusion și Edge 50 | alt telefon |
+| Bose QuietComfort Earbuds și căștile QuietComfort | 375 și 1.000 lei |
+| DJI Mic Mini 2 și drona Mini 2 | microfon și dronă |
+| Bosch GBH 18V-22 și 18V-34, Razer DeathAdder V2 și BlackShark V2 | alt model |
+| Laptopuri întregi trecute la „memorie RAM” | 200 și 3.000 lei |
+
+618 produse și-au schimbat numele (1,4%). Pe cele 12 zile, 10 oferte false nu ar mai fi plecat, iar 13 noi ar fi apărut, aproape toate „de verificat”.
 
 ## 12 zile de anunțuri reale (20–31 decembrie, 56.715 anunțuri OLX, fără mașini și moto)
 
