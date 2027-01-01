@@ -249,7 +249,7 @@ def robust_median(vals):
 
 
 def fmt(n):
-    return f"{int(n):,}".replace(",", ".")
+    return f"{round(n):,}".replace(",", ".")          # rotunjit, nu tăiat: 2.022,9 lei sunt 2.023
 
 
 # ---------------- citirea paginilor ----------------
