@@ -49,6 +49,7 @@ from radar import carcheck
 from radar import catalog
 from radar import deals as rdeals
 from radar import details
+from radar import discover
 from radar import survey
 from radar import friends
 from radar import generation
@@ -130,6 +131,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /stats – precizie, alerte, profit estimat vs. realizat
 /dashboard – raport complet (fișier HTML)
 /surse – starea fiecărei surse
+/surse_noi – site-urile găsite și verificate singur de bot, din care alegi
 /salvate – ofertele marcate cu ⭐
 
 📥 ANALIZĂ MANUALĂ
@@ -1321,8 +1323,8 @@ def site_cmd(st, args):
             return f"{d} nu e în listă."
         sites[d]["off"] = True
         return f"⏹ Nu mai urmăresc {d}. Îl repornești cu /site {d}"
-    if d not in sites and len(sites) >= 15:
-        return "Ai deja 15 site-uri. Oprește unul sau spune-mi să mărim limita."
+    if d not in sites and len(sites) >= 40:
+        return "Ai deja 40 de site-uri. Oprește unul: /site domeniu off"
     rcrawl.add_site(sites, d)
     sites[d].pop("off", None)
     sites[d].update(status="nou", next=0, err=0, map_at=0)      # cerută din nou de om: încercăm imediat, nu după pauză
@@ -1334,7 +1336,7 @@ def shop_ideas():
     if not cli:
         return "2Performant nu e conectat."
     try:
-        rows = tp2.suggestions(cli)
+        rows = cli.suggestions()
     except Exception as e:
         log("2Performant sugestii: eroare", type(e).__name__)
         return "Nu am putut citi lista de programe acum. Încearcă mai târziu."
@@ -1853,6 +1855,58 @@ def handle_proposal(st, cq):
         _edit_markup(cq, [[{"text": "✅ Aprobat. Înapoi cu /decizii anuleaza " + pid if yes == "1" else "❌ Respins", "callback_data": "noop"}]])
 
 
+def handle_source(st, cq):
+    """Butoanele de sub o sursă propusă. „Da” o trece la crawlerul obișnuit, care o citește rar și după regulile ei."""
+    _, yes, domain = cq.get("data", "").split("|")
+    row = DBX.c.execute("SELECT decision FROM source_finds WHERE domain=?", (domain,)).fetchone() if DBX else None
+    fresh = bool(row) and not row[0]
+    if fresh:
+        discover.decide(DBX, domain, yes == "1")
+        if yes == "1":
+            rcrawl.add_site(st.setdefault("sites", {}), domain)
+    tg("answerCallbackQuery", callback_query_id=cq["id"], text=("Gata, o citesc de acum." if yes == "1" else "Bine, n-o mai propun.") if fresh else "Era deja hotărâtă.")
+    if fresh:
+        _edit_markup(cq, [[{"text": f"✅ Pornită. Oprire: /site {domain} off" if yes == "1" else "❌ Respinsă", "callback_data": "noop"}]])
+
+
+def offer_source(st, r):
+    send(st, "🧭 " + discover.line(r), {"inline_keyboard": [[{"text": "✅ Citește-l", "callback_data": f"sn|1|{r['domain']}"}, {"text": "❌ Nu", "callback_data": f"sn|0|{r['domain']}"}]]}, html=True, topic="magazine")
+    DBX.c.execute("UPDATE source_finds SET told=1 WHERE domain=?", (r["domain"],))
+
+
+def discover_step(st, n=1):
+    """În timpul liber dintre scanări: un site nou verificat. Cel mult o dată la trei zile, propunerile bune pleacă în chat."""
+    if not DBX:
+        return 0
+    if (DBX.cache_get("surse_zi", 86400) or "") != today():
+        new = discover.from_list(DBX) + discover.from_titles(DBX)
+        cli = tp_client() if DBX.keep_get("surse_programe", 30 * 86400) is None else None
+        if cli:                                                                  # o dată pe lună: magazinele din 2Performant la care nu ești înscris
+            got = cli.open_programs()
+            new += discover.from_programs(DBX, got)
+            DBX.keep_put("surse_programe", len(got))
+        DBX.cache_put("surse_zi", today())
+        log(f"Surse noi de verificat: {new}. {discover.summary(DBX)}")
+    done = discover.step(DBX, n)
+    if DBX.cache_get("surse_propuse", 3 * 86400) is None and len(best := [r for r in discover.proposals(DBX, 3) if r["score"] >= 50]) >= 1 and 9 <= ro_hour() <= 21:
+        send(st, f"🧭 <b>Surse noi</b>, verificate singur ({html_escape(discover.summary(DBX))}). Nu le citesc fără acordul tău. Toate: /surse_noi", html=True, topic="magazine")
+        for r in best:
+            offer_source(st, r)
+        DBX.cache_put("surse_propuse", today())
+    return len(done)
+
+
+def new_sources_text(st):
+    if not DBX:
+        return "Baza de date nu e pornită."
+    for r in discover.proposals(DBX, 5, fresh=False):
+        offer_source(st, r)
+    rest = DBX.c.execute("SELECT domain, country, kind FROM source_finds WHERE status=? AND decision='' ORDER BY score DESC LIMIT 8", (discover.CUSTOM,)).fetchall()
+    ask = DBX.c.execute("SELECT domain FROM source_finds WHERE status=? AND decision='' ORDER BY score DESC, domain LIMIT 8", (discover.ASK,)).fetchall()
+    return "\n\n".join(x for x in [f"🧭 Căutătorul de surse: {discover.summary(DBX)}.", "🔧 Se pot citi, dar cer un cititor scris special: " + ", ".join(f"{r[0]} ({r[2]}, {r[1]})" for r in rest) if rest else "",
+                                   "✉️ Cer acordul lor scris: " + ", ".join(r[0] for r in ask) if ask else "", "Sus sunt cele gata de pornit: ✅ sau ❌ sub fiecare." if discover.proposals(DBX, 1, fresh=False) else ""] if x)
+
+
 def proposals_text(st):
     rows = learning.pending(DBX) if DBX else []
     if not rows:
@@ -2355,6 +2409,8 @@ def handle_command(st, cfg, text):
         return "🤖 Pilot automat " + ("pornit." if on else "oprit. Caut doar ce adaugi tu cu /cauta.")
     if cmd in ("/surse", "/sources"):
         return Health(st).report()
+    if cmd in ("/surse_noi", "/sursenoi"):
+        return new_sources_text(st)
     if cmd in ("/stats", "/statistici"):
         return stats_text(st)
     if cmd in ("/salvate", "/watchlist"):
@@ -2483,7 +2539,7 @@ def _process_updates(st, cfg):
                     handle_take(st, cq, who, (friends.all_of(st).get(who) or {}).get("name") or (cq.get("from") or {}).get("first_name") or "Prietenul tău")
                 continue
             if owner and str(owner) in (who, str(((cq.get("message") or {}).get("chat") or {}).get("id"))):
-                (handle_proposal if cq.get("data", "").startswith("pr|") else handle_feedback)(st, cq)
+                {"pr": handle_proposal, "sn": handle_source}.get(cq.get("data", "")[:2], handle_feedback)(st, cq)
             continue
         mcm = u.get("my_chat_member") or {}
         ch = mcm.get("chat") or {}
@@ -4926,7 +4982,7 @@ def daemon(cfg, minutes):
     end = time.time() + minutes * 60
     data_pull()
     interval = int(cfg.get("defaults", {}).get("interval_minute", 20)) * 60
-    next_scan = quick = 0
+    next_scan = quick = looked = 0
     _PULSE["cfg"] = cfg
     guard.start()
     while time.time() < end:
@@ -4986,6 +5042,9 @@ def daemon(cfg, minutes):
                 crawl_step(eff_cfg(cfg, st), st)
             except Exception as e:
                 log("Crawler: eroare", why(e))
+            if looked < next_scan and next_scan - time.time() > 90:          # un singur site nou între două scanări
+                looked = next_scan
+                safe("Surse noi", discover_step, st)
             save_state(st)
             time.sleep(max(2, 20 - (time.time() - t0)))
     save_state(st)

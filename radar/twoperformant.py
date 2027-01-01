@@ -85,6 +85,11 @@ class Client:
                         "ok": float(p.get("approved_commission_count_rate") or 0), "auto": bool(p.get("auto_approve_affiliates"))})
         return sorted(out, key=lambda x: (-x["auto"], -x["com"] * x["ok"]))
 
+    def open_programs(self) -> list:
+        """[(site, categorie)] – magazinele de profil la care nu ești înscris, pentru căutătorul de surse."""
+        return [(host_of(p.get("main_url") or p.get("base_url") or ""), category(p)) for p in self.pages("/affiliate/programs", "programs", max_pages=150)
+                if not p.get("affrequest") and p.get("status") == "active" and on_profile(p)]
+
     def feeds(self):
         return [{"id": str(f["id"]), "prog": str((f.get("program") or {}).get("id") or ""), "name": f.get("name") or "",
                  "n": int(f.get("products_count") or 0)} for f in self.pages("/affiliate/product_feeds", "product_feeds")]

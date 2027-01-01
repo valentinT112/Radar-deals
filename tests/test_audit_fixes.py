@@ -138,3 +138,26 @@ def test_no_undefined_names():
     # „referenced before assignment”: un nume de funcție refolosit ca variabilă; „repeated with different values”: o cheie de dicționar pierdută în tăcere
     bad = [l for l in r.stdout.splitlines() if any(x in l for x in ("undefined name", "referenced before assignment", "repeated with different values", "redefinition of"))]
     assert not bad, bad
+
+
+def test_no_call_to_a_module_function_that_does_not_exist():
+    """„/magazine idei” chema o funcție care nu exista și răspundea mereu „nu am putut citi”. Verificăm toate numele de forma modul.funcție."""
+    import ast
+    import importlib
+    import pathlib
+    root, bad = pathlib.Path(__file__).resolve().parents[1], []
+    for f in [root / "scanner.py", *(root / "radar").glob("*.py"), *(root / "tools").glob("*.py")]:
+        tree, mods, other = ast.parse(f.read_text(encoding="utf-8")), {}, set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom) and (n.module == "radar" or n.level == 1 and not n.module):
+                for a in n.names:
+                    mods[a.asname or a.name] = importlib.import_module("radar." + a.name)
+            elif isinstance(n, ast.ImportFrom):
+                other |= {a.asname or a.name for a in n.names}
+            elif isinstance(n, (ast.FunctionDef, ast.Lambda)):
+                other |= {a.arg for a in n.args.args + n.args.kwonlyargs}
+            elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                other.add(n.id)
+        bad += [f"{f.name}:{n.lineno} {n.value.id}.{n.attr}" for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                and n.value.id in mods and n.value.id not in other and not hasattr(mods[n.value.id], n.attr)]
+    assert not bad, bad

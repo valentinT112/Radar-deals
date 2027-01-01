@@ -1,0 +1,84 @@
+# domeniu|țară|fel|ce vinde. Candidați pentru radar/discover.py: cercetați de mână pe 1.01.2027, dar cu termenii necitiți, plus câțiva noi. Apariția aici nu înseamnă că sursa e bună sau permisă.
+1000ps.at|AT|anunțuri|moto
+mobile.bg|BG|anunțuri|auto
+sales.bcpea.org|BG|licitații|general, auto
+vebeg.de|DE|licitații|auto, echipamente
+stocklear.eu|FR|lichidări|retururi, paleți
+bazos.cz|CZ|anunțuri|general
+harlander.com|DE|refurbished|laptopuri
+itsco.de|DE|refurbished|laptopuri
+maschinensucher.de|DE|anunțuri|utilaje, scule
+moniteurdesventes.com|FR|licitații|general, auto
+automobile.it|IT|anunțuri|auto
+industrial-auctions.com|NL|licitații|echipamente
+werktuigen.com|NL|anunțuri|utilaje
+sprzedajemy.pl|PL|anunțuri|general
+insolventa.ro|RO|licitații|general
+klaravik.se|SE|licitații|utilaje
+wholesaleclearance.co.uk|UK|lichidări|stocuri
+olx.bg|BG|anunțuri|general
+olx.pl|PL|anunțuri|general
+aurena.at|AT|licitații|echipamente, lichidări
+2dehands.be|BE|anunțuri|general
+auctelia.com|BE|lichidări|echipamente
+bazar.bg|BG|anunțuri|general
+exdrazby.cz|CZ|licitații|general
+portaldrazeb.cz|CZ|licitații|general
+backmarket.de|DE|refurbished|telefoane, laptopuri
+hood.de|DE|anunțuri|general
+netbid.com|DE|licitații|echipamente
+notebooksbilliger.de|DE|magazin|electronice
+restposten.de|DE|lichidări|stocuri
+shpock.com|DE|anunțuri|general
+zentrada.com|DE|lichidări|stocuri
+escrapalia.com|ES|licitații|utilaje, auto
+huutokaupat.com|FI|licitații|general
+tori.fi|FI|anunțuri|general
+swappie.com|FI|refurbished|telefoane
+agorastore.fr|FR|licitații|auto, echipamente
+certideal.com|FR|refurbished|telefoane
+encheres-domaine.gouv.fr|FR|licitații|auto, electronice
+njuskalo.hr|HR|anunțuri|general
+arveres.mbvk.hu|HU|licitații|general, auto
+hardverapro.hu|HU|anunțuri|electronice, PC
+pvp.giustizia.it|IT|licitații|general
+ss.com|LV|anunțuri|general
+gaspedaal.nl|NL|anunțuri|auto
+marktplaats.nl|NL|anunțuri|general
+toolnation.nl|NL|magazin|scule
+allegrolokalnie.pl|PL|anunțuri|general
+amanet.ro|RO|second-hand|general
+buyback.ro|RO|refurbished|telefoane
+lichidaristoc.ro|RO|lichidări|stocuri
+resigilate.ro|RO|magazin|electronice
+rewise.ro|RO|refurbished|telefoane
+blocket.se|SE|anunțuri|general
+kvd.se|SE|licitații|auto
+psauction.se|SE|licitații|general
+bolha.com|SI|anunțuri|general
+autobazar.eu|SK|anunțuri|auto
+bazos.sk|SK|anunțuri|general
+jobalots.com|UK|lichidări|loturi, retururi
+webuy.com|UK|second-hand|telefoane, console
+bidex.ro|RO|licitații|utilaje, echipamente
+azitis.com|RO|licitații|insolvențe: auto, utilaje
+dab-it.ro|RO|refurbished|laptopuri, calculatoare
+quickmobile.ro|RO|magazin|telefoane, gadgeturi
+ro.webuy.com|RO|second-hand|telefoane, console
+de.webuy.com|DE|second-hand|telefoane, console
+es.webuy.com|ES|second-hand|telefoane, console
+it.webuy.com|IT|second-hand|telefoane, console
+pl.webuy.com|PL|second-hand|telefoane, console
+nl.webuy.com|NL|second-hand|telefoane, console
+easycash.fr|FR|second-hand|telefoane, console, scule
+happycash.fr|FR|second-hand|telefoane, console
+cashexpress.fr|FR|second-hand|telefoane, console
+cashconverters.es|ES|second-hand|general
+cashconverters.fr|FR|second-hand|general
+loombard.pl|PL|amanet|general
+usedproducts.nl|NL|second-hand|general
+bva-auctions.com|NL|licitații|echipamente, lichidări
+onlineveilingmeester.nl|NL|licitații|echipamente, general
+catawiki.com|NL|licitații|colecții, ceasuri
+landwirt.com|AT|anunțuri|utilaje agricole
+machineseeker.ro|DE|anunțuri|utilaje
