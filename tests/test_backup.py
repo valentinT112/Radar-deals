@@ -177,3 +177,41 @@ def test_fara_proprietar_in_memorie_nu_intra_primul_venit(monkeypatch):
         st = {"settings": {}, "custom": []}
         scanner._process_updates(st, {"defaults": {}})
         assert st.get("owner") == want
+
+
+# ---------- același bot pe alt server ----------
+def test_two_running_copies_do_not_overwrite_each_other(git, monkeypatch):
+    start(monkeypatch, 40)
+    scanner.git_save()
+    scanner.git_save()                                                        # aceeași copie salvează de câte ori vrea
+    mine = scanner.remote_head()
+    other = git("commit-tree", f"{mine}^{{tree}}", "-m", "altcineva").stdout.decode().strip()
+    git("push", "-q", "-f", "origin", f"{other}:refs/heads/data")
+    with pytest.raises(SystemExit):
+        scanner.git_save()
+    assert scanner.remote_head() == other                                     # ce a scris cealaltă copie a rămas
+    scanner.data_pull()                                                       # după repornire ia memoria nouă și merge mai departe
+    scanner.git_save()
+    assert scanner.remote_head() not in (mine, other)
+
+
+def test_memory_moves_to_a_server_and_back(git, monkeypatch):
+    start(monkeypatch, 40)
+    scanner.git_save()
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    monkeypatch.setenv("RADAR_GIT", "1")                                      # pe server: aceeași ramură, aceeași criptare
+    scanner.data_pull()
+    assert scanner._count() == 40
+    fill(scanner.DBX, 5, start=100)
+    scanner.git_save()
+    monkeypatch.delenv("RADAR_GIT")
+    monkeypatch.setenv("GITHUB_ACTIONS", "1")                                 # înapoi pe GitHub: nimic pierdut
+    scanner.data_pull()
+    assert scanner._count() == 45
+
+
+def test_without_git_the_memory_stays_local(git, monkeypatch):
+    start(monkeypatch, 10)
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    scanner.git_save()
+    assert "data" not in branches(git)

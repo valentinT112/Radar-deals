@@ -1,0 +1,26 @@
+name: Benchmark
+
+# Identificarea produselor pe titluri reale, etichetate de mână. Titlurile sunt criptate; aici apar doar cifre.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["radar/identify.py", "radar/titles.py", "radar/brands.py", "radar/benchmark.py", "tests/data/benchmark.bin"]
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+        run: python -m radar.benchmark

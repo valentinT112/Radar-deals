@@ -24,6 +24,7 @@ defaults:
   max_alerte_pe_ora: 20
   # Căutare largă: anunțurile noi din categorii întregi, orice marcă (radar/wide.py)
   cautare_larga: true
+  trecere_rapida: true          # între două scanări mai citește o dată prima pagină din fiecare categorie (~1 minut)
   executari: true               # registrul public al executorilor judecătorești: imobile în Argeș, vehicule în toată țara
   imobiliare: true              # apartamente și terenuri intravilane din Argeș (OLX), comparate pe metru pătrat
   # magazinele Profitshare cu produse prin API (nume: id). eMAG refuză produsele prin API; Vonmag și Navigatiiandroid vin prin 2Performant

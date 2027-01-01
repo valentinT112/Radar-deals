@@ -4,7 +4,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **880 trecute** (539 înainte de versiunea 2.0; niciunul scos sau oprit). Rulează la fiecare modificare, în `tests.yml`.
+`python -m pytest -q tests`: **892 trecute** (539 înainte de versiunea 2.0; niciunul scos sau oprit). Rulează la fiecare modificare, în `tests.yml`.
 Toate folosesc titluri inventate: anunțurile reale ale altor oameni nu se pun în depozitul public.
 
 ## Identificarea produsului, pe titluri reale

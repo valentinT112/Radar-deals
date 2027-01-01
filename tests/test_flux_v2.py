@@ -184,3 +184,29 @@ def test_age_reads_time_zones():
     from radar.models import minutes_since
     assert minutes_since("2027-01-01T02:30:00+02:00", now=1798765200 + 600) == 40     # 00:30 UTC față de 01:10 UTC
     assert minutes_since("") is None and minutes_since("ieri") is None
+
+
+# ---------- trecerea rapidă dintre scanări ----------
+def item(g, lid, v=""):
+    return (1, "Categorie X", "text", {"l": lid, "t": "iPhone " + lid, "p": 1000, "u": f"https://x/{lid}", "g": g, "v": v, "a": None, "n": "Categorie X"})
+
+
+def test_quick_pass_sends_the_best_now_and_keeps_the_rest(bot, monkeypatch):
+    st, page, sent = bot
+    seen = {}
+
+    def wide(cfg, st_, dedicated, flush):
+        seen.update(pages=cfg["defaults"]["pagini_categorie"], left=dedicated["left"])
+        return flush([item("A", "1"), item("C", "2", "verificat")])
+    out = []
+    monkeypatch.setattr(scanner, "wide_products", wide)
+    monkeypatch.setattr(scanner, "check_before_send", lambda m: (True, ""))
+    monkeypatch.setattr(scanner, "final_deal", lambda st_, c, m, t, e: (True, e, t, m))
+    monkeypatch.setattr(scanner, "send_deal", lambda st_, t, m: out.append(m["l"]))
+    cfg = {**CFG, "defaults": {**CFG["defaults"], "pagini_categorie": 3}}
+    assert scanner.quick_pass(cfg, st) == 1 and out == ["1"] and seen == {"pages": 1, "left": 3}
+    assert [x[3]["l"] for x in st["unsent"]] == ["2"] and len(st["unsent"][0]) == 5          # forma pe care o citește scanarea întreagă
+    st["settings"]["pauza"] = True
+    assert scanner.quick_pass(cfg, st) == 0
+    st["settings"]["pauza"] = False
+    assert scanner.quick_pass({**cfg, "defaults": {**cfg["defaults"], "trecere_rapida": False}}, st) == 0

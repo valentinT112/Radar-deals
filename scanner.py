@@ -3207,6 +3207,19 @@ def wide_products(cfg, st, dedicated, flush=None):
     return out
 
 
+def quick_pass(cfg, st) -> int:
+    """Între două scanări: prima pagină de anunțuri noi din fiecare categorie. Ofertele A și B pleacă acum; restul așteaptă scanarea întreagă."""
+    if not DBX or st["settings"].get("pauza") or not cfg["defaults"].get("trecere_rapida", True):
+        return 0
+    t0, ctx = time.time(), {"per": {}, "sent": 0, "near": {}, "dropped": Counter(), "keys": set()}
+    quick = {**cfg, "defaults": {**cfg["defaults"], "pagini_categorie": 1}}
+    left = wide_products(quick, st, {"left": 3}, lambda q: dispatch(st, quick, q, ctx))
+    left = dispatch(st, quick, left, ctx)
+    st["unsent"] = (st.get("unsent") or []) + [[*x[:4], time.time()] for x in left]      # C și ce nu a încăput: pleacă la sfârșitul scanării următoare
+    log(f"Trecere rapidă: {ctx['sent']} alerte în {time.time() - t0:.0f} s.")
+    return ctx["sent"]
+
+
 def dedupe_queue(queue):
     """Același anunț găsit de mai multe căutări, sau repostat cu același titlu și preț, pleacă o singură dată."""
     out, seen = [], set()
@@ -3833,6 +3846,17 @@ def _git(*args, check=False, inp=None):
 _LOADED = {"listings": 0}
 
 
+def on_git() -> bool:
+    """Memoria stă pe ramura „data”: mereu pe GitHub Actions; pe un server al tău, cu RADAR_GIT=1 (deploy/README.md)."""
+    return bool(TOKEN and (os.environ.get("GITHUB_ACTIONS") or os.environ.get("RADAR_GIT") == "1"))
+
+
+def remote_head() -> str:
+    """Commitul aflat acum pe ramura memoriei; gol dacă nu există sau nu răspunde."""
+    r = _git("ls-remote", "origin", f"refs/heads/{DATA_BRANCH}")
+    return r.stdout.decode().split("\t")[0].strip() if r.returncode == 0 else ""
+
+
 def _stop(msg):
     """Mai bine fără scanare decât cu memoria ștearsă: ieșim cu eroare, iar workflow-ul reîncearcă."""
     log(msg)
@@ -4411,7 +4435,8 @@ def data_pull():
     """La pornire: aduce memoria criptată de pe ramura „data” și o decriptează în data/. Dacă e stricată, ia cea mai nouă copie bună."""
     global DBX
     DBX = None
-    if os.environ.get("GITHUB_ACTIONS") and TOKEN:
+    _LOADED.pop("head", None)
+    if on_git():
         for i in range(4):
             got = _git("fetch", "-q", "--depth", "1", "origin", DATA_BRANCH).returncode == 0
             if got:
@@ -4422,6 +4447,7 @@ def data_pull():
             if ls.returncode or ls.stdout.strip():
                 _stop("Nu pot aduce memoria de pe GitHub; opresc, ca să nu o suprascriu cu una goală.")
         if got:
+            _LOADED["head"] = _git("rev-parse", "FETCH_HEAD").stdout.decode().strip()
             try:
                 _open_memory("FETCH_HEAD")
                 log("Memoria criptată a fost adusă de pe ramura data.")
@@ -4486,7 +4512,7 @@ def _count():
 def git_save(msg="memorie radar (criptată)"):
     """Salvează memoria CRIPTATĂ pe ramura „data”, ca un singur commit suprascris (istoricul nu crește).
     Repo-ul e public, deci nimic din anunțurile colectate nu apare în clar."""
-    if not os.environ.get("GITHUB_ACTIONS") or not TOKEN:
+    if not on_git():
         if DBX:
             DBX.c.commit()
         return
@@ -4496,6 +4522,8 @@ def git_save(msg="memorie radar (criptată)"):
     if gone := rbackup.lost(_LOADED.get("facts") or {}, rbackup.state_facts(load_state())):
         log(f"Nu salvez: din starea botului a dispărut {gone}.")
         return
+    if _LOADED.get("head") and (now := remote_head()) and now != _LOADED["head"]:
+        _stop("Altă copie a botului (sau o restaurare) a scris în memorie; mă opresc, ca să nu îi șterg datele.")
     try:
         if DBX:
             DBX.prune()
@@ -4527,7 +4555,7 @@ def git_save(msg="memorie radar (criptată)"):
             log("Nu am putut salva memoria (reîncerc la următoarea scanare).")
             _LOADED["fail"] = _LOADED.get("fail", 0) + 1
             return
-        _LOADED["fail"] = 0
+        _LOADED["fail"], _LOADED["head"] = 0, commit
         if _LOADED.get("backup") != today():
             safe("Copie de siguranță", daily_backup, commit, blobs)
         migrate_plain_state()
@@ -4597,7 +4625,7 @@ def daemon(cfg, minutes):
     end = time.time() + minutes * 60
     data_pull()
     interval = int(cfg.get("defaults", {}).get("interval_minute", 20)) * 60
-    next_scan = 0
+    next_scan = quick = 0
     _PULSE["cfg"] = cfg
     guard.start()
     while time.time() < end:
@@ -4643,9 +4671,16 @@ def daemon(cfg, minutes):
                 log("Verificare/rezumat: eroare", why(e))
             save_state(st)
             git_save()
+            if d := reports.delay(st.get("lat"), days=1):
+                log(f"De la publicare la alertă, în ultimele 24 h: {d[0]} minute la jumătate dintre ele ({d[1]} alerte).")
             log(f"Gata: {n} alerte. Următoarea scanare în {interval // 60} minute. Memorie {guard.usage()[0]} MB, disc liber {guard.usage()[1]} GB.")
         else:
             t0 = time.time()
+            if 60 <= next_scan - t0 <= 150 and quick < next_scan:            # cam la 10 minute după ce scanarea a citit categoriile
+                quick = next_scan
+                if safe("Trecere rapidă", quick_pass, eff_cfg(cfg, st), st):
+                    save_state(st)
+                    git_save()                                              # altfel, la o repornire, aceleași alerte ar pleca din nou
             try:
                 crawl_step(eff_cfg(cfg, st), st)
             except Exception as e:

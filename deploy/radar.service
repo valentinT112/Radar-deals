@@ -1,0 +1,27 @@
+[Unit]
+Description=Radar Deals
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+WorkingDirectory=/opt/radar
+EnvironmentFile=/etc/radar.env
+Environment=RADAR_GIT=1 PYTHONUNBUFFERED=1
+ExecStartPre=/usr/bin/git fetch -q origin main
+ExecStartPre=/usr/bin/git reset -q --hard origin/main
+ExecStartPre=/opt/radar/.venv/bin/pip install -q -r requirements.txt
+# se oprește singur după 24 de ore și repornește cu ultima versiune publicată
+ExecStart=/opt/radar/.venv/bin/python scanner.py --daemon 1440
+Restart=always
+RestartSec=60
+MemoryMax=2G
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/radar
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
