@@ -219,7 +219,7 @@ class Identity:
         """Amprenta produsului: aceeași pentru același produs și aceeași configurație, oricum ar fi scris titlul."""
         if not self.identifiable or self.accessory:
             return ""
-        mac = ["macbook", "air" if "air" in self.tokens else "pro", *(str(x) for x in self.mac if x)] if any(self.mac) else []
+        mac = (["macbook", "neo"] if "neo" in self.mac else ["macbook", "air" if "air" in self.tokens else "pro", *(str(x) for x in self.mac if x)]) if any(self.mac) else []
         codes = sorted(c for c in self.codes if STRONG.match(c)) or sorted(self.codes) if not mac else []
         return " ".join([self.brand, *mac, *codes, *([] if mac else sorted(self.variants)), *([] if mac else sorted(self.gen)), *sorted(self.storage), *sorted(self.kinds),
                          *(["sim"] if self.kinds & {"ceas", "tableta"} and self.net else []), *([self.system] if self.system else []), *([self.bundle] if self.brand in TOOLS | CAMERAS and self.bundle else []), *([self.pack] if self.pack else []), *(["combo"] if self.combo else [])])
@@ -270,7 +270,7 @@ LINES = {
 for _b, _v in brands.LINES.items():
     LINES[_b] = LINES.get(_b, set()) | _v
 LINE_TRIM = {"t", "z", "g", "m", "x", "lux", "twist", "ultimate", "encore", "stage", "on", "the", "club", "essential", "pro", "r", "evo", "start", "smart", "s", "explore", "touch", "arte", "maestro", "prestigio", "one", "complete", "long", "origin"}
-ALIAS = {"psp": "sony", "ninebot": "segway", "aovopro": "aovo", "iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
+ALIAS = {"deebot": "ecovacs", "psp": "sony", "ninebot": "segway", "aovopro": "aovo", "iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
          "playstation": "sony", "ps5": "sony", "ps4": "sony", "vw": "volkswagen", "rtx": "nvidia", "ryzen": "amd",
          "pixel": "google", "switch": "nintendo", "poco": "xiaomi", "airpods": "apple", "imac": "apple", "roomba": "irobot", "bravia": "sony", "gshock": "casio", "mavic": "dji",
          "rog": "asus", "forerunner": "garmin", "fenix": "garmin", "airwrap": "dyson", "airstrait": "dyson", "quietcomfort": "bose", "partybox": "jbl", "boombox": "jbl", "lumea": "philips", "lattego": "philips", "magnifica": "delonghi",
@@ -519,6 +519,8 @@ def _whole(word: str, brand: str, t: str) -> bool:
 CONSOLE_THING = re.compile(r"^(?:vand |un |o |lot |pachet )?(?:(?P<joc>cduri|discuri|(?:cd|dvd|disc|blu ?ray)(?: uri)?)(?! (?:edition|version|editie|versiune|drive|slim))|(?P<camera>camera)(?: (?:vr|video|web|foto|pentru|pt|sony))*(?= (?:ps ?\d|playstation|play station|xbox|kinect)))\b")
 CONSOLE_WORD = re.compile(r"\b(?:ps ?\d|playstation|play station|xbox|nintendo|switch|wii)\b")
 BARE_BODY = re.compile(r"^(?:vand )?corp (?:principal|motor|aspirator|central|cu motor)\b")                # „Corp principal cu motor Dyson V15”: fără perie și tub
+TWO_IPHONES = re.compile(r"\biphone (?:\d{1,2}|x[rs]?|se|air)\b(?: \w+){0,4} (?:si|sau|plus) (?:un |vand )?iphone (?:\d{1,2}|x[rs]?|se|air)\b")      # „iPhone 7 și iPhone X”: nu știm la care e prețul
+BARE_TUBE = re.compile(r"^(?:\w+ ){0,2}(?:teava|tub|furtun|cap perie|filtru)\b(?: \w+){0,2} aspirator")                                         # „Teava, tub aspirator Dyson V12”
 TWO_IPADS = re.compile(r"\bipad (?:\w+ ){0,3}(?:si|sau|plus) (?:\w+ )?ipad\b")
 
 
@@ -541,6 +543,8 @@ def _accessory(idt: Identity, toks: list, bi) -> str:
         if any(p in CONJ for p in prev) or (i > 0 and words[i - 1].isdigit() and i > 1) or i > 0 and words[i - 1] == "fara" or GIVEN & set(words[max(0, i - 3):i]):
             continue
         if model is not None and i > model:
+            if w in ("baterie", "acumulator") and idt.brand in PHONES and idt.storage and re.match(r"(?:nou|schimbat|inlocuit|original|\d)", (words[i + 1:i + 2] or [""])[0]):
+                continue                                     # „iPhone 12 64GB baterie nouă”: telefonul, cu bateria schimbată
             if idt.brand in CONSOLES and w in ("jocuri", "joc", "maneta", "manete", "controller", "controllere"):
                 continue
             if idt.brand in MAKERS and w in PART_WORDS and (FAMILY.search(" ".join(words)) or "laptop" in words):
@@ -592,9 +596,11 @@ def _signature(idt: Identity, T):
     text = " ".join(words)
     if not idt.accessory and idt.brand in CONSOLES and (m := CONSOLE_THING.match(text)) and CONSOLE_WORD.search(text):
         idt.accessory = m.lastgroup
+    elif not idt.accessory and (m := BARE_TUBE.search(text)):
+        idt.accessory = "piesa de aspirator"
     elif not idt.accessory and BARE_BODY.search(text) and idt.brand not in CAMERAS:
         idt.accessory = "corp"
-    elif not idt.accessory and TWO_IPADS.search(text):
+    elif not idt.accessory and (TWO_IPADS.search(text) or TWO_IPHONES.search(text)):
         idt.accessory = "mai multe modele"
     rx = MULTI_MODEL[0] if "iphone" in words else MULTI_MODEL[1] if idt.brand == "dyson" else MULTI_MODEL[2] if idt.brand == "samsung" else None
     if rx and not idt.accessory and len(set(rx.findall(" ".join(words[words.index("iphone"):]) if "iphone" in words else text))) >= 2:
@@ -660,7 +666,7 @@ def _codes(idt: Identity, toks: list, words: list):
             idt.variants.add(w)                              # RTX 4070 ≠ 4070 Super ≠ 4070 Ti
         elif w.isdigit():
             n = int(w)
-            if late or len(w) >= 6 or 1990 <= n <= 2035 or prev in CONJ or nxt in QTY_AFTER or nxt in ACC_WORDS and len(w) <= 2 or len(w) == 1 and any(re.search(r"[a-z].*\d{3}", c) for c in idt.codes):
+            if late or len(w) >= 6 or 1990 <= n <= 2035 or prev in CONJ or nxt in QTY_AFTER or nxt in ACC_WORDS and len(w) <= 2 and prev != "iphone" or len(w) == 1 and any(re.search(r"[a-z].*\d{3}", c) for c in idt.codes):
                 continue                                     # „Miele W 3741 1”: cifra rămasă la sfârșit nu e modelul
             idt.codes.add(w)
             at = seg if at is None else at
@@ -977,6 +983,8 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.bundle = "kit" if lens else "corp" if re.search(r"\bbody\b|\bfara obiectiv\w*\b|\bdoar (?:corp\w*|aparatul)\b", t) else ""
         idt.codes = {x for x in idt.codes if not re.fullmatch(r"\d{2,3}|\d{2,3}mm", x)} or idt.codes
         idt.nouns -= {"obiectiv"}
+    if idt.brand == "apple" and (idt.variants or len(idt.codes) > 1):
+        idt.codes = {x for x in idt.codes if not re.fullmatch(r"a[12345]\d{3}", x)}      # „AirPods Max (A3184)”: numărul de pe spate, nu alt produs
     if idt.brand == "hilti":
         idt.codes -= {"a12", "a18", "a22", "a36"}
         if not idt.accessory and len(set(re.findall(r"\b(?:te|sf|sid|siw|sc|ag|dd|dx|gx|bx) ?\d+", c))) >= 2:

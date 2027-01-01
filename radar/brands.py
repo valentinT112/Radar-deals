@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-MORE = {w: w for w in """zte nubia redmagic blackview doogee ulefone oukitel cubot tecno infinix vivo meizu kobo starlink oura whoop polar suunto coros zepp
+MORE = {w: w for w in """proscenic gaomon amflow zte nubia redmagic blackview doogee ulefone oukitel cubot tecno infinix vivo meizu kobo starlink oura whoop polar suunto coros zepp
 joyor kaabo vsett inmotion teverun techlife motus inokim hitway ausom engwe fiido ado himo eleglide duotts rks fafrees onesport bezior samebike pegas dhs rockrider btwin triban riverside brompton gazelle cowboy tern
 mackie rcf behringer numark akai teac revox edifier creative kef dynaudio nad rotel dali jamo canton magnat heco cabasse telefunken luxman sansui nakamichi roland korg presonus focusrite zoom tascam boss fender gibson ibanez epiphone squier
 seagate crucial lexar adata patriot verbatim xfx sapphire palit powercolor inno3d gainward kfa2 pny evga colorful seasonic nzxt noctua ubiquiti mikrotik synology qnap keychron thrustmaster fanatec moza redragon roccat cherry glorious wooting

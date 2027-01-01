@@ -70,3 +70,21 @@ def test_a_pallet_list_with_bar_codes(tmp_path, monkeypatch):
     monkeypatch.setattr(scanner, "estimate_price", lambda st, cfg, q: asked.append(q) or (200, 9))
     out = scanner.palet_text({}, {}, "/palet 500\n4006381333931;3\n2 x Makita DHP484")
     assert "Bosch" in asked[0] and "Makita" in asked[1] and "3× Bosch GSR 12V-15 solo" in out
+
+
+@pytest.mark.parametrize("title, want", [
+    ("iPhone 12 64GB baterie nouă", "apple 12 64gb"), ("iPhone 13 Pro Max 256GB | Baterie Nouă 100% | Garanție", "apple 13 max pro 256gb"), ("iPhone 12 negru 64gb baterie schimbată", "apple 12 64gb"),
+    ("Appel watch seria 10 46mm", "apple watch10 ceas"), ("MacBook Neo 8/256", "apple macbook neo 256gb"), ("Macbook Neo 13 inch 512GB", "apple macbook neo 512gb"), ("AirPods Max USB-C (A3184)", "apple max casti"),
+    ("Aspirator robot DEEBOT T20 OMNI Ecovacs6000Pa", "ecovacs t20"), ("Aspirator Dreame N20 Steam 17000Pa", "dreame n20"), ("Aspirator robot Proscenic Q10, compatibil Google Home", "proscenic q10"), ("Air fryer Cosori CS158", "cosori cs158")])
+def test_third_round_of_real_mistakes(title, want):
+    """Greșeli găsite pe 218 titluri nevăzute, la 1 ianuarie 2027: telefoane cu bateria schimbată luate drept baterii, puterea de aspirare luată drept model."""
+    assert I.identify(title).fingerprint == want
+
+
+@pytest.mark.parametrize("title", ["Baterie iPhone 12 64GB nouă", "iPhone 7 și iPhone X 64gb", "Teava, tub aspirator Dyson V12", "Docking station Lenovo Thunderbolt 4", "Ebike Amflow PL Carbon DJI Avinox M1"])
+def test_these_are_not_one_known_product(title):
+    assert not I.identify(title).fingerprint
+
+
+def test_a_vacuum_sold_with_its_tube_is_still_a_vacuum():
+    assert I.identify("Aspirator Dyson V12 cu tub nou").fingerprint == "dyson v12"

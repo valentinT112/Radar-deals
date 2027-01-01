@@ -6,8 +6,10 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 | Ce s-a măsurat | Precizie | Recall | Greșite din ce a spus | Date noi? |
 |---|---|---|---|---|
-| Identificarea, prima măsurare (setul 6, 299 de titluri) | 80,6% | 75,1% | 19,4% | da |
+| Identificarea, prima măsurare (setul 8, 218 titluri, 3.0) | 87,8% | 89,7% | 12,2% | **da** |
+| Identificarea, prima măsurare (setul 6, 299 de titluri, 2.0) | 80,6% | 75,1% | 19,4% | da |
 | Identificarea, după reparații (120 de titluri ținute deoparte) | 93,3% (42 din 45) | 93,2% | 6,7% | da, dar puține |
+| Predicția de revânzare (1.050 de anunțuri nefolosite la reglaj) | prezis 10·19·29·42·59·81%, real 10·15·19·37·53·76% | – | – | da |
 | Potrivirea a două anunțuri (440 de perechi) | 100% (48 din 48) | 96% | 0% | nu, set de lucru |
 | Oferte sigure, după citirea anunțului (26) | 88% (23 din 26) | nemăsurat aici | 12% | nu, set de lucru |
 | Oferte sigure etichetate la audit (56, din care 27 bune) | 100% (17 din 17) | 63%; 78% cu cele „de verificat” | 0% | nu, set de lucru |
@@ -16,19 +18,19 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1472 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1491 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
 
 | Categorie | Teste |
 |---|---|
-| Identificare și potrivire | 380 |
+| Identificare și potrivire | 397 |
 | Regresie (greșeli găsite în anunțuri reale) | 328 |
 | Integrare (de la anunț la mesaj) | 293 |
 | Preț de piață | 176 |
 | Contractul surselor | 169 |
-| Profit, capital, import | 83 |
+| Profit, capital, import | 85 |
 | Recuperare după erori | 20 |
 | AI | 15 |
 | Securitate | 6 |
@@ -50,12 +52,14 @@ Fiecare set a fost etichetat de mână **înainte** de măsurare. După ce am v�
 | 6 | 299 | 80,6% / 75,1% | 59,7% / 60,1% |
 | Ținute deoparte din setul 6, după reparații | 120 | 93,3% / 93,2% | 84,4% / 86,4% |
 | 7, la începutul lui 3.0 | 300 | 86,1% / 89,1% | 75,6% / 78,9% |
+| 8, după faza 2 | 218 | 87,8% / 89,7% | 74,5% / 76,8% |
 
 - „Același produs”: un om ar spune că e produsul corect. „Strict”: fiecare detaliu din etichetă trebuie să apară.
 - Seturile 5 și 6 sunt luate la întâmplare din toate categoriile, deci sunt mai grele: multe obiecte rare.
 - Greșeli care puteau duce la comparația cu alt produs: 6 din 115 (setul 5) și 9 din 124 (setul 6). Restul erau detalii lipsă.
-- Setul 7 (1 ianuarie, titluri nevăzute, din toate categoriile) e măsurătoarea cinstită de acum: 5,5 puncte mai bine la precizie și 14 la recall decât setul 6, la prima măsurare.
-- Ca seturi de lucru, azi: precizie între 87,5% și 96,8%, recall între 73,4% și 98,3%.
+- **Setul 8 e măsurătoarea cinstită de acum:** titluri apărute după ce motorul fusese terminat, etichetate înainte de măsurare. Față de setul 6: +7 puncte la precizie, +15 la recall. Ținta de 90% la precizie nu e atinsă pe titluri nevăzute.
+- Multe dintre „greșeli” nu strică o comparație: „cod vs5100” în loc de „concept vs5100” e tot un singur produs. Din 24, cinci puteau duce la alt produs; toate sunt reparate și au teste.
+- Ca seturi de lucru, azi: precizie între 87,9% și 96,9%, recall între 74,1% și 98,3%.
 
 ### Nume la fel, produse diferite
 
