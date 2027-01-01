@@ -217,7 +217,7 @@ Reparate, cu teste: discurile și camerele pentru console, „corpul principal�
 
 | Ideea | Ce am măsurat | Cât ar aduce |
 |---|---|---|
-| Urmărirea anunțurilor aproape de prag, până scade prețul | 330 deschise după 1–9 zile: 8 coborâseră sub prag și erau active, 187 dispăruseră | cam o ofertă pe zi |
+| Urmărirea anunțurilor aproape de prag, până scade prețul | 330 deschise după 1–9 zile: 8 coborâseră sub prag și erau active, 187 dispăruseră | cam o ofertă pe zi. **Construită în 3.0** |
 | Calculatoare de gaming, după prețul pieselor | 580 de anunțuri: prețul calculat greșește cu 18%; cu peste 30% sub el au dispărut 13 din 32, față de 24% la celelalte | 1–2 pe zi, doar „de verificat” |
 
 ## Ce nu e dovedit

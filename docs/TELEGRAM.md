@@ -10,6 +10,7 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 - ⏳ cât de ușor se vinde: șansa în 30 de zile, câți vând mai ieftin;
 - 🎲 câștigul dacă merge bine, normal și dacă stă;
 - ⚠️ riscul pe cinci părți: produs, vânzător, tranzacție, drum, piață;
+- 📉 „Îl urmăream”: era prea scump cu puțin, iar vânzătorul tocmai a lăsat prețul;
 - la clasa C: ce ai de lămurit cu vânzătorul.
 
 **Butoane:**

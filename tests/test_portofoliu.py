@@ -163,3 +163,59 @@ def test_stock_risk_is_told_once(bot, monkeypatch):  # noqa: F811
     assert len(t) == 1 and "a scăzut cu 14%" in t[0] and "1.500 → 1.290" in t[0] and "~980" in t[0]
     st["jurnal"][0]["t_cumparat"] -= 40 * DAY
     assert scanner.stock_risks(st) == 1 and scanner.stock_risks(st) == 0
+
+
+# ---------- ce a ieșit la repetiția pe date reale (1 ianuarie 2027) ----------
+def test_sure_offers_get_the_money_first():
+    """Una „de verificat”, cu un preț de piață poate greșit, pare mereu cea mai bună. Nu primește bani înaintea celor sigure."""
+    sure, maybe = C.Option("Xbox Series S", 1138, 530, 6, grade="A"), C.Option("Nintendo Wii modat", 276, 322, 5, grade="C", sure=False, ask="doar 4 produse identice")
+    r = C.choose([maybe, sure], 1300)
+    assert maybe.rate > sure.rate and r["pick"] == [sure] and r["maybe"] == [] and r["net"] == 530
+    assert dict((o.name, why) for o, why in r["skip"])["Nintendo Wii modat"] == "nu mai încape"
+    r = C.choose([maybe, sure], 2000)
+    assert r["pick"] == [sure] and r["maybe"] == [maybe] and r["spent"] == 1138 and r["skip"] == []
+
+
+def test_choose_text_keeps_the_uncertain_ones_apart(bot, monkeypatch):
+    st, ads, sent = bot
+    monkeypatch.setattr(C, "current", lambda db: [C.Option("Xbox Series S", 1138, 530, 6, topic="console", grade="A"), C.Option("Nintendo Wii modat", 276, 322, 5, topic="console", grade="C", sure=False, ask="doar 4 produse identice")])
+    t = scanner.choose_cmd(st, ["5000"])
+    assert "Ia-o pe asta:" in t and "Ia -" not in t and "banii se întorc în ~6 zile" in t and "pe lună" not in t
+    assert t.index("Xbox") < t.index("De verificat, în banii rămași") < t.index("Nintendo") and "🟡 întâi lămurește: doar 4 produse identice" in t and "câștig total ~530" in t.lower()
+    monkeypatch.setattr(C, "current", lambda db: [C.Option("Nintendo Wii modat", 276, 322, 5, grade="C", sure=False, ask="doar 4 produse identice")])
+    t = scanner.choose_cmd(st, ["5000"])
+    assert "Nicio ofertă sigură acum." in t and "Nu pune bani în ele până nu le lămurești" in t
+    assert "100 de lei aduc" in scanner.choose_cmd(st, ["5000", "1000/250/10", "3000/600/60"])
+
+
+def test_simulation_uses_only_offers_judged_by_todays_rules(bot):
+    st, ads, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    def row(i, grade, days):
+        db.c.execute("INSERT INTO deal_analyses(listing_id, ts, search, price, conservative, profit_net, roi, grade, passed, alerted) VALUES(?,?,?,?,?,?,?,?,1,1)", (f"s{i}", now - int(days * 86400), "x", 500, 900, 300, 60, grade))
+    for i in range(20):
+        row(i, None, i)                                                    # dinainte de clase: multe aveau prețul pieței greșit
+    assert C.from_db(db) == [] and "prea puține oferte" in scanner.simulate_text(st, [])
+    for i in range(20, 32):
+        row(i, "A", 0.1)
+    t = scanner.simulate_text(st, [])
+    assert len(C.from_db(db)) == 12 and "12, din 1 zile" in t and "minimum 5 zile" in t            # destule, dar toate din aceeași zi
+    for i in range(32, 36):
+        row(i, "B", i - 26)
+    assert "SIMULARE" in scanner.simulate_text(st, [])
+
+
+def test_numbers_read_like_speech():
+    from radar.models import polish
+    assert polish("65 anunțuri, în ~1 zile, 14–62 zile, 101 anunțuri, 120 zile, 1.200 oferte") == "65 de anunțuri, în ~1 zi, 14–62 de zile, 101 anunțuri, 120 de zile, 1.200 de oferte"
+    assert polish("(1.5%) · 11.4/15 · de 5.1 ori · 2.022,9 lei · 1.000 lei") == "(1,5%) · 11,4/15 · de 5,1 ori · 2.022,9 lei · 1.000 lei"
+    assert polish("„30 zile garanție” https://x.ro/a-21 zile 24 de ore 0 alerte 3 zile") == "„30 zile garanție” https://x.ro/a-21 zile 24 de ore 0 alerte 3 zile"      # textul din anunț și linkurile rămân cum sunt
+
+
+def test_exporting_for_nothing_is_called_out(bot):
+    st, ads, sent = bot
+    st["eur_rate"] = {"day": scanner.today(), "value": 5.35}
+    t = scanner.send_cmd(st, "1200 300 eur germania iphone 14 128gb".split())
+    assert "🛒 Cumperi de aici cu: 1.200 lei" in t and "= te costă cu totul" in t and "ajunge la tine" not in t and "⛔ Nu merită" in t
+    t = scanner.send_cmd(st, "600 300 eur germania iphone 14 128gb".split())
+    assert "Îți rămân ~" in t and "⛔" not in t

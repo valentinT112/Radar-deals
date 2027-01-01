@@ -286,10 +286,10 @@ def test_a_followed_ad_that_gets_cheaper_is_judged_again(bot, monkeypatch):
         {"@type": "Product", "name": "iPhone 14", "description": "Merge perfect.", "offers": {"price": page["price"], "priceCurrency": "RON"}}) + "</script>"))
     monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
     monkeypatch.setattr(scanner.time, "sleep", lambda s: None)
-    assert scanner.follow_step(st) == 0 and scanner.second_look(CFG, st) == []          # același preț: nimic nou
+    assert scanner.follow_step(CFG, st) == 0 and scanner.second_look(CFG, st) == []          # același preț: nimic nou
     db.c.execute("UPDATE follow SET ts=ts-90000")
     page["price"] = 850
-    assert scanner.follow_step(st) == 1
+    assert scanner.follow_step(CFG, st) == 1
     out = scanner.second_look(CFG, st)
     assert len(out) == 1 and "📉 Îl urmăream: vânzătorul a lăsat prețul de la 1.100 la 850 lei." in out[0][2] and out[0][3]["p"] == 850
     assert db.almost(5, now=now) == []                                                  # recitit azi, deci nu se mai ia
@@ -302,6 +302,6 @@ def test_a_followed_ad_that_disappears_is_forgotten(bot, monkeypatch):
     almost(db, "a", 1100, now)
     monkeypatch.setattr(scanner.requests, "get", lambda u, **k: N(status_code=410, url=u, text=""))
     monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
-    scanner.follow_step(st)
+    scanner.follow_step(CFG, st)
     db.c.execute("UPDATE follow SET ts=ts-900000")
     assert db.almost(5, now=now) == []

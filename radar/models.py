@@ -82,7 +82,25 @@ def ago(minutes) -> str:
     if minutes is None:
         return ""
     n, one, many = (minutes, "un minut", "minute") if minutes < 60 else (minutes // 60, "o oră", "ore") if minutes < 1440 else (minutes // 1440, "o zi", "zile")
-    return "acum " + (one if n == 1 else f"{n} {'de ' if n % 100 >= 20 or n % 100 == 0 and n else ''}{many}") if n else "chiar acum"
+    return "acum " + (one if n == 1 else polish(f"{n} {many}")) if n else "chiar acum"
+
+
+ONE = {"anunțuri": "anunț", "zile": "zi", "ore": "oră", "minute": "minut", "secunde": "secundă", "săptămâni": "săptămână", "luni": "lună", "ani": "an", "oferte": "ofertă", "alerte": "alertă", "produse": "produs", "mașini": "mașină",
+       "vehicule": "vehicul", "telefoane": "telefon", "defecte": "defect", "magazine": "magazin", "site-uri": "site", "citate": "citat", "pagini": "pagină", "vânzări": "vânzare", "cumpărări": "cumpărare", "încercări": "încercare", "căutări": "căutare",
+       "licitații": "licitație", "verificări": "verificare", "orașe": "oraș", "modele": "model", "programe": "program", "puncte": "punct", "scanări": "scanare", "sesizări": "sesizare", "bucăți": "bucată"}
+COUNTED = re.compile(r"„[^”]*”|https?://\S+|(?<![\w.,/:-])(\d{1,3}(?:\.\d{3})+|\d+) (" + "|".join(ONE) + r")\b|(?<![\w.,])(\d{1,3})\.(\d{1,2})(?=%| ori\b|/(?:5|10|15|20)\b)")
+
+
+def polish(text: str) -> str:
+    """Numerele, scrise cum se vorbește: „65 de anunțuri”, „1 zi”, „1,5%”. Ce e între ghilimele (din anunț) și linkurile rămân neatinse."""
+    def fix(m):
+        if m[3]:
+            return f"{m[3]},{m[4]}"
+        if not m[1]:
+            return m[0]
+        n = int(m[1].replace(".", ""))
+        return f"{m[1]} {ONE[m[2]]}" if n == 1 else f"{m[1]} de {m[2]}" if n and (n % 100 == 0 or n % 100 >= 20) else m[0]
+    return COUNTED.sub(fix, text or "")
 
 
 def normalize(raw: dict, search: str = "") -> Listing | None:

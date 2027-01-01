@@ -60,7 +60,7 @@ flowchart LR
 6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
 7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră rămâne la rând: cele sigure cel mult 6 ore, cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc. Cu fiecare oră trec mai în spate.
    Când se schimbă regulile (`RULES` din `scanner.py`), anunțurile netrimise din ultimele 48 de ore se judecă din nou, din memorie.
-8. La final: catalogul zilei, 12 anunțuri și câteva vehicule verificate pentru viteza de vânzare, laboratorul, propuneri, rapoarte, salvare criptată.
+8. La final: 5 anunțuri cărora le lipsește cel mult 15% din preț ca să fie bune se recitesc (fiecare o dată pe zi); dacă vânzătorul a lăsat prețul, se judecă din nou. Apoi catalogul zilei, 12 anunțuri și câteva vehicule verificate pentru viteza de vânzare, laboratorul, propuneri, rapoarte, salvare criptată.
 9. La mașini, înainte de trimitere, o a doua comparație: doar mașini de pe Autovit cu aceeași cutie, caroserie și rulaj apropiat.
 10. **Între scanări**, la ~10 minute după citirea categoriilor: încă o trecere prin prima pagină a fiecăreia. Ofertele A și B pleacă atunci, nu după încă 10 minute. Tot atunci se verifică și un site nou (`discover`).
 

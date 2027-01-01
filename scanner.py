@@ -81,7 +81,7 @@ from radar import unpir
 from radar import variant
 from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
-from radar.models import minutes_since, normalize
+from radar.models import minutes_since, normalize, polish
 from radar.sources import Health, by_host
 from radar import quality as rquality
 
@@ -455,6 +455,9 @@ def _tg(method, **data):
     """Apel Telegram cu reîncercare: 3 încercări la erori de rețea, respectă „retry_after” la limitare (429)."""
     if not TOKEN:
         return {}
+    for k in ("text", "caption"):
+        if isinstance(data.get(k), str) and len(t := polish(data[k])) <= 4096:
+            data[k] = t
     for attempt in range(3):
         try:
             r = requests.post(f"https://api.telegram.org/bot{TOKEN}/{method}", json=data, timeout=35).json()
@@ -1495,7 +1498,7 @@ def price_card(cfg, q) -> str:
         "Citite din anunțuri:", f"• cel mai mic: {fmt(v['observat_min'])} lei", f"• de obicei: {fmt(v['cerut'])} lei{at(est.median)}", f"• în medie: {fmt(v['mediu'])} lei", "",
         "Estimate:", f"• se vinde cu ~{fmt(v['tranzactionare'])} lei", f"• revânzare prudentă: {fmt(v['revanzare'])} lei{at(v['revanzare'])}", f"• repede: ~{fmt(v['lichidare'])} lei{at(resale.QUICK * est.median)}",
         f"👉 Cumpără cu cel mult {fmt(v['cumparare'])} lei, cu drum scurt inclus", "",
-        f"📊 Prețul cerut {'a scăzut' if tr[0] < 0 else 'a crescut'} cu {abs(tr[0]):.0f}% în {tr[3]} zile" if tr and abs(tr[0]) >= 3 else "📊 Prețul cerut e stabil" if tr else "",
+        f"📊 Prețul cerut {'a scăzut' if tr[0] < 0 else 'a crescut'} cu {abs(tr[0]):.0f}% în {tr[3]} zile" if tr and abs(tr[0]) >= 3 else "📊 Prețul cerut e stabil" if tr else None,
         "Nimeni nu publică prețurile de vânzare reale. Zilele vin din anunțurile dispărute, care pot fi vândute sau retrase." if p else "Nimeni nu publică prețurile de vânzare reale.", link] if x is not None)
 
 
@@ -2056,18 +2059,21 @@ def choose_cmd(st, args) -> str:
             k = x.get("cat") or topics.of("", x["ce"])
             held[k] = held.get(k, 0) + x["cumparat"] + capital.costs(x)
     r = capital.choose(opts, cash, held=held)
-    line = lambda o: (f"{o.grade + ' · ' if o.grade else ''}{o.name[:60]}\n   pui {fmt(o.cost)} lei, câștigi ~{fmt(o.net)} în ~{o.days:.0f} zile · dacă merge prost: {'−' if o.low < 0 else '+'}{fmt(abs(o.low))}\n"
-                      f"   100 de lei aduc ~{fmt(o.rate)} lei pe lună cât stau în ea" + (f"\n   {o.url}" if o.url else ""))
-    out = [f"🧮 CU {fmt(cash)} LEI"] + ([f"Ia {'-o pe asta' if len(r['pick']) == 1 else '-le, în ordinea asta'}:"] + [f"{i}. {line(o)}" for i, o in enumerate(r["pick"], 1)] if r["pick"] else ["Nicio ofertă de acum nu merită banii ăștia."])
+    line = lambda o: (f"{o.grade + ' · ' if o.grade else ''}{o.name[:60]}\n   pui {fmt(o.cost)} lei, câștigi ~{fmt(o.net)}; banii se întorc în ~{o.days:.0f} zile · dacă merge prost: {'−' if o.low < 0 else '+'}{fmt(abs(o.low))}"
+                      + (f"\n   100 de lei aduc ~{fmt(o.rate)} lei pe lună cât stau în ea" if mine else "") + (f"\n   🟡 întâi lămurește: {o.ask}" if o.ask and not o.sure else "") + (f"\n   {o.url}" if o.url else ""))
+    none = "Nicio ofertă de acum nu merită banii ăștia." if mine or any(o.sure for o in opts) else "Nicio ofertă sigură acum."
+    out = [f"🧮 CU {fmt(cash)} LEI"] + (["Ia-o pe asta:" if len(r["pick"]) == 1 else "Ia-le, în ordinea asta:"] + [f"{i}. {line(o)}" for i, o in enumerate(r["pick"], 1)] if r["pick"] else [none])
     if r["pick"]:
         out.append(f"💼 Folosești {fmt(r['spent'])} lei, rămân {fmt(r['free'])} liberi. Câștig total ~{fmt(r['net'])} lei; dacă merg toate prost, {'pierzi' if r['worst'] < 0 else 'rămâi cu'} {fmt(abs(r['worst']))}.")
     if len(r["pick"]) > 1 and (a := r["pick"][0]).rate > 2 * (b := r["pick"][-1]).rate:
         out.append(f"👉 „{a.name[:30]}” folosește banii de {a.rate / b.rate:.0f} ori mai bine decât „{b.name[:30]}”. Pe a doua ia-o doar dacă nu ai altceva de cumpărat în ~{b.days:.0f} zile.")
     for t, share in r["heavy"]:
         out.append(f"⚠️ {share:.0%} din bani ar sta în {topics.TOPICS.get(t, (t,))[0]}: dacă scade piața acolo, scade tot.")
+    if r["maybe"]:
+        out += ["De verificat, în banii rămași. Nu le socotesc la câștig până nu le lămurești:" if r["pick"] else "De verificat. Nu pune bani în ele până nu le lămurești:"] + [f"• {line(o)}" for o in r["maybe"][:5]]
     if r["skip"]:
         out.append("Lăsate pe dinafară:\n" + "\n".join(f"• {o.name[:50]}: {why}" for o, why in r["skip"][:6]))
-    return "\n\n".join(out) + "\n\nCâștigul e estimat din prețuri cerute, zilele din viteza categoriei. Hotărârea și banii sunt ale tale."
+    return "\n\n".join(out) + "\n\nCâștigul e estimat din prețuri cerute, zilele din viteza categoriei, plus 3 pentru drum și pregătire. Hotărârea și banii sunt ai tăi."
 
 
 def balance_text(st) -> str:
@@ -2093,7 +2099,8 @@ def simulate_text(st, args):
     deals = capital.from_db(DBX)
     t = capital.table(deals, [money(args[0])] if args and money(args[0]) else (1000, 5000, 10000))
     if not t["rows"]:
-        return "🧪 Am prea puține oferte bune în istoric pentru o simulare (minimum 10). Revin peste câteva zile."
+        return (f"🧪 Am prea puține oferte sigure ca să simulez cinstit: {t['n']}" + (f", din {t['span']} zile" if t["n"] else "") + f". Îmi trebuie cel puțin {capital.MIN_DEALS}, din minimum {capital.MIN_SPAN} zile.\n"
+                "Numără doar cele din clasele A și B, judecate cu regulile de acum. Pe cele mai vechi nu le folosesc: multe aveau prețul pieței greșit.")
     lines = ["🧪 SIMULARE, nu promisiune", f"{t['n']} oferte bune trimise în {t['span']} zile. Presupun că prinzi 3 din 10 și că vinzi la prețul prudent.", ""]
     for r in t["rows"]:
         lines += [f"💵 Cu {fmt(r['capital'])} lei, în {t['days']} zile:", f"• cumperi {r['cumparate']}; după ce le vinzi pe toate, câștig net ~{fmt(r['net_total'])} lei",
@@ -3774,11 +3781,16 @@ def again(st, hours=48) -> int:
     return n
 
 
-def follow_step(st, n=5) -> int:
+def vehicle_searches(cfg) -> tuple:
+    """Căutările cu vehicule: se judecă doar în wide_cars și wide_motos."""
+    return tuple(x.get("name") or x.get("q") for x in cfg.get("autopilot", []) if x.get("group_by_year")) + ("motocicleta", "atv", "segway atv", "ATV CFMoto", "ATV Can-Am", "ATV Polaris", "Scutere", "yamaha mt", "yamaha r6", "honda cbr", "ktm exc")
+
+
+def follow_step(cfg, st, n=5) -> int:
     """Anunțurile la care lipsește puțin ca să fie bune: o dată pe zi recitim pagina. Dacă prețul a scăzut, anunțul se judecă din nou la scanarea următoare."""
     if not DBX or st["settings"].get("pauza"):
         return 0
-    fell, rows = 0, DBX.almost(n)
+    fell, rows = 0, DBX.almost(n, skip=vehicle_searches(cfg))
     for i, x in enumerate(rows):
         if i:
             time.sleep(random.uniform(1, 2))
@@ -3807,8 +3819,7 @@ def second_look(cfg, st, limit=2000):
     if not DBX or st["settings"].get("pauza"):
         return []
     auto = {(x.get("name") or x.get("q")): x for x in cfg.get("autopilot", [])}
-    skip = tuple(k for k, x in auto.items() if x.get("group_by_year")) + ("motocicleta", "atv", "segway atv", "ATV CFMoto", "ATV Can-Am", "ATV Polaris", "Scutere", "yamaha mt", "yamaha r6", "honda cbr", "ktm exc")   # vehiculele se judecă doar în wide_motos
-    out, rows = [], DBX.to_look_again(skip, limit=limit)
+    out, rows = [], DBX.to_look_again(vehicle_searches(cfg), limit=limit)
     for x in rows:
         pulse(st)
         s = auto.get(x["search"], {})
@@ -4630,8 +4641,8 @@ def send_cmd(st, args) -> str:
         fee, rest = float(rest[0].rstrip("%").replace(",", ".")), rest[1:]
     title = " ".join(rest)
     x, net = landed.export(buy, sell, cur, land, rates, fee_pct=fee)
-    out = [f"📤 Cumperi aici, vinzi în {land}" + (f": {title}" if title else ""), f"Încasezi {fmt(sell * rates[cur])} lei ({sell:g} {cur})", "", landed.explain(x, fmt).replace("Preț acolo", "Cumperi cu"), "",
-           f"📈 Îți rămân {'+' if net > 0 else '−' if net < 0 else ''}{fmt(abs(net))} lei ({net / x.total:.0%} din banii puși)" + ("" if net > 0 else "\n⛔ Nu merită la prețurile astea.")]
+    out = [f"📤 Cumperi aici, vinzi în {land}" + (f": {title}" if title else ""), f"Încasezi {fmt(sell * rates[cur])} lei ({sell:g} {cur})", "", landed.explain(x, fmt, first="🛒 Cumperi de aici cu", last="te costă cu totul"), "",
+           f"📈 {'Îți rămân' if net >= 0 else 'Pierzi'} ~{fmt(abs(net))} lei ({abs(net) / x.total:.0%} din banii puși)" + ("" if net >= 0.15 * x.total else "\n⛔ Nu merită: prea puțin pentru drum, retururi și bătaie de cap." if net > 0 else "\n⛔ Nu merită la prețurile astea.")]
     idt = rident.identify(title)
     if DBX and idt.identifiable and (here := stock_price(title)):
         out.append(f"🏠 Aici se cere ~{fmt(here['cerut'])} lei pe el ({here['n']} anunțuri): dacă îl vinzi în țară, scapi de transport și de retururi din afară.")
@@ -5198,7 +5209,7 @@ def daemon(cfg, minutes):
             except Exception as e:
                 log("Licitații UE: eroare", why(e))
             log(f"Preț pe pagina magazinului: {st['pg_n'] or 'nimic de verificat'}")
-            safe("Aproape de prag", follow_step, st)
+            safe("Aproape de prag", follow_step, ecfg, st)
             safe("Catalog", product_step, st)
             safe("Învățare", learn_step, st, ecfg)
             try:

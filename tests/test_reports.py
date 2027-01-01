@@ -88,7 +88,7 @@ def test_price_moves_need_several_days(bot):
     prices(db, "lenovo 3 laptop", [1000, 1000, 1010, 1050, 1080, 1100, 1120, 1150, 1180], n=60)   # laptopurile diferă prin configurație, nu prin dată
     prices(db, "c d", [1000, 1200])                                        # două zile nu sunt o tendință
     x, = O.moving(db, now=NOW)
-    assert x["kind"] == "preț în creștere" and "1.0" not in x["evidence"] and "9 zile" not in x["evidence"]
+    assert x["kind"] == "preț în creștere" and "1.000 → 1.150 lei" in x["evidence"] and ".0 " not in x["evidence"] and "9 zile" not in x["evidence"]
 
 
 def test_season_is_called_a_hypothesis():
@@ -114,7 +114,7 @@ def test_regional_gap_says_where_to_buy_where_to_sell_and_gives_the_links(bot):
     for i in range(6, 18):
         ad(i, (1500 if i % 2 else 1400) + i, "Bucuresti - Sectorul 3" if i % 2 else "Iasi")
     x, = O.regional(db, now=NOW)
-    assert x["buy"].startswith("OLX Cluj, ~") and "km de tine" in x["buy"] and x["sell"].startswith("OLX București și Ilfov, unde se cere 15")
+    assert x["buy"].startswith("OLX Cluj, ~") and "km de tine" in x["buy"] and x["sell"].startswith("OLX București și Ilfov, unde se cere 1.5")
     assert x["links"] == ["https://u/0", "https://u/1", "https://u/2"] and x["roi"] == round(100 * x["profit"] / x["capital"])
 
 

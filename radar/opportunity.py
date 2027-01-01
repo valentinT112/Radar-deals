@@ -19,6 +19,10 @@ SEASON = [((3, 4, 5, 6), r"bicicl|trotinet|atv|motocicl|scuter|motocoas|tuns iar
           ((6, 7, 8), r"aer conditionat|ventilator|piscin|gratar|cort|lada frigorific", "aerul condiționat, grătarele și ce ține de vacanță"), ((11, 12), r"playstation|xbox|nintendo|lego|ps5|ps4|trenulet", "consolele și jucăriile"), ((8, 9), r"laptop|tablet|ghiozdan|birou", "laptopurile și tabletele de școală")]
 
 
+def n_(v) -> str:
+    return f"{round(v):,}".replace(",", ".")
+
+
 def money(buy: float, resale_median: float) -> float:
     """Câștigul estimat la o cumpărare cu `buy` și un preț cerut median: la fel de prudent ca la alerte."""
     resale = resale_median * 0.9
@@ -64,7 +68,7 @@ def label(db, fp: str, fallback="") -> str:
 
 
 def fast(db, now=None, need=8, max_days=9) -> list:
-    """Produse care se vând repede: cumperi din sfertul ieftin, vinzi la mijloc."""
+    """Produse care se vând repede: cumperi din sfertul ieftin, vinzi la mijloc. Doar unde rămâne ceva după costuri: cel puțin 100 de lei și 10%."""
     now, out = int(now or time.time()), []
     for (fp,) in db.c.execute("SELECT fp FROM survey WHERE checked>? GROUP BY fp HAVING COUNT(*)>=?", (now - 60 * DAY, need)).fetchall():
         sp = survey.speed(db, fp, now=now)
@@ -72,10 +76,10 @@ def fast(db, now=None, need=8, max_days=9) -> list:
         if not sp or sp["level"] != "produs" or sp["days"] > max_days or not p or p["n"] < 5:
             continue
         net = money(p["p25"] * 0.9, p["med"])
-        if net < 60:
+        if net < 100 or net < 0.10 * 0.9 * p["p25"]:
             continue
-        out.append(item("rotație rapidă", label(db, fp), f"din {sp['n']} anunțuri urmărite, jumătate au dispărut în ~{sp['days']:.0f} zile; se cere {p['med']:.0f} lei, sfertul ieftin sub {p['p25']:.0f} lei", profit=net, capital=p["p25"] * 0.9, risk="câștig mic pe bucată: o singură problemă ascunsă îl poate mânca",
-                        advice=f"negociază anunțurile de sub {p['p25']:.0f} lei spre {p['p25'] * 0.9:.0f} lei", score=net / max(2, sp["days"]), n=sp["n"], rivals=crowd(db, fp)))
+        out.append(item("rotație rapidă", label(db, fp), f"din {sp['n']} anunțuri urmărite, jumătate au dispărut în ~{sp['days']:.0f} zile; se cere {n_(p['med'])} lei, sfertul ieftin sub {n_(p['p25'])} lei", profit=net, capital=p["p25"] * 0.9, risk="câștig mic pe bucată: o singură problemă ascunsă îl poate mânca",
+                        advice=f"negociază anunțurile de sub {n_(p['p25'])} lei spre {n_(p['p25'] * 0.9)} lei", score=net / max(2, sp["days"]), n=sp["n"], rivals=crowd(db, fp)))
     return sorted(out, key=lambda x: -x["score"])
 
 
@@ -88,8 +92,15 @@ def region(location: str) -> str:
     return next((name for city, name in REGIONS.items() if f" {city} " in t), "")
 
 
-def regional(db, now=None, days=30, here=5, rest=10, gap=12) -> list:
-    """Același produs, cerut mai ieftin într-o zonă decât în restul țării."""
+def doubt(v: list) -> float:
+    """Cu cât poate greși mediana unui șir scurt de prețuri (eroarea standard, rezistentă la extreme; minimum 3%)."""
+    m = statistics.median(v)
+    return max(0.03 * m, 1.858 * statistics.median(abs(x - m) for x in v) / len(v) ** 0.5)
+
+
+def regional(db, now=None, days=30, here=6, rest=10, gap=12) -> list:
+    """Același produs, cerut mai ieftin într-o zonă decât în restul țării. Comparăm sute de perechi produs–zonă, deci câteva par diferite din întâmplare:
+    cerem 6 anunțuri în zonă și o diferență de trei ori mai mare decât greșeala posibilă."""
     now, g, here_now = int(now or time.time()), defaultdict(lambda: defaultdict(list)), defaultdict(list)
     for r in db.c.execute("SELECT title, last_price, location, condition, facts, url, last_seen FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=200 AND location<>''", (now - days * DAY,)):
         if zone := region(r["location"]):
@@ -108,11 +119,11 @@ def regional(db, now=None, days=30, here=5, rest=10, gap=12) -> list:
                 continue
             a, b = statistics.median(p), statistics.median(other)
             net = money(a, b)
-            if (1 - a / b) * 100 >= gap and net >= 80:
-                km, dear = geo.distance_km(z.split(" și ")[0]), max(((statistics.median(catalog.clean(v)), k) for k, v in zones.items() if k != z and len(catalog.clean(v)) >= here), default=None)
-                out.append(item("diferență între zone", f"{label(db, fp)} din {z}", f"acolo se cere {a:.0f} lei (din {len(p)} anunțuri), în restul orașelor {b:.0f} lei (din {len(other)})", profit=net, capital=a,
-                                risk="puține anunțuri comparate; cere curier cu verificare la livrare", effort="mediu", advice=f"cumpără cu livrare și verificarea coletului; pornește de la cele sub {a:.0f} lei", score=net * min(1, len(p) / 10) / 50, n=len(p) + len(other),
-                                buy=f"OLX {z}" + (f", ~{km} km de tine" if km else ""), sell=f"OLX {dear[1]}, unde se cere {dear[0]:.0f} lei" if dear and dear[0] > b else "OLX, cu livrare în toată țara", rivals=crowd(db, fp),
+            if (1 - a / b) * 100 >= gap and net >= 80 and b - a >= 3 * (doubt(p) ** 2 + doubt(other) ** 2) ** 0.5:
+                km, dear = geo.distance_km(z.split(" și ")[0]), max(((statistics.median(catalog.clean(v)), k) for k, v in zones.items() if k != z and len(catalog.clean(v)) >= 5), default=None)
+                out.append(item("diferență între zone", f"{label(db, fp)} din {z}", f"acolo se cere {n_(a)} lei (din {len(p)} anunțuri), în restul orașelor {n_(b)} lei (din {len(other)})", profit=net, capital=a,
+                                risk="diferența se poate închide repede; cere curier cu verificare la livrare", effort="mediu", advice=f"cumpără cu livrare și verificarea coletului; pornește de la cele sub {n_(a)} lei", score=net * min(1, len(p) / 10) / 50, n=len(p) + len(other),
+                                buy=f"OLX {z}" + (f", ~{km} km de tine" if km else ""), sell=f"OLX {dear[1]}, unde se cere {n_(dear[0])} lei" if dear and dear[0] > b else "OLX, cu livrare în toată țara", rivals=crowd(db, fp),
                                 links=[u for x, u in sorted(here_now[fp, z]) if x <= a][:3]))
     return sorted(out, key=lambda x: -x["score"])
 
@@ -127,7 +138,7 @@ def moving(db, now=None, days=21, step=8) -> list:
         t, a, b, over = m
         h = catalog.history(db, fp, days=days, now=now)
         up = t > 0
-        out.append(item("preț în creștere" if up else "preț în scădere", label(db, fp), f"prețul cerut {'a crescut' if up else 'a scăzut'} cu {abs(t):.0f}% în {over} zile ({a} → {b} lei, {h[-1][1]} anunțuri)", capital=h[-1][2], risk="o parte din mișcare poate veni din alte anunțuri, nu din piață", advice="merită căutat activ" if up else "nu ține pe stoc; cumpără doar mult sub piață", score=abs(t) / 10 * min(1, h[-1][1] / 15), n=h[-1][1]))
+        out.append(item("preț în creștere" if up else "preț în scădere", label(db, fp), f"prețul cerut {'a crescut' if up else 'a scăzut'} cu {abs(t):.0f}% în {over} zile ({n_(a)} → {n_(b)} lei, {h[-1][1]} anunțuri)", capital=h[-1][2], risk="o parte din mișcare poate veni din alte anunțuri, nu din piață", advice="merită căutat activ" if up else "nu ține pe stoc; cumpără doar mult sub piață", score=abs(t) / 10 * min(1, h[-1][1] / 15), n=h[-1][1]))
     return sorted(out, key=lambda x: -x["score"])
 
 
@@ -148,8 +159,8 @@ def broken(db, days=21, now=None, need=3) -> list:
             continue
         ask, (med, n) = statistics.median(p for p, _ in v), good[fp]
         room = 0.855 * med - ask                                            # revânzare cu 10% sub prețul cerut, minus rezerva de 5%
-        out.append(item("reparații", label(db, fp), f"{len(v)} defecte în {days} zile, cerute pe la {ask:.0f} lei; unul bun se cere {med:.0f} lei (din {n})", capital=ask, risk="defectul poate fi altul decât scrie; prețul piesei se află înainte", effort="mare",
-                        advice=f"merită dacă piesa și munca te costă sub {room * 0.6:.0f} lei: din cei ~{room:.0f} lei rămași îți trebuie și câștigul", score=room * len(v) / 150, n=len(v), sell="OLX, reparat și spus cinstit", rivals=crowd(db, fp), links=[u for _, u in sorted(v) if u][:3]))
+        out.append(item("reparații", label(db, fp), f"{len(v)} defecte în {days} zile, cerute pe la {n_(ask)} lei; unul bun se cere {n_(med)} lei (din {n})", capital=ask, risk="defectul poate fi altul decât scrie; prețul piesei se află înainte", effort="mare",
+                        advice=f"merită dacă piesa și munca te costă sub {n_(room * 0.6)} lei: din cei ~{n_(room)} lei rămași îți trebuie și câștigul", score=room * len(v) / 150, n=len(v), sell="OLX, reparat și spus cinstit", rivals=crowd(db, fp), links=[u for _, u in sorted(v) if u][:3]))
     return sorted(out, key=lambda x: -x["score"])
 
 

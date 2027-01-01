@@ -13,6 +13,7 @@ SQLite (`data/radar.db`, ignorat de git). Se salvează criptat (Fernet, cheie de
 | `products`, `product_prices` | catalogul: fiecare produs și prețul lui pe zile (p25, mediană, p75), pe stări | fp |
 | `survey` | anunțuri verificate dacă mai sunt active: de aici vine viteza de vânzare | fp |
 | `product_flow` | câte anunțuri la fel sunt active și câte apar pe săptămână | fp |
+| `follow` | anunțurile cărora le lipsește puțin până la prag: când le-am recitit și dacă au dispărut | id |
 | `paper` | cumpărările pe hârtie ale laboratorului și rezultatul lor | (strategy, listing_id), (closed, day) |
 | `source_finds` | site-urile găsite de căutător, ce am aflat și ce ai hotărât | domain |
 | `sellers` | vânzătorii marcați de tine ca falși: un semn fără nume (HMAC), din care nu se poate afla contul | k |

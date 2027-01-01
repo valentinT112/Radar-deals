@@ -112,6 +112,9 @@ def monthly(db, st, fmt, month: str) -> str:
         out.append("💰 Nu ai notat nicio cumpărare sau vânzare. Fără ele văd doar estimări: apasă 🛒 sub alerta din care cumperi, apoi /vandut 1 PREȚ.")
     g = {x[0]: x[1] for x in db.c.execute("SELECT grade, COUNT(DISTINCT listing_id) FROM deal_analyses WHERE alerted=1 AND ts>=? AND ts<? AND grade IS NOT NULL GROUP BY grade", (t0, t1))}
     v = {x[0]: x[1] for x in db.c.execute("SELECT action, COUNT(DISTINCT listing_id) FROM deal_feedback WHERE ts>=? AND ts<? AND action IN ('good','false') GROUP BY action", (t0, t1))}
+    sent = db.c.execute("SELECT COUNT(DISTINCT listing_id) FROM deal_analyses WHERE alerted=1 AND ts>=? AND ts<?", (t0, t1)).fetchone()[0]
+    if sent and not g:
+        out.append(f"📨 Ți-am trimis {fmt(sent)} alerte. Clasele A, B și C există abia din ianuarie, deci pentru luna asta nu pot spune câte erau sigure.")
     if g:
         out.append("📨 Alerte: " + ", ".join(f"{g[k]} clasa {k}" for k in "ABC" if k in g) + (f" · voturi 👍 {v.get('good', 0)}, 👎 {v.get('false', 0)}" if v else " · niciun vot"))
     rows = [x for x in lab.results(db, "hartie") if x.get("done", 0) >= lab.MIN_TRADES]

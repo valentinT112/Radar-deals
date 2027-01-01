@@ -1,6 +1,8 @@
 # Radar Deals 3.0 – foaia de parcurs
 
-1 ianuarie 2027. Pornește de la `RADAR_DEALS_3.0_AUDIT.md`. Fiecare fază se închide cu teste, o măsurătoare și o intrare în tabelul de mai jos. Ce nu e măsurat rămâne scris „ipoteză”.
+1 ianuarie 2027. Pornește de la `RADAR_DEALS_3.0_AUDIT.md`. Fiecare fază se închide cu teste și o măsurătoare. Ce nu e măsurat rămâne scris „ipoteză”.
+
+**Stadiu:** toate cele 13 faze au prima versiune în cod. Ce a ieșit la fiecare, cu cifre, e în [raport](RADAR_DEALS_3.0_REPORT.md). De aici înainte contează dovezile: zilele 15–90 de mai jos.
 
 ## Cum lucrez
 

@@ -109,5 +109,5 @@ def export(price_ro: float, sell: float, cur: str, land: str, rates: dict, *, si
     return x, round(got - x.total, 2)
 
 
-def explain(x: Landed, fmt) -> str:
-    return "\n".join([f"{FLAG.get(x.country, '🌍')} Preț acolo: {fmt(x.price)} lei"] + [f"+ {what}: {fmt(lei)} lei" + (" (estimare)" if guess else "") for what, lei, guess in x.lines] + [f"= ajunge la tine cu {fmt(x.total)} lei"] + [f"ℹ️ {n}" for n in x.notes])
+def explain(x: Landed, fmt, first="", last="ajunge la tine cu") -> str:
+    return "\n".join([f"{first or FLAG.get(x.country, '🌍') + ' Preț acolo'}: {fmt(x.price)} lei"] + [f"+ {what}: {fmt(lei)} lei" + (" (estimare)" if guess else "") for what, lei, guess in x.lines] + [f"= {last} {fmt(x.total)} lei"] + [f"ℹ️ {n}" for n in x.notes])
