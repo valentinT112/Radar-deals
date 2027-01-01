@@ -130,3 +130,17 @@ def test_few_results_are_listed_without_any_numbers(db):
     t = lab.text(db, FMT, T * DAY + 9 * 3600)
     assert "Randament mare: 3 cumpărate, 3 cu rezultat" in t and "Regulile de azi: 1 cumpărat, 0 cu rezultat" in t and "Prea devreme" in t
     assert "1379" not in t and "1.379" not in t and "% pe plus" not in t and "de la pornirea laboratorului" in t
+
+
+def test_a_price_cut_is_a_new_chance_on_the_day_it_happens(db):
+    """Pe datele reale, strategia „au scăzut prețul” avea zero încercări: laboratorul se uita la un anunț doar în prima lui zi, când nu avea cum să se fi ieftinit."""
+    for d in range(T - 4, T + 4):
+        price(db, d, 1000)
+    ad(db, 1, T, 900)
+    ad(db, 2, T, 950)
+    ad(db, 1, T + 2, 640)
+    ad(db, 2, T + 2, 990)                                                  # s-a scumpit: nu e o veste
+    assert [o.price for _, _, o in lab.offers(db, T)] == [900, 950] and lab.offers(db, T + 1) == []
+    (lid, _, o), = lab.offers(db, T + 2)
+    assert lid.endswith("l1") and o.price == 640 and o.drop == pytest.approx(1 - 640 / 900)
+    assert lab.run_day(db, T + 2, "hartie") and "ieftinite" in {r[0] for r in db.c.execute("SELECT strategy FROM paper")}

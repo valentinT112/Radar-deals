@@ -78,7 +78,7 @@ def market(db, day: int, fresh=4) -> dict:
 
 
 def offers(db, day: int, paces=None) -> list:
-    """Anunțurile apărute în ziua `day`, cu ce se știa atunci: [(listing_id, fp, Offer)]. Prețul e cel din ziua aceea, nu cel de acum."""
+    """Anunțurile apărute sau ieftinite în ziua `day`, cu ce se știa atunci: [(listing_id, fp, Offer)]. Prețul e cel din ziua aceea, nu cel de acum."""
     known, t0, out = market(db, day), day * DAY, []
     if not known:
         return []
@@ -86,7 +86,8 @@ def offers(db, day: int, paces=None) -> list:
     cuts = {}
     for r in db.c.execute("SELECT listing_id, price, ts FROM listing_snapshots WHERE ts<? AND ts>=? ORDER BY ts", (t0 + DAY, t0 - 30 * DAY)):
         cuts.setdefault(r["listing_id"], []).append(r["price"])
-    for r in db.c.execute("SELECT id, title, facts, first_price, condition, search FROM listings WHERE source='olx.ro' AND first_seen>=? AND first_seen<? AND first_price>=150", (t0, t0 + DAY)):
+    for r in db.c.execute("""SELECT id, title, facts, first_price, condition, search, first_seen FROM listings WHERE source='olx.ro' AND first_price>=150 AND first_seen<?
+            AND (first_seen>=? OR id IN (SELECT listing_id FROM listing_snapshots WHERE ts>=? AND ts<?))""", (t0 + DAY, t0, t0, t0 + DAY)):
         idt = ident.identify(full(r["title"] or "", r["facts"]))
         fp, state = idt.fingerprint, compare.state_of(r["title"], r["condition"] or "") or "folosit"
         if fp not in fps or idt.broken or idt.high_risk or idt.gaps or state == "defect" or ident.vehicle(r["title"] or "", idt) or (fp, state) not in known:
@@ -94,6 +95,8 @@ def offers(db, day: int, paces=None) -> list:
         n, low, med = known[fp, state]
         seen = cuts.get(r["id"]) or [r["first_price"]]
         price, t = seen[-1], topics.of("", r["title"])
+        if r["first_seen"] < t0 and price >= max(seen):                       # mai vechi: se întoarce doar în ziua în care s-a ieftinit
+            continue
         if n < 5 or not 0.25 * med <= price <= med:                          # sub un sfert din preț e aproape mereu altceva
             continue
         if t not in paces:

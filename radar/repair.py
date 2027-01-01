@@ -22,7 +22,7 @@ CLEAN = re.compile(r"\b(?:se vinde (?:ca )?|vand (?:ca )?|pentru |ptr |pt |de |c
 
 def check(title: str, desc: str) -> dict | None:
     """{why, risk, papers} dacă anunțul e un produs întreg, defect, vândut ca atare; altfel None."""
-    t, d = norm_text(title), norm_text(desc)
+    t, d = norm_text(title), adcheck.whole(desc)
     if NOT_AD.search(t) or NOT_AD.search(d[:1500]) or TITLE_NOT.search(PHRASE.sub(" ", t)) or FINE.search(t) or FINE.search(d):
         return None
     found = [n for n, rx in adcheck.HARD if rx.search(d) or rx.search(t)]
@@ -38,16 +38,16 @@ def check(title: str, desc: str) -> dict | None:
 
 
 def say(desc: str, n=2) -> list:
-    """Propozițiile în care vânzătorul spune ce are produsul."""
-    rx = re.compile(r"\b(defect\w*|nu (?:mai )?(?:porneste|merge|functioneaza|incarca|citeste|tine|se aprinde|stiu)|spart\w*|crapat\w*|trebuie\w*|necesita|are nevoie|schimbat\w*|problem\w*|lipse\w+|ars\w*|gripat\w*|piese)\b")
-    out = []
+    """Propozițiile în care vânzătorul spune ce are produsul: întâi cele care numesc un defect, apoi cele care doar îl sugerează („trebuie”, „probleme”), în ordinea din anunț."""
+    strong = re.compile(r"\b(defect\w*|nu (?:mai )?(?:porneste|merge|functioneaza|incarca|citeste|tine|se aprinde)|spart\w*|crapat\w*|arse?|gripat\w*|stricat\w*|piese)\b")
+    weak = re.compile(r"\b(nu stiu|trebuie\w*|necesita|are nevoie|schimbat\w*|(?<!fara )(?<!nu aveti )(?<!nu are )(?<!nu sunt )problem\w*|lipse\w+)\b")
+    hits = []
     for s in re.split(r"(?<=[.!?;])\s+|\n+|•", re.sub(r"<[^>]+>", " ", desc or "")):
         s = " ".join(s.split())
-        if len(s) > 8 and rx.search(norm_text(s)):
-            out.append(s[:140] + ("…" if len(s) > 140 else ""))
-        if len(out) == n:
-            break
-    return out
+        t = norm_text(s)
+        if len(s) > 8 and (strong.search(t) or weak.search(t)):
+            hits.append((not strong.search(t), len(hits), s[:140] + ("…" if len(s) > 140 else "")))
+    return [s for _, _, s in sorted(sorted(hits)[:n], key=lambda x: x[1])]
 
 
 def clean_title(title: str) -> str:

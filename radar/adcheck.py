@@ -114,6 +114,14 @@ PHONE_STOP = [(n, re.compile(rx)) for n, rx in [
     ("pentru piese", r"\bpt?r?u? ?(?:pese|pise)\b|\bpentru (?:pese|pise)\b")]]
 CRACK = re.compile(r"(?<!nu )\b(?:prezinta|are|cu) (?:o |mici |cateva )?(?:mica |mici )?(?:crapatur\w*|fisur\w*)\b|\b(?:fisur|crapatur)\w* (?:fina |mica |mici |fine )?(?:de )?(?:pe|in|la) (?:ecran|display|sticl|spate|geam)\w*")
 FOIL = re.compile(r"\bfoli\w*(?: (?:de|din|pe|sticla|protectie|ecran|e|este|are|cu|putin|usor|doar|un|pic|o|a|fost|mica|mici))* (?:spart|crapat|fisurat|ciobit|zgariat|fisur|crapatur)\w*")      # „folia e spartă, ecranul e perfect”
+SMALL = re.compile(r"\b(?:stop(?:ul|uri|urile)?|far(?:ul|uri|urile)?|claxon\w*|soneri\w*|semnaliz\w*|lumin\w* (?:de )?(?:spate|fata|frana|pozitie))(?: (?:de|pe|din))?(?: (?:spate|fata|stanga|dreapta|frana|ghidon)){0,2} "
+                   r"(?:nu (?:se )?(?:mai )?(?:merge|functioneaza|se aprinde|aprind\w*)|(?:e|este|sunt) (?:arse?|defect\w*|spart\w*|stricat\w*))\b")      # „stopul spate nu merge”: se repară cu câțiva lei, trotineta merge
+
+
+def whole(desc: str) -> str:
+    """Descrierea normalizată, fără defectele mărunte care nu țin de produsul întreg."""
+    return SMALL.sub(" ", FOIL.sub(" ", norm_text(desc)))
+
 FOREIGN = re.compile(r"(?:whats?\s?app?|viber|telegram|tel\w*)[^.\n]{0,40}(?:\+|\b00)(?!\s?40)\d{1,3}[\s.\d*-]{5,}", re.I)      # „scrie-mi pe WhatsApp +33…”: schema clasică de țeapă
 EURO = re.compile(r"(\d[\d., ]*\d)\s*(?:€|eur\b|euro\b)", re.I)
 
@@ -180,7 +188,7 @@ def _only_the_gift(desc: str, rx) -> bool:
 
 def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
-    t = FOIL.sub(" ", norm_text(desc))
+    t = whole(desc)
     if re.match(r"(?:ofer (?:la |spre |pentru )?)?schimb\b", norm_text(title)):
         return "vrea schimb", []
     if in_euro(f"{title} . {desc}", price):
@@ -212,7 +220,11 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
         return "descrierea spune alt model", []
     b = battery(desc)
     worn = [f"aparatul a tras deja {n:,} de cadre: obturator uzat".replace(",", ".")] if (n := frames(desc)) >= 100_000 else []
-    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + worn + soft(desc)[:3]
+    told = soft(desc)[:3]
+    small = [m[0] for m in SMALL.finditer(norm_text(desc))][:1]
+    if small and any(len(set(small[0].split()) & set(x.split())) >= 3 for x in told):       # spus deja, cu mai mult context
+        small = []
+    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + worn + small + told
 
 
 NO_SHIP = re.compile(r"\bnu (?:mai |se )?(?:trimit\w*|expedi\w*|livr\w*|fac (?:livrari|livrare|trimiteri))(?! (?:cu (?:plata|bani|avans)|poze|alte (?:poze|detalii)|mesaj|altfel|prin olx|numar))(?!(?: \w+){0,3} (?:fara|decat)\b(?! (?:cu )?(?:predare|ridicare|personal)))|"
@@ -258,6 +270,8 @@ def soft(desc: str, rx=None) -> list:
                 continue                                         # „nu prezintă urme de utilizare, zgârieturi sau alte defecte”
             if re.search(r"\b(nu|nici)$", before.strip()) and re.match(r"necesita|trebuie|are ceva", m[0]):
                 continue
+            if m[0].startswith("problem") and re.search(r"\bnu (?:am|ai|aveti|avem)(?: avut)?(?: nici ?o| alte)?$", before.strip()):
+                continue                                         # „cauciucuri pline, nu aveți probleme cu pana”
             if m.start() - last < 40:
                 continue
             if m[0] == "rate" and not OWED.search(p) and INSTALMENTS.search(p[max(0, m.start() - 60):m.end() + 40]):

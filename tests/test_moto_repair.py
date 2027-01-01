@@ -237,3 +237,24 @@ def test_moto_asculta_de_ai(web, monkeypatch):  # noqa: F811
     monkeypatch.setattr(scanner.ai, "notes", lambda *a, **k: ["ceva e stricat: „merge pe un singur cilindru” (observat de AI)"])
     ok, _, text, meta = moto_read(web, "Merge pe un singur cilindru, în rest perfectă.")
     assert ok and meta["g"] == "C" and "observat de AI" in text
+
+
+# ---------- defecte mărunte (trotineta de 500 de lei, 1 ianuarie 2027) ----------
+@pytest.mark.parametrize("text, broken", [("Trotineta merge. Stopul spate nu merge, probabil e ars.", False), ("Farul nu merge, în rest perfectă", False), ("Claxonul e defect", False), ("Stopul spate nu se mai aprinde", False),
+                                          ("Trotineta nu merge, farul e ars", True), ("Nu mai pornește, stopul e spart", True), ("Motorul e defect", True)])
+def test_a_dead_tail_light_does_not_make_a_scooter_broken(text, broken):
+    from radar import adcheck, repair
+    assert bool(repair.check("Trotineta Xiaomi 4 Pro", text)) is broken
+    hard, warn = adcheck.judge(text, "Trotineta Xiaomi 4 Pro", 500)
+    assert (hard != "") is broken and (broken or warn)                     # rămâne scris în alertă, ca să întrebi
+
+
+def test_the_quoted_sentences_name_the_defect_first():
+    from radar import repair
+    d = "Cauciucuri pline, deci nu aveti probleme sa faceti pana.\nTrebuie un pic de grija pe noroi.\nE ok ca aspect.\nEcranul e spart in colt.\nNu mai incarca."
+    assert repair.say(d) == ["Ecranul e spart in colt.", "Nu mai incarca."] and repair.say("Trebuie un pic de grija.") == ["Trebuie un pic de grija."]
+
+
+def test_no_trouble_is_not_trouble():
+    from radar import adcheck
+    assert adcheck.soft("Cauciucuri pline, deci nu aveti probleme sa faceti pana") == [] and adcheck.soft("Nu am avut nicio problemă cu el") == [] and adcheck.soft("Are probleme la baterie")
