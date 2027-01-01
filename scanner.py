@@ -4034,6 +4034,121 @@ def final_deal(st, cfg, meta, text, extra):
     return True, extra, item_text(lst, an, name, tier=tier, note=note, price_drop=meta.get("old")), new
 
 
+def search_market(st, search, name, key, ads, seen, hist, defaults):
+    """Prețul pieței pentru o căutare: mediana ei sau, la mașini și telefoane cu variante, câte una pe grup. {median, grouped, group_of, ymed, vpool}"""
+    by_year = search.get("group_by_year")
+    variants = [str(v).lower() for v in search.get("variants", [])]
+    grouped = bool(by_year or variants)
+
+    def group_of(a):
+        t = a["title"].lower()
+        var = next((v for v in variants if re.search(r"\b" + re.escape(v) + r"\b", t)), "standard") if variants else ""
+        yr = a.get("year", "") if by_year else ""
+        if by_year and not yr:
+            return None
+        return (yr + " " + var).strip()
+
+    vpool = (vehicle_pool(name, [a for a in ads if not is_junk(a, search, defaults, False)])
+             if search.get("autovit") or search.get("group_by_year") else None)
+    pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
+    median = robust_median(pool) if len(pool) >= 6 else None
+    ymed = {}
+    if grouped:
+        gh = st["prices"].setdefault(key + "|grupe", {})
+        for a in ads:
+            g = group_of(a)
+            if g and not is_junk(a, search, defaults, False) and a["url"] not in seen:
+                gh[g] = (gh.get(g, []) + [a["price"]])[-60:]
+        cur = {}
+        for a in ads:
+            g = group_of(a)
+            if g and not is_junk(a, search, defaults, False) and a["url"] in seen:
+                cur.setdefault(g, []).append(a["price"])  # anunțuri deja văzute, încă active
+        ymed = {g: robust_median(gh.get(g, []) + cur.get(g, []))
+                for g in set(gh) | set(cur) if len(gh.get(g, []) + cur.get(g, [])) >= 5}
+    if search.get("ref"):
+        # căutare-țintă cu preț plafonat (E2): pagina are doar prețuri mici, deci referința e mediana pieței
+        # măsurată separat, iar comparabilele vin doar din căutarea dedicată modelului (necapată)
+        median, grouped, ymed = float(search["ref"]), False, {}
+    return {"median": median, "grouped": grouped, "group_of": group_of, "ymed": ymed, "vpool": vpool, "by_year": by_year}
+
+
+def judge_ad(cfg, search, name, ad, ads, mk, pct, defaults, dedicated, drops, run):
+    """Un anunț dintr-o căutare: produs → anunțuri identice → preț → profit → clasă. Întoarce (rang, căutare, text, meta) sau None când nu e o ofertă."""
+    median, grouped, group_of, ymed, vpool, by_year = (mk[k] for k in ("median", "grouped", "group_of", "ymed", "vpool", "by_year"))
+    dem_icon = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])[0]
+    grp = group_of(ad) if grouped else ""
+    ref = ymed.get(grp) if grouped else median
+    if not ref:
+        return None
+    below = (ref - ad["price"]) / ref * 100
+    if below < min(pct, 50) or below >= float(search.get("max_below", 85)):
+        return None  # peste 85% sub piață e de obicei eroare de preț, piese sau țeapă
+    lst = normalize(ad, name)
+    if not lst or (DBX and DBX.already_alerted(lst.id, lst.price)):
+        return None
+    if ad.get("dup_of") and DBX and DBX.already_alerted(ad["dup_of"], lst.price):
+        return None   # același produs repostat cu alt link
+    comps = [] if search.get("ref") else [
+        {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source,
+         "year": x.get("year", ""), "state": x.get("state", ""), "facts": x.get("facts", "")}
+        for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
+    idt = rident.identify(lst.full)
+    if idt.broken or (vpool is None and not idt.identifiable):
+        if DBX:   # respins înainte de preț, cu motiv vizibil în /dashboard (audit M3)
+            DBX.save_analysis(lst.id, name, name, lst.price, ranalyze.pricing.MarketEstimate(), None, None,
+                              rscoring.merge(cfg.get("scor"))["versiune"],
+                              reasons=["produs stricat sau pentru piese" if idt.broken else "produs neidentificabil (fără marcă și model)"])
+        return None
+    # comparabile dintr-o căutare dedicată modelului (audit H1), cache 3 zile
+    if vpool is not None:                 # mașini Autovit: după an, km, combustibil, putere, nu după titlu
+        have = {x["url"] for x in vpool}
+        comps = vehicle_comps(ad, vpool + [x for x in car_market(cfg, name, ad, dedicated) if x["url"] not in have])
+    else:
+        if idt.query and dedicated["left"] > 0:
+            comps += model_comparables(cfg, idt.query, dedicated)
+        comps = same_age(ad, comps, strict=bool(by_year))
+    acfg = cfg
+    if search.get("min_profit") or search.get("min_roi"):   # praguri proprii căutării (ex. mașini)
+        sc_c = dict(cfg.get("scor") or {})
+        own = {k: float(search[f]) for f, k in (("min_profit", "profit_net_min"), ("min_roi", "roi_min")) if search.get(f)} | ({"scor_min": VEHICLE_SCORE} if vpool is not None else {})
+        sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: own}
+        acfg = {**acfg, "scor": sc_c}
+    if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
+        acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}
+    kw = dict(liquidity=search.get("cerere", "medie"), category=name, query=search.get("q") or name)
+    an = (ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, **kw) if vpool is not None else
+          with_history(lst, idt, comps, ad, acfg, **kw))
+    run["analyses"] += 1
+    if not an.profit:
+        if DBX:
+            DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, None, None,
+                              rscoring.merge(cfg.get("scor"))["versiune"], reasons=an.blockers or [])
+        return None
+    tier = None
+    if vpool is None:
+        grade_deal(an, lst, ad, acfg, demand=search.get("cerere", "medie"))
+        tier = tier_of(an, cfg)
+    elif an.passed or second_tier_ok(an, cfg) and an.estimate.used >= 4:          # trei mașini nu fac o piață
+        d = vehicle_grade(an, lst, ad, cfg, "" if an.passed else "verificat")
+        tier = "" if d.grade in ("A", "B") else "verificat"
+    aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"],
+                            reasons=None if tier is not None or not an.deal else (an.deal.need or an.score.motive_respins or ["scor mic"]), deal=an.deal, fp=idt.fingerprint if vpool is None else "") if DBX else None
+    if tier is None:
+        return None
+    text = ranalyze.alert_text(lst, an, search_name=name + (f" · {grp}" if grp else ""),
+                               marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source),
+                               price_drop=drops.get(ad["url"]), fmt=fmt,
+                               car=vehicle.label(ad) if vpool is not None else "", cars={x["url"]: x["car"] for x in comps if x.get("car")})
+    cb = compare_block(lst, an)
+    text += ("\n\n" + cb) if cb else ""
+    if tier:
+        text = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini comparabile' if vpool is not None else 'produse identice'}, încredere "
+                f"{an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text)
+    meta = {**alert_item(lst, an, name, aid, cfg, tier=tier)[3], "old": drops.get(ad["url"]), "dem": dem_icon}
+    return RANK.get(an.deal.grade, 0) + an.deal.score * 100 + an.profit.profit_net / 100, name, text, meta
+
+
 def scan_once(cfg, st):
     cfg = eff_cfg(cfg, st)
     defaults = cfg.get("defaults", {})
@@ -4096,41 +4211,8 @@ def scan_once(cfg, st):
         fresh = [a for a in ads if a["url"] not in seen]
         if search["kind"] == "deal":
             fresh += [a for a in ads if a["url"] in drops]   # reevaluăm anunțurile cu preț scăzut
-        by_year = search.get("group_by_year")
-        variants = [str(v).lower() for v in search.get("variants", [])]
-        grouped = bool(by_year or variants)
-
-        def group_of(a):
-            t = a["title"].lower()
-            var = next((v for v in variants if re.search(r"\b" + re.escape(v) + r"\b", t)), "standard") if variants else ""
-            yr = a.get("year", "") if by_year else ""
-            if by_year and not yr:
-                return None
-            return (yr + " " + var).strip()
-
-        vpool = (vehicle_pool(name, [a for a in ads if not is_junk(a, search, defaults, False)])
-                 if search.get("autovit") or search.get("group_by_year") else None)
-        pool = hist + [a["price"] for a in ads if not is_junk(a, search, defaults, False)]
-        median = robust_median(pool) if len(pool) >= 6 else None
-        ymed = {}
-        if grouped:
-            gh = st["prices"].setdefault(key + "|grupe", {})
-            for a in ads:
-                g = group_of(a)
-                if g and not is_junk(a, search, defaults, False) and a["url"] not in seen:
-                    gh[g] = (gh.get(g, []) + [a["price"]])[-60:]
-            cur = {}
-            for a in ads:
-                g = group_of(a)
-                if g and not is_junk(a, search, defaults, False) and a["url"] in seen:
-                    cur.setdefault(g, []).append(a["price"])  # anunțuri deja văzute, încă active
-            ymed = {g: robust_median(gh.get(g, []) + cur.get(g, []))
-                    for g in set(gh) | set(cur) if len(gh.get(g, []) + cur.get(g, [])) >= 5}
-        if search.get("ref"):
-            # căutare-țintă cu preț plafonat (E2): pagina are doar prețuri mici, deci referința e mediana pieței
-            # măsurată separat, iar comparabilele vin doar din căutarea dedicată modelului (necapată)
-            median, grouped, ymed = float(search["ref"]), False, {}
-        dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
+        mk = search_market(st, search, name, key, ads, seen, hist, defaults)
+        median = mk["median"]
         pct = float(search.get("deal_pct", pct_global)) + float(s.get("pct_adj", {}).get(name, 0))
         log(f"[{pub(name)}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
         new_alerts = 0
@@ -4163,78 +4245,10 @@ def scan_once(cfg, st):
                 alerts += 1
                 send(st, f"⚡ Vânzare urgentă\n{ad['title']}\n💰 {fmt(ad['price'])} lei\n{loc}{ad['url']}", topic=topics.of("", ad["title"]))
                 continue
-            grp = group_of(ad) if grouped else ""
-            ref = ymed.get(grp) if grouped else median
-            if not ref:
-                continue
-            below = (ref - ad["price"]) / ref * 100
-            if below < min(pct, 50) or below >= float(search.get("max_below", 85)):
-                continue  # peste 85% sub piață e de obicei eroare de preț, piese sau țeapă
-            lst = normalize(ad, name)
-            if not lst or (DBX and DBX.already_alerted(lst.id, lst.price)):
-                continue
-            if ad.get("dup_of") and DBX and DBX.already_alerted(ad["dup_of"], lst.price):
-                continue   # același produs repostat cu alt link
-            comps = [] if search.get("ref") else [
-                {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source,
-                 "year": x.get("year", ""), "state": x.get("state", ""), "facts": x.get("facts", "")}
-                for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
-            idt = rident.identify(lst.full)
-            if idt.broken or (vpool is None and not idt.identifiable):
-                if DBX:   # respins înainte de preț, cu motiv vizibil în /dashboard (audit M3)
-                    DBX.save_analysis(lst.id, name, name, lst.price, ranalyze.pricing.MarketEstimate(), None, None,
-                                      rscoring.merge(cfg.get("scor"))["versiune"],
-                                      reasons=["produs stricat sau pentru piese" if idt.broken else "produs neidentificabil (fără marcă și model)"])
-                continue
-            # comparabile dintr-o căutare dedicată modelului (audit H1), cache 3 zile
-            if vpool is not None:                 # mașini Autovit: după an, km, combustibil, putere, nu după titlu
-                have = {x["url"] for x in vpool}
-                comps = vehicle_comps(ad, vpool + [x for x in car_market(cfg, name, ad, dedicated) if x["url"] not in have])
-            else:
-                if idt.query and dedicated["left"] > 0:
-                    comps += model_comparables(cfg, idt.query, dedicated)
-                comps = same_age(ad, comps, strict=bool(by_year))
-            acfg = cfg
-            if search.get("min_profit") or search.get("min_roi"):   # praguri proprii căutării (ex. mașini)
-                sc_c = dict(cfg.get("scor") or {})
-                own = {k: float(search[f]) for f, k in (("min_profit", "profit_net_min"), ("min_roi", "roi_min")) if search.get(f)} | ({"scor_min": VEHICLE_SCORE} if vpool is not None else {})
-                sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: own}
-                acfg = {**acfg, "scor": sc_c}
-            if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
-                acfg = {**acfg, "profit": {**(acfg.get("profit") or {}), "curier": 0}}
-            kw = dict(liquidity=search.get("cerere", "medie"), category=name, query=search.get("q") or name)
-            an = (ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, **kw) if vpool is not None else
-                  with_history(lst, idt, comps, ad, acfg, **kw))
-            run["analyses"] += 1
-            if not an.profit:
-                if DBX:
-                    DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, None, None,
-                                      rscoring.merge(cfg.get("scor"))["versiune"], reasons=an.blockers or [])
-                continue
-            tier = None
-            if vpool is None:
-                grade_deal(an, lst, ad, acfg, demand=search.get("cerere", "medie"))
-                tier = tier_of(an, cfg)
-            elif an.passed or second_tier_ok(an, cfg) and an.estimate.used >= 4:          # trei mașini nu fac o piață
-                d = vehicle_grade(an, lst, ad, cfg, "" if an.passed else "verificat")
-                tier = "" if d.grade in ("A", "B") else "verificat"
-            aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"],
-                                    reasons=None if tier is not None or not an.deal else (an.deal.need or an.score.motive_respins or ["scor mic"]), deal=an.deal, fp=idt.fingerprint if vpool is None else "") if DBX else None
-            if tier is None:
-                continue
-            text = ranalyze.alert_text(lst, an, search_name=name + (f" · {grp}" if grp else ""),
-                                       marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source),
-                                       price_drop=drops.get(ad["url"]), fmt=fmt,
-                                       car=vehicle.label(ad) if vpool is not None else "", cars={x["url"]: x["car"] for x in comps if x.get("car")})
-            cb = compare_block(lst, an)
-            text += ("\n\n" + cb) if cb else ""
-            if tier:
-                text = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini comparabile' if vpool is not None else 'produse identice'}, încredere "
-                        f"{an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text)
-            meta = {**alert_item(lst, an, name, aid, cfg, tier=tier)[3], "old": drops.get(ad["url"]), "dem": dem_icon}
-            deal_queue.append((RANK.get(an.deal.grade, 0) + an.deal.score * 100 + an.profit.profit_net / 100, name, text, meta))
-            if an.deal.grade == "A":
-                deal_queue = dispatch(st, cfg, deal_queue, ctx)
+            if item := judge_ad(cfg, search, name, ad, ads, mk, pct, defaults, dedicated, drops, run):
+                deal_queue.append(item)
+                if item[3].get("g") == "A":
+                    deal_queue = dispatch(st, cfg, deal_queue, ctx)
         time.sleep(random.uniform(1.5, 2.5))
     for part, fn in (("Mașini", wide_cars), ("Moto", wide_motos), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated, lambda q: dispatch(s_, c, q, ctx))), ("De reparat", lambda c, s_: repair_searches(c, s_, dedicated))):
         deal_queue = dispatch(st, cfg, deal_queue + (safe(part, fn, cfg, st) or []), ctx)
