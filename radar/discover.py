@@ -5,7 +5,7 @@ De unde află de ele:
 2. programele 2Performant la care nu ești înscris (acolo există și feed oficial);
 3. lista de mână `radar/surse.txt`, adunată din cercetare.
 
-La fiecare site, cel mult 9 cereri, cu pauze și cu numele botului: robots.txt, prima pagină, termenii, sitemap-ul, două pagini de produs.
+La fiecare site, cel mult 10 cereri, cu pauze și cu numele botului: robots.txt, prima pagină, termenii, sitemap-ul, trei pagini de produs.
 Se oprește la 401/403/429 și la verificările anti-robot. „Nu am găsit o interdicție” nu înseamnă „am voie”: propunerea spune ce am citit, iar hotărârea e a ta."""
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def examine(domain: str, session=requests, sleep=time.sleep) -> dict:
                     return x
         d = crawler.discover(domain, session, sleep, max_maps=3)
         x["pages"] = len(d["urls"])
-        for u, _ in [q for q in d["urls"] if not crawler.NOT_PRODUCT.search(urlsplit(q[0]).path)][:2] or d["urls"][:2]:
+        for u in sample([u for u, _ in d["urls"]]):
             sleep(pause)
             code, h = crawler.get(u, domain, session)
             if p := crawler.product(h) if code == 200 else None:
@@ -114,6 +114,14 @@ def examine(domain: str, session=requests, sleep=time.sleep) -> dict:
     except (requests.RequestException, ValueError, zlib.error) as e:
         x["why"] = x.get("why") or (str(e)[:90] if isinstance(e, ValueError) and not isinstance(e, requests.RequestException) else type(e).__name__)
     return x
+
+
+def sample(urls: list, n=3) -> list:
+    """Câteva pagini care par de produs: nu cele mai noi (adesea articole), ci din toată lista, cu „produs” în adresă sau cu nume lung."""
+    good = [u for u in urls if not crawler.NOT_PRODUCT.search(urlsplit(u).path)] or urls
+    good.sort(key=lambda u: (not re.search(r"/(?:produs|product|produkt|prodotto|producto|p|pd)[/s-]|-\d{3,}", u, re.I), -min(60, len(urlsplit(u).path))))
+    good = good[:max(n, len(good) // 2)]
+    return list(dict.fromkeys(good[len(good) * k // n] for k in range(n))) if good else []
 
 
 def rate(row: dict, x: dict) -> int:

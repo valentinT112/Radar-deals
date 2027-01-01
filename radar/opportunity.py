@@ -8,7 +8,7 @@ import statistics
 import time
 from collections import defaultdict
 
-from . import catalog, identify as ident, survey, topics
+from . import catalog, geo, identify as ident, survey, topics
 from .details import full
 from .models import norm_text
 from .names import pretty
@@ -25,8 +25,16 @@ def money(buy: float, resale_median: float) -> float:
     return resale - buy - 0.05 * resale - 0.03 * resale - 35
 
 
-def item(kind, title, evidence, *, profit=None, capital=None, risk="", effort="mic", advice="", score=0.0, n=0) -> dict:
-    return {"kind": kind, "title": title, "evidence": evidence, "profit": profit, "capital": capital, "risk": risk, "effort": effort, "advice": advice, "score": round(score, 2), "n": n}
+def item(kind, title, evidence, *, profit=None, capital=None, risk="", effort="mic", advice="", score=0.0, n=0, buy="OLX, în toată țara", sell="OLX, cu livrare", rivals="", links=()) -> dict:
+    """O oportunitate, mereu cu aceleași părți: ce e, dovada, de unde cumperi, unde vinzi, capital, câștig, randament, risc, concurență, dificultate, recomandare."""
+    return {"kind": kind, "title": title, "evidence": evidence, "profit": profit, "capital": capital, "roi": round(100 * profit / capital) if profit and capital else None, "risk": risk, "effort": effort, "advice": advice,
+            "score": round(score, 2), "n": n, "buy": buy, "sell": sell, "rivals": rivals, "links": list(links)}
+
+
+def crowd(db, fp: str) -> str:
+    """Concurența: câți mai vând același produs acum și câți apar pe săptămână."""
+    r = db.c.execute("SELECT active, fresh FROM product_flow WHERE fp=?", (fp,)).fetchone() if fp else None
+    return "" if not r else f"{'mică' if r['active'] < 8 else 'medie' if r['active'] < 30 else 'mare'}: {r['active']} {'de ' if r['active'] >= 20 else ''}anunțuri la fel" + (f", ~{r['fresh']:.0f} noi pe săptămână" if r["fresh"] >= 1 else "")
 
 
 def frequent(db, days=21, now=None) -> list:
@@ -46,7 +54,7 @@ def frequent(db, days=21, now=None) -> list:
         seen = [r["alive"] for r in v if r["alive"] is not None]
         gone = f", {sum(a == 0 for a in seen)} din {len(seen)} verificate au dispărut repede" if seen else ""
         sp = survey.speed(db, fp, now=now)
-        out.append(item("sub piață des", label(db, fp, v[0]["title"]), f"{len(v)} oferte bune în {days} zile{gone}" + (f"; jumătate din anunțuri dispar în ~{sp['days']:.0f} zile" if sp else ""), profit=net, capital=buy, risk="merg repede: contează cine sună primul", advice="ține banii pregătiți și sună imediat ce vine alerta", score=net * len(v) / 100, n=len(v)))
+        out.append(item("sub piață des", label(db, fp, v[0]["title"]), f"{len(v)} oferte bune în {days} zile{gone}" + (f"; jumătate din anunțuri dispar în ~{sp['days']:.0f} zile" if sp else ""), profit=net, capital=buy, risk="merg repede: contează cine sună primul", advice="ține banii pregătiți și sună imediat ce vine alerta", score=net * len(v) / 100, n=len(v), rivals=crowd(db, fp)))
     return sorted(out, key=lambda x: -x["score"])
 
 
@@ -67,7 +75,7 @@ def fast(db, now=None, need=8, max_days=9) -> list:
         if net < 60:
             continue
         out.append(item("rotație rapidă", label(db, fp), f"din {sp['n']} anunțuri urmărite, jumătate au dispărut în ~{sp['days']:.0f} zile; se cere {p['med']:.0f} lei, sfertul ieftin sub {p['p25']:.0f} lei", profit=net, capital=p["p25"] * 0.9, risk="câștig mic pe bucată: o singură problemă ascunsă îl poate mânca",
-                        advice=f"negociază anunțurile de sub {p['p25']:.0f} lei spre {p['p25'] * 0.9:.0f} lei", score=net / max(2, sp["days"]), n=sp["n"]))
+                        advice=f"negociază anunțurile de sub {p['p25']:.0f} lei spre {p['p25'] * 0.9:.0f} lei", score=net / max(2, sp["days"]), n=sp["n"], rivals=crowd(db, fp)))
     return sorted(out, key=lambda x: -x["score"])
 
 
@@ -82,13 +90,15 @@ def region(location: str) -> str:
 
 def regional(db, now=None, days=30, here=5, rest=10, gap=12) -> list:
     """Același produs, cerut mai ieftin într-o zonă decât în restul țării."""
-    now, g = int(now or time.time()), defaultdict(lambda: defaultdict(list))
-    for r in db.c.execute("SELECT title, last_price, location, condition, facts FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=200 AND location<>''", (now - days * DAY,)):
+    now, g, here_now = int(now or time.time()), defaultdict(lambda: defaultdict(list)), defaultdict(list)
+    for r in db.c.execute("SELECT title, last_price, location, condition, facts, url, last_seen FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=200 AND location<>''", (now - days * DAY,)):
         if zone := region(r["location"]):
             idt = ident.identify(full(r["title"] or "", r["facts"]))
             fp = "" if idt.broken or idt.high_risk or ident.vehicle(r["title"] or "", idt) else idt.fingerprint
             if fp and (r["condition"] or "folosit") == "folosit":
                 g[fp][zone].append(r["last_price"])
+                if r["last_seen"] >= now - 2 * DAY:
+                    here_now[fp, zone].append((r["last_price"], r["url"]))
     out = []
     for fp, zones in g.items():
         for z, p in zones.items():
@@ -99,7 +109,11 @@ def regional(db, now=None, days=30, here=5, rest=10, gap=12) -> list:
             a, b = statistics.median(p), statistics.median(other)
             net = money(a, b)
             if (1 - a / b) * 100 >= gap and net >= 80:
-                out.append(item("diferență între zone", f"{label(db, fp)} din {z}", f"acolo se cere {a:.0f} lei (din {len(p)} anunțuri), în restul orașelor {b:.0f} lei (din {len(other)})", profit=net, capital=a, risk="trebuie curier cu verificare la livrare; puține anunțuri comparate", effort="mediu", advice="cumpără doar cu livrare cu verificarea coletului", score=net * min(1, len(p) / 10) / 50, n=len(p) + len(other)))
+                km, dear = geo.distance_km(z.split(" și ")[0]), max(((statistics.median(catalog.clean(v)), k) for k, v in zones.items() if k != z and len(catalog.clean(v)) >= here), default=None)
+                out.append(item("diferență între zone", f"{label(db, fp)} din {z}", f"acolo se cere {a:.0f} lei (din {len(p)} anunțuri), în restul orașelor {b:.0f} lei (din {len(other)})", profit=net, capital=a,
+                                risk="puține anunțuri comparate; cere curier cu verificare la livrare", effort="mediu", advice=f"cumpără cu livrare și verificarea coletului; pornește de la cele sub {a:.0f} lei", score=net * min(1, len(p) / 10) / 50, n=len(p) + len(other),
+                                buy=f"OLX {z}" + (f", ~{km} km de tine" if km else ""), sell=f"OLX {dear[1]}, unde se cere {dear[0]:.0f} lei" if dear and dear[0] > b else "OLX, cu livrare în toată țara", rivals=crowd(db, fp),
+                                links=[u for x, u in sorted(here_now[fp, z]) if x <= a][:3]))
     return sorted(out, key=lambda x: -x["score"])
 
 
@@ -114,6 +128,26 @@ def moving(db, now=None, days=21, step=8) -> list:
         h = catalog.history(db, fp, days=days, now=now)
         up = t > 0
         out.append(item("preț în creștere" if up else "preț în scădere", label(db, fp), f"prețul cerut {'a crescut' if up else 'a scăzut'} cu {abs(t):.0f}% în {over} zile ({a} → {b} lei, {h[-1][1]} anunțuri)", capital=h[-1][2], risk="o parte din mișcare poate veni din alte anunțuri, nu din piață", advice="merită căutat activ" if up else "nu ține pe stoc; cumpără doar mult sub piață", score=abs(t) / 10 * min(1, h[-1][1] / 15), n=h[-1][1]))
+    return sorted(out, key=lambda x: -x["score"])
+
+
+def broken(db, days=21, now=None, need=3) -> list:
+    """Produse care se vând defecte mult sub cele funcționale: locul rămas pentru piese, muncă și câștig. Costul reparației nu îl știm, deci nu scriem un câștig."""
+    from . import repair
+    now, g = int(now or time.time()), defaultdict(list)
+    good = {r["fp"]: (r["med"], r["n"]) for r in db.c.execute("SELECT fp, med, n FROM product_prices WHERE state='folosit' AND n>=6 AND day>=? GROUP BY fp HAVING day=MAX(day)", (catalog.day(now) - 3,))}
+    for r in db.c.execute("SELECT title, last_price, facts, url, last_seen, condition FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=100", (now - days * DAY,)):
+        idt = ident.identify(full(r["title"] or "", r["facts"]))
+        if idt.fingerprint in good and idt.broken and repair.worth(r["last_price"], 0.855 * good[idt.fingerprint][0], 0.855 * good[idt.fingerprint][0] - r["last_price"]):
+            g[idt.fingerprint].append((r["last_price"], r["url"] if r["last_seen"] >= now - 2 * DAY else ""))
+    out = []
+    for fp, v in g.items():
+        if len(v) < need:
+            continue
+        ask, (med, n) = statistics.median(p for p, _ in v), good[fp]
+        room = 0.855 * med - ask                                            # revânzare cu 10% sub prețul cerut, minus rezerva de 5%
+        out.append(item("reparații", label(db, fp), f"{len(v)} defecte în {days} zile, cerute pe la {ask:.0f} lei; unul bun se cere {med:.0f} lei (din {n})", capital=ask, risk="defectul poate fi altul decât scrie; prețul piesei se află înainte", effort="mare",
+                        advice=f"merită dacă piesa și munca te costă sub {room * 0.6:.0f} lei: din cei ~{room:.0f} lei rămași îți trebuie și câștigul", score=room * len(v) / 150, n=len(v), sell="OLX, reparat și spus cinstit", rivals=crowd(db, fp), links=[u for _, u in sorted(v) if u][:3]))
     return sorted(out, key=lambda x: -x["score"])
 
 
@@ -141,15 +175,23 @@ def season(now=None) -> list:
 
 def regions(db, now=None, hours=14) -> list:
     """Comparația pe zone recitește toate anunțurile (~25 s), deci o păstrăm: comenzile și tabloul răspund imediat."""
-    got = db.cache_get("regiuni", hours * 3600, now)
+    got = db.cache_get("regiuni3", hours * 3600, now)
     if got is None:
-        db.cache_put("regiuni", got := regional(db, now=now)[:30], now)
+        db.cache_put("regiuni3", got := regional(db, now=now)[:30], now)
+    return got
+
+
+def repairs(db, now=None, hours=14) -> list:
+    """La fel ca zonele: recitește toate anunțurile, deci se ține o jumătate de zi."""
+    got = db.cache_get("reparatii", hours * 3600, now)
+    if got is None:
+        db.cache_put("reparatii", got := broken(db, now=now)[:20], now)
     return got
 
 
 def report(db, now=None, limit=6, auctions=()) -> list:
     """Cele mai bune oportunități din fiecare fel, ca raportul să nu fie despre un singur lucru."""
-    groups = [f(db, now=now) for f in (frequent, fast, regions, moving, categories)] + [list(auctions), season(now)]
+    groups = [f(db, now=now) for f in (frequent, fast, regions, repairs, moving, categories)] + [list(auctions), season(now)]
     out, k = [], 0
     while len(out) < limit and any(len(g) > k for g in groups):
         out += [g[k] for g in groups if len(g) > k]
@@ -161,9 +203,11 @@ def text(items: list, fmt) -> str:
     """Raportul pentru Telegram."""
     if not items:
         return "Încă nu am destule date ca să văd tipare. Raportul se umple după câteva zile de măsurători."
-    icon = {"sub piață des": "🎯", "rotație rapidă": "⚡", "diferență între zone": "🗺", "preț în creștere": "📈", "preț în scădere": "📉", "categorie": "📦", "licitații": "🏛", "sezon": "📅"}
+    icon = {"sub piață des": "🎯", "rotație rapidă": "⚡", "diferență între zone": "🗺", "preț în creștere": "📈", "preț în scădere": "📉", "categorie": "📦", "licitații": "🏛", "sezon": "📅", "reparații": "🔧"}
     out = []
     for i, x in enumerate(items, 1):
-        nums = " · ".join(([f"câștig posibil ~{fmt(x['profit'])} lei"] if x["profit"] else []) + ([f"capital ~{fmt(x['capital'])} lei"] if x["capital"] else []) + [f"efort {x['effort']}"])
-        out.append(f"{i}. {icon.get(x['kind'], '💡')} {x['title']} ({x['kind']})\n   Dovezi: {x['evidence']}\n   {nums}\n   ⚠️ {x['risk']}\n   👉 {x['advice']}")
+        nums = " · ".join(([f"câștig posibil ~{fmt(x['profit'])} lei"] if x["profit"] else []) + ([f"capital ~{fmt(x['capital'])} lei"] if x["capital"] else []) + ([f"randament {x['roi']}%"] if x.get("roi") else []) + [f"dificultate {x['effort']}"])
+        where = f"\n   🛒 {x['buy']} → 🏷 {x['sell']}" if x.get("buy") and x["kind"] not in ("sezon", "categorie") else ""
+        out.append(f"{i}. {icon.get(x['kind'], '💡')} {x['title']} ({x['kind']})\n   Dovezi: {x['evidence']}{where}\n   {nums}" + (f"\n   👥 Concurență {x['rivals']}" if x.get("rivals") else "") + f"\n   ⚠️ {x['risk']}\n   👉 {x['advice']}"
+                   + "".join(f"\n   {u}" for u in x.get("links", [])[:2]))
     return "\n\n".join(out)

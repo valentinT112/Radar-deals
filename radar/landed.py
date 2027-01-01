@@ -17,6 +17,10 @@ DUTY = {"telefon": 0, "laptop": 0, "consola": 0, "scule": 2.7, "bicicleta": 14, 
 COURIER_CUSTOMS = 60                             # lei, ce cere curierul pentru vămuire: estimare
 CAR = (("transport pe platformă", 600, "EUR"), ("RAR (identificare, autenticitate, CIV)", 770, "RON"), ("certificat și plăcuțe", 116, "RON"), ("ITP", 150, "RON"), ("asigurare și traduceri", 500, "RON"))
 
+EXPORT_SHIP = {"mic": 20, "mediu": 30, "mare": 80}      # euro, colet asigurat din România în UE: estimare
+EXPORT_FEE = 12.0                                # %, comisionul platformei de acolo: estimare, diferă mult de la un cont la altul
+HOLD = 1.0                                       # % pe lună: cât „costă” banii blocați în marfă (ipoteză; câștigul tău de la alte oferte poate fi mai mare)
+
 
 @dataclass
 class Landed:
@@ -80,6 +84,29 @@ def compute(price: float, cur: str, land: str, rates: dict, *, kind="magazin", s
     if kind == "particular" and land != "RO":
         out.notes.append("particular din altă țară: plătește doar cu o metodă care protejează cumpărătorul")
     return out
+
+
+def hold(x: Landed, days, pct=HOLD, store=0.0):
+    """Costul timpului: banii care stau în marfă și, dacă plătești undeva, depozitarea. Zilele vin din viteza măsurată a categoriei."""
+    if days and days < 400:
+        x.add(f"bani blocați ~{days:.0f} zile ({pct:g}% pe lună)", x.total * pct / 100 * days / 30, True)
+        x.add("depozitare", store * days / 30, True)
+    return x
+
+
+def export(price_ro: float, sell: float, cur: str, land: str, rates: dict, *, size="mic", fee_pct=EXPORT_FEE, ship=None, fx_pct=1.5, return_pct=5.0, days=None) -> tuple:
+    """Cumperi aici, vinzi acolo: (costurile, câștigul net în lei). `sell` e prețul cu care vinzi în țara aceea, în moneda ei."""
+    eur, got = rates["EUR"], sell * rates[cur]
+    x = Landed(land, round(price_ro, 2))
+    x.add(f"transport până în {land}", (ship if ship is not None else EXPORT_SHIP[size]) * eur, ship is None)
+    x.add(f"comisionul platformei ({fee_pct:g}%)", got * fee_pct / 100, True)
+    x.add(f"schimb valutar ({fx_pct:g}%)", got * fx_pct / 100, True)
+    x.add(f"rezervă pentru retur și pierderi ({return_pct:g}%)", got * return_pct / 100, True)
+    hold(x, days)
+    x.notes.append("peste 30 de vânzări sau 2.000 € pe an, platformele te raportează la ANAF; dacă vinzi des îți trebuie PFA sau firmă")
+    if land not in VAT:
+        x.notes.append("în afara UE cumpărătorul plătește TVA și taxe la primire: spune-i înainte")
+    return x, round(got - x.total, 2)
 
 
 def explain(x: Landed, fmt) -> str:

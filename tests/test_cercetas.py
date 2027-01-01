@@ -50,7 +50,7 @@ def db():
 def test_a_readable_shop_is_recognised_with_few_requests():
     x, w = look(site("magazin.ro"))
     assert x["status"] == D.READY and x["ean"] and x["currency"] == "RON" and x["rss"] and x["terms"].endswith("/termeni-si-conditii")
-    assert x["hints"][:2] == ["second-hand", "resigilate"] and len(w.asked) <= 9 and w.asked[0].endswith("/robots.txt")
+    assert x["hints"][:2] == ["second-hand", "resigilate"] and len(w.asked) <= 10 and w.asked[0].endswith("/robots.txt")
 
 
 @pytest.mark.parametrize("says, want", [

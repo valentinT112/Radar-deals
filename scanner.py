@@ -145,6 +145,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /anunt 3 – anunț pentru produsul nr. 3 din jurnal, cu profitul
 /palet 5200 + lista de produse (sau fișier CSV cu legenda „/palet 5200”)
 /aduc 300 eur germania iphone 14 128gb – cât te costă până la tine, cu TVA, vamă și transport
+/trimit 1200 300 eur germania iphone 14 – invers: cumperi aici, vinzi acolo, cu toate costurile
 
 📒 BANII TĂI
 /cumparat 2500 iPhone 15 Pro · /cost 1 45 drum · /vandut 1 3100 · /pierdut 1
@@ -2490,6 +2491,8 @@ def handle_command(st, cfg, text):
         return simulate_text(st, args)
     if cmd == "/aduc":
         return bring_cmd(st, cfg, args)
+    if cmd == "/trimit":
+        return send_cmd(st, args)
     if cmd == "/evolutie":
         return reports.evolution(DBX, rident.identify(" ".join(args)), fmt) if DBX and args else "Scrie așa: /evolutie iphone 13 128gb"
     if cmd == "/subevaluate":
@@ -2771,6 +2774,7 @@ def product_step(st, n=12):
         k = catalog.update(DBX)
         DBX.cache_put("catalog_zi", today())
         safe("Diferențe pe zone", opportunity.regions, DBX, None, 0)     # o dată pe zi, ca /oportunitati și tabloul să răspundă imediat
+        safe("Reparații rentabile", opportunity.repairs, DBX, None, 0)
         log(f"Catalog: {k} produse cu preț notat azi ({time.time() - t0:.0f} s).")
     done = gone = 0
     for i, x in enumerate(survey.pick(DBX, n)):
@@ -4444,6 +4448,8 @@ def bring_cmd(st, cfg, args) -> str:
     idt = rident.identify(title)
     fam = "telefon" if idt.brand in rident.PHONES else ""
     x = landed.compute(price, cur, land, rates, kind=kind, fee_pct=fee, family=fam)
+    if p := resale.pace(DBX, topics.of("", title), idt.fingerprint) if kind != "masina" else None:
+        landed.hold(x, 7 + resale.days_until(0.5, resale.ASKED, p["x"], True))       # o săptămână pe drum, apoi cât stă la vânzare
     text = landed.explain(x, fmt)
     if kind != "masina" and idt.identifiable and DBX:
         lst = normalize({"url": "https://aduc.local/x", "title": title, "price": x.total, "location": "", "state": compare.state_of(title, "") or "nou"}, "Europa")
@@ -4456,6 +4462,28 @@ def bring_cmd(st, cfg, args) -> str:
         else:
             text += "\n\nNu am destule anunțuri identice pe OLX ca să spun la cât se vinde aici."
     return text + f"\n\nReguli de TVA și vamă verificate la {landed.CHECKED}. Dacă vinzi des ca să câștigi, ai nevoie de PFA sau firmă: întreabă un contabil."
+
+
+def send_cmd(st, args) -> str:
+    """/trimit 1200 300 eur germania iphone 14 128gb: cumperi aici cu 1.200 de lei, vinzi acolo cu 300 €."""
+    how = ("Scrie așa:\n/trimit 1200 300 eur germania iphone 14 128gb\n(1200 = cu cât cumperi aici, în lei; 300 eur = cu cât vinzi acolo)\n"
+           "Comisionul platformei îl socotesc 12%. Dacă știi altul, pune-l după țară: /trimit 1200 300 eur germania 5% iphone 14 128gb")
+    buy, _ = arbitrage.money(args[0]) if args else (None, "")
+    sell, _ = arbitrage.money(args[1]) if len(args) > 1 else (None, "")
+    cur, land, rates = args[2].upper().replace("€", "EUR") if len(args) > 2 else "", landed.country(args[3]) if len(args) > 3 else "", currency_rates(st)
+    if not buy or not sell or cur not in rates or not land or land == "RO":
+        return how
+    rest, fee = list(args[4:]), landed.EXPORT_FEE
+    if rest and re.fullmatch(r"\d{1,2}(?:[.,]\d)?%", rest[0]):
+        fee, rest = float(rest[0].rstrip("%").replace(",", ".")), rest[1:]
+    title = " ".join(rest)
+    x, net = landed.export(buy, sell, cur, land, rates, fee_pct=fee)
+    out = [f"📤 Cumperi aici, vinzi în {land}" + (f": {title}" if title else ""), f"Încasezi {fmt(sell * rates[cur])} lei ({sell:g} {cur})", "", landed.explain(x, fmt).replace("Preț acolo", "Cumperi cu"), "",
+           f"📈 Îți rămân {'+' if net > 0 else '−' if net < 0 else ''}{fmt(abs(net))} lei ({net / x.total:.0%} din banii puși)" + ("" if net > 0 else "\n⛔ Nu merită la prețurile astea.")]
+    idt = rident.identify(title)
+    if DBX and idt.identifiable and (here := stock_price(title)):
+        out.append(f"🏠 Aici se cere ~{fmt(here['cerut'])} lei pe el ({here['n']} anunțuri): dacă îl vinzi în țară, scapi de transport și de retururi din afară.")
+    return "\n".join(out) + "\n\nTransportul, comisionul și rezerva sunt estimări. Prețul de acolo îl dai tu: nu am o sursă legală cu prețuri second-hand din alte țări."
 
 
 def scan_executari(cfg, st, pages=8, show=5):
