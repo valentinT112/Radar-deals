@@ -146,6 +146,7 @@ class Identity:
     tier: int = 0                                # clasa procesorului: 3, 5, 7, 9
     specs: dict = field(default_factory=dict)    # laptop: generația procesorului și placa video
     pack: str = ""                               # cărucior: 3in1, 2in1 sau sport
+    glass: tuple = ()                            # aparat foto vândut cu obiectiv: ({distanța focală: diafragma}, câte obiective)
     vague: str = ""                              # de ce numele nu ajunge ca să știm exact ce produs e
     choices: bool = False                        # „128/256/512 GB” la un singur preț: nu poate fi folosit ca reper de preț
 
@@ -207,6 +208,8 @@ class Identity:
             out.append("cu sau fără acumulator")
         if self.brand in CAMERAS and not self.bundle and "obiectiv" not in self.nouns and any(ILC.match(c) for c in self.codes):
             out.append("dacă are și obiectiv")
+        if self.glass and not self.glass[0]:
+            out.append("ce obiectiv are")
         if self.codes & STROLLERS:
             out += ([] if self.pack else ["ce conține setul"]) + ([] if self.year or any(c.isdigit() for c in self.codes) else ["anul sau generația"])
         if self.brand in JEWEL - {"casio"} and not any(len(c) >= 6 for c in self.codes):
@@ -249,6 +252,43 @@ class Identity:
 
     def label(self) -> str:
         return " ".join(x for x in (self.brand, self.model) if x) or "neidentificat"
+
+
+ZOOM = re.compile(r"(?<![\d.,])(\d{1,3}) ?[-–—‑:/] ?(\d{2,3})(?![\d]|[.,]\d| ?(?:mp|mpx|gb|fps|k|mii|cadre|%|lei|ron|eur|euro|zile|luni|ani|ore|min)\b)", re.I)
+PRIME = re.compile(r"(?<![\d.,])(\d{1,3}) ?mm\b", re.I)
+WIDE_OPEN = re.compile(r"^[^+\d]{0,14}?(?:f ?/? ?|1 ?: ?)?(\d(?:[.,]\d)?)\b", re.I)
+HOW_MANY = re.compile(r"\b(?:(\d|doua|trei|patru|cinci) )?(?:\w+ )?obiective\b")
+KIT_GLASS = {"18-55", "28-70", "16-50", "18-45", "15-45", "28-60"}        # obiectivele care vin de obicei în cutie cu aparatul
+
+
+def lenses(title: str) -> tuple:
+    """„Canon R7 + 18-150mm + 50mm f/1.8” → ({"18-150": None, "50": 1.8}, 2). La zoom, diafragma e doar 2.8 (luminos) sau 4 (obișnuit)."""
+    got, left = {}, title or ""
+    for m in ZOOM.finditer(left):
+        lo, hi = int(m[1]), int(m[2])
+        if 7 <= lo and 1.4 * lo <= hi <= 800:
+            f = WIDE_OPEN.match(re.sub(r"^ ?mm", "", left[m.end():m.end() + 24], flags=re.I))
+            f = float(f[1].replace(",", ".")) if f else None
+            got[f"{lo}-{hi}"] = None if f is None or not 1 <= f <= 8 else 2.8 if f <= 2.8 else 4
+    left = ZOOM.sub(" ", left)
+    for m in PRIME.finditer(left):
+        if 7 <= int(m[1]) <= 800:
+            f = WIDE_OPEN.match(left[m.end():m.end() + 16])
+            f = float(f[1].replace(",", ".")) if f else None
+            got[m[1]] = f if f and 0.9 <= f <= 8 else None
+    n = HOW_MANY.search(norm_text(title))
+    said = {"doua": 2, "trei": 3, "patru": 4, "cinci": 5}.get(n[1]) or (int(n[1]) if n[1] and n[1].isdigit() else 2) if n else 1
+    return got, max(len(got), said, 1)
+
+
+def _glass_fit(a: "Identity", b: "Identity"):
+    """Cât de sigur sunt aceleași obiective: 0 = la fel, 0.7 = nu scrie tot, None = b are altceva sau ceva în plus, deci nu e reper pentru a."""
+    if a.bundle != b.bundle or not a.glass or not b.glass:
+        return None
+    (mine, n), (his, m) = a.glass, b.glass
+    if m > n or set(his) - set(mine) and not (not mine and n == 1 and set(his) <= KIT_GLASS) or any(f and mine.get(k) and f != mine[k] for k, f in his.items()):
+        return None
+    return 0.0 if mine and set(mine) == set(his) and n == m else 0.7
 
 
 STROLLERS = {"priam", "mios", "balios", "gazelle", "coya", "melio", "talos", "eezy", "fox", "donkey", "bee", "cameleon", "butterfly", "dragonfly", "kangaroo", "buffalo", "xplory", "trailz", "scoot", "beat"}
@@ -440,8 +480,10 @@ def _brand(words: list) -> tuple:
     if "thermomix" in main:
         main = ["thermomix"] + [b for b in main if b not in ("thermomix", "vorwerk")]
     lens = next((b for b in main if b in LENS), None)
-    if lens and set(main) & CAMERAS and not FOCAL.search(t) and not re.search(r"\bobiectiv|\blens\b", t):
-        lens, main = None, [b for b in main if b not in LENS]                  # „Sony Handycam … Carl Zeiss”: obiectivul e al camerei
+    if lens and (cam := next((i for i, b in hits if b in CAMERAS), None)) is not None and cam < (at := next(i for i, b in hits if b in LENS)):
+        # „Sony Handycam … Carl Zeiss”: obiectivul e al camerei. „Sony A6400 și Sigma 30mm”: se vinde aparatul, cu tot cu obiectiv. „Sony Zeiss 35mm” rămâne obiectiv
+        if BODY.search(" ".join(words[cam + 1:at])) or not FOCAL.search(t) and not re.search(r"\bobiectiv|\blens\b", t):
+            lens, main = None, [b for b in main if b not in LENS]
     if lens:                                                 # „Tamron 28-75 pentru Sony”: marca e a obiectivului
         main = [lens]
     gear = next((b for b in main if b in PERIPH), None)
@@ -458,6 +500,7 @@ WATCH = re.compile(r"\bwatch (?:series|seria|serie|s) ?(\d{1,2})\b")      # „A
 FOCAL = re.compile(r"\b(\d{2,3})(?:\s?-\s?(\d{2,3}))?\s?mm\b")
 APERTURE = re.compile(r"\bf\s?/?\s?(\d(?:[.,]\d)?)")
 LENS = {"sigma", "tamron", "samyang", "tokina", "viltrox", "laowa", "zeiss"}
+BODY = re.compile(r"\b(?:a ?\d{1,4}[a-z]{0,2}|alpha|eos|\d{1,4}d[sx]?|d ?\d{1,4}[a-z]?|z ?(?:\d{1,2}|fc|f)|x ?[tehs] ?\d{1,2}|r\d{1,2}|m\d{1,3}|rx ?\d{1,3}|zv ?e\d+|s\d{1,2}|gh\d)\b")      # codul unui aparat foto
 PAIRED = {"black", "decker", "steam", "deck", "can", "am", "santa", "cruz", "maxi", "cosi"}
 BIKE_NOUN = re.compile(r"\b(biciclet\w*|e ?bike|mtb|fully|full ?suspens\w*|cube|haibike|scott|ktm|trek|giant|specialized|canyon|merida|orbea|cannondale|kross)\b")
 SAME_HOUSE = ({"vorwerk", "thermomix"}, {"segway", "xiaomi"}, {"piaggio", "vespa"}, {"apple", "beats"}, {"kukirin", "kugoo"})
@@ -981,7 +1024,7 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.bundle = ""                                    # „2 baterii” nu înseamnă aparat cu obiectiv
     if idt.brand in CAMERAS and any(ILC.match(x) for x in idt.codes):
         lens = re.search(r"\bobiectiv\w*\b|\blens\b|\b(?:18|16|24|28|70) ?(?:-|/)? ?(?:50|55|70|105|135|140|200)\b|\b(?:35|50|85) ?mm\b", _norm(title)) and not re.search(r"\bfara obiectiv", t)
-        idt.bundle = "kit" if lens else "corp" if re.search(r"\bbody\b|\bfara obiectiv\w*\b|\bdoar (?:corp\w*|aparatul)\b", t) else ""
+        idt.bundle = "kit" if lens or lenses(title)[0] and not re.search(r"\bfara obiectiv", t) else "corp" if re.search(r"\bbody\b|\bfara obiectiv\w*\b|\bdoar (?:corp\w*|aparatul)\b", t) else ""
         idt.codes = {x for x in idt.codes if not re.fullmatch(r"\d{2,3}|\d{2,3}mm", x)} or idt.codes
         idt.nouns -= {"obiectiv"}
     if idt.brand == "apple" and (idt.variants or len(idt.codes) > 1):
@@ -1041,6 +1084,8 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
             idt.accessory = "pachet"                       # aparat + obiectiv + blitz
     if T.extra and not idt.accessory and (MAIN_EXTRA.search(re.sub(r"\([^)]*\)", " ", T.extra)) or idt.brand in BOARD_MAKERS and not idt.system and CPU_RE.search(T.extra)):
         idt.accessory = "pachet"                           # „iPhone 11 + Apple AirPods 2”: prețul e pentru amândouă
+    if idt.bundle == "kit" and idt.brand in CAMERAS:
+        idt.glass = lenses(title)
 
 
 LOT = re.compile(r"\blot\b|^(?:vand |vind )?\d{1,3} ?x ?(?!\d)[a-z]|\b(?:doua|trei|patru|[2-9]|1\d) ?(?:buc\w*|perechi)\b|^(?:vand |vind )?(?:doua|trei|patru|cinci) |^(?:vand |vind )?[2-9] (?:ceasuri|telefoane|laptopuri|monitoare|boxe|drone|biciclete|console|placi|scaune|aspiratoare|trotinete|tablete)\b|^(?:vand |vind )?[2-9] (?!mobile|runner|series|serie|degree)[a-z]{4,}(?:uri|ere|oare|ate|ete|ori|ane|ane|use|ite)\b")
@@ -1113,8 +1158,8 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "similar", 0.4                 # fără HD07/HD16 în titlu nu știm ce generație e
     if _clash(a.net & {"4g", "5g"}, b.net & {"4g", "5g"}):
         return "different", 0.2               # Galaxy A14 4G ≠ Galaxy A14 5G
-    if (a.kinds | b.kinds) & {"ceas", "tableta"} and {a.radio, b.radio} == {"sim", "fara"}:
-        return "different", 0.2               # Watch 8 LTE ≠ Watch 8 Bluetooth; iPad cu SIM ≠ iPad doar Wi-Fi
+    if (a.kinds | b.kinds) & {"ceas", "tableta"} and (b.radio == "sim" != a.radio or a.radio == "sim" and b.radio == "fara"):
+        return "different", 0.2               # Watch 8 LTE ≠ Watch 8 Bluetooth. Unde nu scrie de SIM, prețul e al celor fără (la fel pe 19 produse); cu SIM se cere cu 14% mai mult (1.01.2027)
     unsure = 0.0                              # un detaliu care mută prețul e scris doar la unul din ei
     if a.storage and b.storage and a.storage != b.storage:
         return "different", 0.2               # 128GB ≠ 512GB
@@ -1134,9 +1179,14 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         if (ok := laptop.same(a.specs, b.specs)) is False:
             return "different", 0.15          # același model, altă generație de procesor sau altă placă video
         unsure = unsure or (0 if ok else 0.7)
+    if a.brand in CAMERAS and "kit" in (a.bundle, b.bundle):      # unde nu scrie de obiectiv, prețul e cel al corpului (0,99), iar cu obiectiv de 1,26 ori mai mare (19 modele, 1.01.2027)
+        fit = _glass_fit(a, b)
+        if fit is None:
+            return "different", 0.1
+        unsure = unsure or fit
     if {a.bundle, b.bundle} == {"corp", "kit"}:
-        return "different", 0.1               # doar corp ≠ kit cu acumulatori sau cu obiectiv
-    if a.bundle != b.bundle and (a.cordless or b.cordless or a.brand in CAMERAS):
+        return "different", 0.1               # doar corp ≠ kit cu acumulatori
+    if a.bundle != b.bundle and (a.cordless or b.cordless):
         if "corp" in (a.bundle, b.bundle) and a.brand in TOOLS:
             return "similar", 0.5             # unul e doar corpul, la celălalt nu scrie: de obicei are acumulatori
         unsure = 0.7

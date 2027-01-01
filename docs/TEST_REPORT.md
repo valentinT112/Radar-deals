@@ -18,7 +18,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1550 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1591 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
@@ -26,8 +26,8 @@ Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 
 | Categorie | Teste |
 |---|---|
 | Identificare și potrivire | 397 |
-| Regresie (greșeli găsite în anunțuri reale) | 348 |
-| Integrare (de la anunț la mesaj) | 315 |
+| Regresie (greșeli găsite în anunțuri reale) | 386 |
+| Integrare (de la anunț la mesaj) | 318 |
 | Preț de piață | 186 |
 | Contractul surselor | 169 |
 | Profit, capital, import | 92 |
@@ -230,6 +230,37 @@ Trei scanări complete cu memoria reală, fără trimitere și fără salvare. A
 | Un telefon cu 59% sub piață, de pe un cont făcut în ziua aceea | pleca „de verificat”, cu avertisment | contul de cel mult 7 zile la jumătate de preț nu mai pleacă deloc |
 | O trotinetă care merge, trimisă ca „nu funcționează” | „stopul spate nu merge” | stopul, farul, claxonul sunt defecte mărunte; rămân scrise în alertă |
 | O bicicletă de 750 lei, la 405 km, cu predare personală | după drum rămâneau −21 lei | când drumul mănâncă tot câștigul, oferta nu pleacă |
+
+### Ofertele trimise, recitite una câte una (1 ianuarie, noaptea)
+
+Cele 10 alerte plecate în prima oră și jumătate după publicarea lui 3.0, cu pagina anunțului și cu anunțurile cu care au fost comparate. Plus cele „de verificat” care așteptau la rând. Ce nu era în regulă:
+
+| Ce am găsit | Cât de des | Acum |
+|---|---|---|
+| Un Mercedes de pe OLX se compara și cu el însuși, pus de același om pe Autovit | la 288 din 5.653 de mașini judecate (5%); pe ambele site-uri sunt 1.673 de mașini cu același an, rulaj rotund, putere și preț | mașina nu se mai compară cu ea însăși și nu se mai numără de două ori; 28 din 5.653 rămân cu sub cinci comparabile |
+| Un Audi trecut în fișă 2.0 TDI, cu „2.5 TDI” în descriere | 2 din 451 de descrieri | oferta nu pleacă: am fi comparat-o cu alte mașini |
+| „Stă nevândut de 246 de zile la prețul ăsta”, deși prețul îl văzusem prima dată azi | la orice anunț vechi văzut acum prima dată | spune de când e anunțul; „la prețul ăsta” doar dacă am văzut prețul stând pe loc |
+| Un iPhone la jumătate de preț, la 450 km, „trimit doar la achitarea unui avans” | 12 din 4.439 de descrieri cer banii înainte; 17 cer doar transportul | fără predare personală nu pleacă; de la peste 80 km, la 40% sub piață, nici atât; aproape sau la preț firesc rămâne „de verificat”. Transportul plătit înainte nu se pune la socoteală |
+| Un Tissot PRX „bun”, la 1.500 din 2.500 lei, fără nicio vorbă despre acte | pe OLX sunt PRX-uri „noi” la 400–500 lei, adică copii | „de verificat”, cu factura și seria |
+
+| Un iPhone 14 Pro la 800 din 1.990 lei aștepta dimineața, iar locul lui îl lua o ofertă mai slabă, dar mai nouă | noaptea, cele „de verificat” intrate la rând stăteau toate pe loc | cele care așteaptă de cel mult 2 ore pleacă la primul loc liber |
+| Un Canon R7 „cu 47% sub piață” la 4.990 lei; nou, cu garanție, costa 4.500 | dintre cele 12 „oferte” la 676 de aparate foto, 10 comparau un corp cu seturi de două-trei obiective | fără obiectiv scris = doar corpul; cu obiectiv, doar cu aceleași obiective. Rămân 2 din 12 |
+
+Aceleași reguli, pe cele 330 de oferte trimise în ultimele opt zile (248 mai erau de citit):
+
+- 6 erau telefoane la jumătate de preț de pe conturi făcute de cel mult 7 zile, toate încă active. Acum nu mai pleacă.
+- 1 cerea banii înainte fără altă cale.
+- 11 mașini aveau între comparabile propriul anunț de pe celălalt site.
+
+La final am rejudecat cu regulile noi toate cele 110 oferte trimise în ultimele 36 de ore:
+
+| | Câte |
+|---|---|
+| Rămân ofertă (A, B, C sau „sub piață”) | 68 |
+| Dispărute între timp | 21 |
+| Oprite: calculul de acum nu mai iese (6), preț crescut (2), a doua verificare la mașini (4), risc (6), altele (3) | 21 |
+
+Cele oprite pentru risc, citite una câte una: un iPhone 17 Pro la 1.700 lei de pe un cont făcut în ziua aceea, căști „sigilate” la 800 din 1.350 lei, un avans cerut de la 450 km, un aparat de păr cu multe copii și nevândut de opt luni, o consolă la un sfert din preț. Despre a șasea, o sculă DeWalt cu doar trei anunțuri la fel, nu pot spune dacă era bună.
 
 ### Vehicule judecate prea devreme
 

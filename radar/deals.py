@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .adcheck import MONEY_FIRST
 from .identify import CONSOLES, PHONES
 
 WEIGHTS = {"profit": 20, "roi": 15, "identitate": 15, "pret": 15, "cerere": 10, "viteza": 5, "produs": 5, "vanzator": 5, "logistica": 5, "comparabile": 5}
@@ -65,9 +66,9 @@ def points(an, *, demand="medie", speed=None, seller_risk=0.0, logistics=None) -
     return {k: (round(WEIGHTS[k] * _clamp(v), 1), WEIGHTS[k]) for k, v in f.items()}
 
 
-def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, seller=None, trend=None, cfg=None, vehicle=False, score_min=0, fake=(0, ""), age=None, flex=False, road=(None, None)) -> Deal:
+def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, seller=None, trend=None, cfg=None, vehicle=False, score_min=0, fake=(0, ""), age=None, held=False, flex=False, road=(None, None)) -> Deal:
     """page: True = anunțul a fost citit, False = nu s-a putut citi, None = încă nu l-am deschis. warn: avertismente din descriere. fake: vezi radar/fakes.py.
-    age: de câte zile e pus anunțul la prețul ăsta; o ofertă bună la un produs căutat nu stă o săptămână. road: (km până la vânzător, trimite prin curier?)."""
+    age: de câte zile e pus anunțul (held: știm că tot la prețul ăsta); o ofertă bună la un produs căutat nu stă o săptămână. road: (km până la vânzător, trimite prin curier?)."""
     t = {k: {**DEFAULT[k], **((cfg or {}).get(k) or {})} for k in DEFAULT}
     seller = seller or {}
     if not an.profit or not an.score:
@@ -93,12 +94,14 @@ def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, selle
     c = [f"nu știm {g}" for g in gaps] + [w for w, on in [
         (f"doar {est.used} {'vehicule comparabile' if vehicle else 'produse identice'}", est.used < t["b"]["comparabile"]), ("prețul de piață e nesigur", low), ("nu am putut citi anunțul", page is False),
         ("numele produsului nu e complet", not vehicle and an.certainty < t["b"]["identitate"]), (f"cu {below:.0f}% sub piață, neobișnuit de ieftin" + (" pentru unul nou" if cheap < t["b"]["sub_piata_max"] else ""), below > cheap),
-        ("comparat și cu produse în altă stare", est.basis == "mixt"), ("se vinde fără manetă sau telecomandă", any(re.match("manet|controller|telecomand", m) for m in idt.missing)), ("anunțurile comparate nu spun toate ce configurație au", not vehicle and est.sure < t["b"]["comparabile"] <= est.used), (fake[1], fake[0] == 1), ("în descriere sunt lucruri de lămurit", bool(warn)), (f"stă nevândut de {round(age or 0)} zile la prețul ăsta: vezi de ce", age is not None and age >= STALE and below >= 30), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5), (f"scor sub {score_min:.0f}", d.score < score_min)] if on] + list(clash)
+        ("comparat și cu produse în altă stare", est.basis == "mixt"), ("se vinde fără manetă sau telecomandă", any(re.match("manet|controller|telecomand", m) for m in idt.missing)), ("anunțurile comparate nu spun toate ce configurație au", not vehicle and est.sure < t["b"]["comparabile"] <= est.used), (fake[1], fake[0] == 1), ("în descriere sunt lucruri de lămurit", bool(warn)), (f"stă nevândut de {round(age or 0)} zile la prețul ăsta: vezi de ce" if held else f"anunț pus acum {round(age or 0)} zile, încă nevândut: întreabă de ce și de când are prețul ăsta", age is not None and age >= STALE and below >= 30), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5), (f"scor sub {score_min:.0f}", d.score < score_min)] if on] + list(clash)
     # mai multe semne grele deodată: nu merită drumul
     bad = [x for x, on in [("neobișnuit de ieftin", below > cheap), ("dovezi puține", est.used < t["b"]["comparabile"] or est.confidence < 0.4), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5),
-                           ("produs nesigur", not vehicle and an.certainty < 0.6), (f"nevândut de peste {DEAD} de zile la un preț atât de mic", age is not None and age >= DEAD and below >= 30), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
-    if len(bad) >= 2 or seller.get("risk", 0) >= 1:
-        d.grade, d.need = "D", list(seller.get("why", [])) + bad if seller.get("risk", 0) >= 1 else bad
+                           ("produs nesigur", not vehicle and an.certainty < 0.6), (f"pus de peste {DEAD} de zile și încă nevândut, la un preț atât de mic", age is not None and age >= DEAD and below >= 30), ("se vând multe copii", fake[0] == 1), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
+    # avansul cerut de un om pe care îl poți vizita e una; de la sute de kilometri, pentru ceva la jumătate de preț, e rețeta țepei
+    trap = ["cere bani înainte, e departe și e foarte ieftin: rețeta clasică de țeapă"] if any(w.startswith(MONEY_FIRST) for w in warn) and below >= 40 and (road[0] is None or road[0] > 80) else []
+    if len(bad) >= 2 or seller.get("risk", 0) >= 1 or trap:
+        d.grade, d.need = "D", trap + (list(seller.get("why", [])) + bad if seller.get("risk", 0) >= 1 else bad)
     elif c:
         d.grade, d.need = "C", c
     else:
@@ -156,7 +159,7 @@ def sides(an, *, page=None, warn=(), clash=(), seller=None, trend=None, speed=No
                      (1, "numele nu e complet", not vehicle and not an.gaps and an.certainty < 0.7), (1, f"baterie {an.battery}%", 0 < (an.battery or 0) < 80), (1, "lipsă: " + ", ".join(idt.missing), bool(idt.missing)),
                      (1, "descrierea are semne de uzură", bool(warn)), (1, "anunțul nu s-a putut citi", page is False)),
         "vânzător": on((2, "; ".join(seller.get("why", [])), seller.get("risk", 0) >= 0.5), (1, "; ".join(seller.get("why", [])), 0 < seller.get("risk", 0) < 0.5)),
-        "tranzacție": on((2, f"cu {below:.0f}% sub piață: poate fi țeapă", below >= 50), (1, "neobișnuit de ieftin", cheap < below < 50), (1, f"nevândut de {age or 0:.0f} zile la prețul ăsta", age is not None and age >= STALE and below >= 30)),
+        "tranzacție": on((2, f"cu {below:.0f}% sub piață: poate fi țeapă", below >= 50), (1, "neobișnuit de ieftin", cheap < below < 50), (1, f"pus acum {age or 0:.0f} zile, încă nevândut", age is not None and age >= STALE and below >= 30), (2, MONEY_FIRST, any(w.startswith(MONEY_FIRST) for w in warn))),
         "drum": on((2, f"predă doar personal, la ~{km} km", ships is False and (km or 0) >= 150), (1, "predă doar personal" + (f", la ~{km} km" if km else ""), ships is False and (km or 0) < 150),
                    (2 if drum > 0.5 * net else 1, f"drumul costă cât {drum / net:.0%} din câștig", ships is not False and drum > 0.25 * net)),
         "piață": on((2, f"doar {est.used} la fel", est.used < 5), (1, f"{est.used} la fel", 5 <= est.used < 8), (2, "prețul pieței e nesigur", est.confidence < 0.4), (1, "prețurile sunt împrăștiate", 0.4 <= est.confidence < 0.6 and est.used >= 8),

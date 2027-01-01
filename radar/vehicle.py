@@ -138,23 +138,32 @@ def bring(ad: dict, c: dict) -> tuple:
     return c["price"] * math.exp(per_year * dy - per_km * dk + per_hp * dh), math.exp(-abs(dy) / 1.5 - abs(dk) / 0.7 - abs(dh) / 0.1)
 
 
+def same_car(a: dict, b: dict) -> bool:
+    """Același an și rulaj (le-a verificat cine întreabă), pe cele două site-uri, la aproape același preț. Din 1.705 astfel de perechi la kilometraj rotund (1.01.2027),
+    1.673 au și aceeași putere: vânzătorul pune anunțul și pe OLX, și pe Autovit. Altfel mașina se compară cu ea însăși."""
+    return ("autovit." in a["url"]) != ("autovit." in b["url"]) and abs(a["price"] - b["price"]) <= 0.03 * max(a["price"], b["price"])
+
+
 def market(ad: dict, pool, top=20, near=0.15) -> list:
     """Cele mai apropiate mașini de aceeași versiune (motor, putere, cutie, tracțiune), cu prețul adus la anul și kilometrii ei.
     Cel mult doi ani mai vechi și niciuna mai nouă, care poate fi altă generație. Măsurat la 1.01.2027 pe 38.627 de mașini: eroarea medie 11%
     (fără aducere 14%); din cele proaspete cu 30% sub preț au dispărut în cinci zile 11 din 57, iar din cele la prețul pieței 12 din 245."""
     if not complete(ad):
         return []
-    year, km, out, twins = num(ad["year"]), num(ad["km"]), [], set()
+    year, km, out, had, urls = num(ad["year"]), num(ad["km"]), [], {}, {ad["url"]}
     for c in pool:
         cy, ck = num(c.get("year")), num(c.get("km"))
-        if not cy or not ck or not 0 <= year - cy <= 2 or c["url"] == ad["url"] or c["url"] in twins or c.get("fuel") != ad["fuel"] and fuel(c.get("fuel")) != ad["fuel"]:
+        if not cy or not ck or not 0 <= year - cy <= 2 or c["url"] in urls or c.get("fuel") != ad["fuel"] and fuel(c.get("fuel")) != ad["fuel"]:
             continue
-        if ck == km and ck % 1000 and cy == year or (key := (cy, ck, round(c["price"], -2))) in twins or not comparable(ad, c):
+        if cy == year and ck == km and (ck % 1000 or same_car(ad, c)):
             continue                                        # aceiași kilometri la unitate: aceeași mașină, pusă și pe celălalt site
+        if any(round(c["price"], -2) == round(x["price"], -2) or same_car(x, c) for x in had.get((cy, ck), ())) or not comparable(ad, c):
+            continue
         price, close = bring(ad, c)
         if close < near:
             continue
-        twins |= {key, c["url"]}
+        had.setdefault((cy, ck), []).append(c)
+        urls.add(c["url"])
         out.append((close, {"url": c["url"], "title": c["title"], "price": round(price), "asked": c["price"], "match": 0.85, "year": str(cy), "car": label(c)}))
     out.sort(key=lambda x: -x[0])
     return [c for _, c in out[:top]]

@@ -235,14 +235,28 @@ def test_age_of_an_ad_taken_again_from_memory(bot):
     db, now = scanner.DBX, int(time.time())
     ad = cheap(url="https://www.olx.ro/d/oferta/vechi-IDvv1.html")
     lst = normalize(ad, "t")
-    assert scanner.price_age(lst, ad) is None                              # nevăzut: nu inventăm o vechime
+    assert scanner.price_age(lst, ad)["age"] is None                       # nevăzut: nu inventăm o vechime
     db.upsert_listing(lst)
     db.c.execute("UPDATE listings SET first_seen=? WHERE id=?", (now - 6 * 86400, lst.id))
-    assert 5.9 < scanner.price_age(lst, ad) < 6.1
+    assert 5.9 < scanner.price_age(lst, ad)["age"] < 6.1 and scanner.price_age(lst, ad)["held"]
     db.c.execute("DELETE FROM listing_snapshots WHERE listing_id=?", (lst.id,))
     for ts, p in ((now - 6 * 86400, 900), (now - 86400, 500)):
         db.c.execute("INSERT INTO listing_snapshots(listing_id, ts, price) VALUES(?,?,?)", (lst.id, ts, p))
-    assert 0.9 < scanner.price_age(lst, ad) < 1.1                          # preț scăzut ieri: e o ofertă proaspătă
+    assert 0.9 < scanner.price_age(lst, ad)["age"] < 1.1                   # preț scăzut ieri: e o ofertă proaspătă
+
+
+def test_an_old_ad_seen_today_does_not_claim_an_old_price(bot):
+    """Anunț pus acum 246 de zile, văzut de noi prima dată azi: știm cât de vechi e anunțul, nu de când are prețul ăsta."""
+    db, now = scanner.DBX, int(time.time())
+    iso = lambda days: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(now - days * 86400))
+    lst = normalize(cheap(url="https://www.olx.ro/d/oferta/vechi-IDvv2.html"), "t")
+    db.upsert_listing(lst)
+    old, fresh = scanner.price_age(lst, {"born": iso(246)}), scanner.price_age(lst, {"born": iso(1)})
+    assert 245.9 < old["age"] < 246.1 and not old["held"] and fresh["held"]
+    from tests.test_deals import graded
+    say = lambda **k: " | ".join(graded(1000, page=True, **k).need)
+    assert "încă nevândut: întreabă de ce și de când are prețul ăsta" in say(**old) and "la prețul ăsta: vezi" not in say(**old)
+    assert "stă nevândut de 6 zile la prețul ăsta" in say(age=6, held=True)
 
 
 # ---------- aproape de prag: urmărite până scade prețul ----------

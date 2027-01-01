@@ -3278,13 +3278,14 @@ def near_queue(cfg, st):
 
 
 def backlog(st) -> list:
-    """Ofertele care nu au încăput în limita pe oră. Cele sigure așteaptă cel mult 6 ore; cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc.
+    """Ofertele care nu au încăput în limita pe oră. Cele sigure așteaptă cel mult 6 ore; cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc
+    cele care așteaptă de peste 2 ore. Una de la 22:31 pleacă la 23:05, când s-a eliberat un loc, nu dimineața: altfel locul îl lua una mai slabă, dar mai nouă.
     Cu fiecare oră trec mai în spate: una nouă are șanse mai mari să fie încă acolo."""
     out, hold, now, day = [], [], time.time(), 8 <= ro_hour() <= 22
     for score, nm, text, meta, at in st.get("backlog", []):
         sure, h = meta.get("g") in ("A", "B") and not meta.get("v"), (now - at) / 3600
         if h < (6 if sure else 12):
-            (out if sure or day else hold).append([meta.setdefault("sc", score), nm, text, {**meta, "at": at}, at])
+            (out if sure or day or h < 2 else hold).append([meta.setdefault("sc", score), nm, text, {**meta, "at": at}, at])
     st["backlog"] = hold
     return [(x[3]["sc"] - 100 * (now - x[4]) / 3600, *x[1:4]) for x in out]
 
@@ -3402,6 +3403,8 @@ def car_second_look(cfg, meta, text, extra, page):
     ad.update(km_to=whereabouts(page).get("km_to"), acc_days=meta.get("acc"), sk=meta.get("sk"), born=meta.get("born"))
     if vat := carcheck.without_vat(page["desc"], ad["price"] / rate):
         ad["price"] = round(ad["price"] * 1.21)
+    if carcheck.other_engine(page["desc"], ad["cc"]):
+        return False, "alt motor în descriere", text, meta
     warn = [w for w in carcheck.serious(carcheck.judge(page["desc"], ad["title"], ad["price"], "", ad["km"] or 0, rate)[1]) if not (vat and "TVA" in w)]
     warn += (seen := ai.notes(DBX, meta["l"], vehicle.label(ad), ad["title"], page["desc"], cfg, sure=meta.get("g") in ("A", "B")))      # doar coboară; oprit dacă nu e pusă cheia
     who, why_not = f"\n🧾 Vinde un {i['seller']}." if i.get("seller") else "", "la aceeași cutie nu e sub piață"
@@ -3751,7 +3754,7 @@ def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand=
     an.deal = rdeals.grade(an, page=(True if ad.get("read") else None) if page is None else page, warn=warn, clash=ad.get("clash") or [], demand=demand,
                            speed=sp or None, seller=details.seller_risk(ad.get("acc_days"), an.below_pct, DBX.seller_bad(ad.get("sk")) if DBX else 0), trend=tr,
                            road=(x.get("km_to") if x.get("km_to") is not None else geo.distance_km(lst.location), x.get("ships")), cfg=cfg.get("defaults", {}).get("clase"), vehicle=vehicle,
-                           score_min=0 if vehicle else rscoring.merge(cfg.get("scor"))["praguri"]["scor_min"], fake=fake, age=price_age(lst, ad), flex=flex)
+                           score_min=0 if vehicle else rscoring.merge(cfg.get("scor"))["praguri"]["scor_min"], fake=fake, flex=flex, **price_age(lst, ad))
     an.forecast = resale.forecast(an, DBX, topic, tr, pcfg.get("canal", "olx"), pcfg.get("canale"))
     an.deal.outlook = resale.pack(an.forecast, x.get("km_to") if x.get("km_to") is not None else geo.distance_km(lst.location), x.get("ships"))
     if an.forecast and an.forecast.rivals == "mare":
@@ -3759,15 +3762,20 @@ def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand=
     return an.deal
 
 
-def price_age(lst, ad):
-    """De câte zile are anunțul prețul de acum: de la publicare (sau măcar de când l-am văzut noi) ori de la ultima schimbare de preț. None dacă nu știm."""
+def price_age(lst, ad) -> dict:
+    """{age: de câte zile e pus anunțul sau, dacă i-am văzut prețul schimbându-se, de la ultima schimbare; held: știm că prețul a stat pe loc în tot timpul ăsta}.
+    Un anunț pus acum 246 de zile, văzut de noi prima dată azi, putea costa altceva până ieri: nu spunem că stă de 246 de zile la prețul ăsta."""
+    day = lambda ts: (time.time() - ts) / 86400 if ts else None
     born = minutes_since(ad.get("born"))
-    days = [born / 1440] if born is not None else []
-    if DBX and not days and (r := DBX.c.execute("SELECT first_seen FROM listings WHERE id=?", (lst.id,)).fetchone()) and r[0]:
-        days.append((time.time() - r[0]) / 86400)            # un anunț reluat din memorie nu mai are data publicării
-    if DBX and (r := DBX.c.execute("SELECT MAX(ts), COUNT(*) FROM listing_snapshots WHERE listing_id=?", (lst.id,)).fetchone()) and r[0] and r[1] > 1:
-        days.append((time.time() - r[0]) / 86400)
-    return min(days) if days else None
+    born = born / 1440 if born is not None else None
+    first = DBX and DBX.c.execute("SELECT first_seen FROM listings WHERE id=?", (lst.id,)).fetchone()
+    snaps = DBX and DBX.c.execute("SELECT MAX(ts), COUNT(*) FROM listing_snapshots WHERE listing_id=?", (lst.id,)).fetchone()
+    seen, change = day(first[0]) if first else None, day(snaps[0]) if snaps and snaps[1] > 1 else None
+    if change is not None:
+        return {"age": change if born is None else min(change, born), "held": True}
+    if born is None:                                             # reluat din memorie: nu mai are data publicării
+        return {"age": seen, "held": True}
+    return {"age": born, "held": seen is not None and born - seen < 1.5}
 
 
 def tier_of(an, cfg):

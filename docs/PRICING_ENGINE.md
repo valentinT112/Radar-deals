@@ -10,6 +10,8 @@
 5. Un vânzător contează o singură dată pentru același produs: trei culori ale aceluiași magazin nu sunt trei dovezi.
 6. Dacă titlul nu spune capacitatea, prețul se ia de la **cea mai ieftină** variantă întâlnită clar în cel puțin 5 anunțuri, iar alerta spune asta.
    La o bicicletă fără an se compară cu jumătatea mai ieftină: poate fi din 2012 sau din 2025.
+   Aparatul foto la care **nu scrie de obiectiv** se compară doar cu cele fără obiectiv: costă la fel cu „body” (raport 0,99), iar cele cu obiectiv se cer de 1,26 ori mai scump (19 modele).
+   Cele cu obiectiv se compară doar cu aceleași obiective: R7 cu 18-150 nu e R7 cu trei obiective. „Sony A6500 și Sigma 30mm” e un aparat cu obiectiv, nu un obiectiv. Ceasul sau tableta la care nu scrie de SIM se compară cu cele fără SIM (raport 1,00 pe 19 produse; cu SIM 1,14).
 7. Un telefon folosit „cu garanție” vine de obicei de la un amanet sau un magazin și se cere cu ~10% mai scump (1.658 de anunțuri, 292 de modele; +7% și +10% pe două jumătăți separate de modele). Tu vinzi fără garanție, deci prețul lui se aduce la unul fără (÷1,09). Corectura doar coboară.
    La alte categorii diferența e sub 4% și nu o atingem. Cutia (+1,5%) și factura (+2,6%) contează prea puțin.
    Efectul, pe 1.765 de telefoane ieftine din memorie: 125 de oferte în loc de 139; cele 14 pierdute erau la limită.
@@ -64,7 +66,9 @@ Zilnic se reface ritmul fiecărei categorii din verificările ultimelor 45 de zi
 1. Se compară doar aceeași versiune: model, combustibil, putere ±12%, motor ±10%, cutie, tracțiune, versiune sportivă, volan. Cel mult doi ani mai vechi, niciuna mai nouă.
 2. Prețul fiecăreia se aduce la anul și kilometrii mașinii judecate: 6–10% pe an și 9–23% la 100.000 km, după vârstă. Coeficienții sunt măsurați pe 34.583 de mașini (`SLOPES`). Alerta arată și prețul cerut, și cel adus.
 3. Intră cele mai apropiate 20. Sub 4, mașina așteaptă până apar destule.
+   Aceeași mașină pusă și pe OLX, și pe Autovit (același an și rulaj, preț la cel mult 3%) nu e comparabilă cu ea însăși și nu se numără de două ori.
 4. **A doua verificare**, chiar înainte de trimitere (`car_second_look`): se citește fișa și se caută pe Autovit mașini cu aceeași cutie, aceeași caroserie și rulaj apropiat. Dacă față de ele nu mai e ieftină, alerta nu pleacă. Sub 5 rămâne „de verificat”.
+   Dacă descrierea spune alt motor decât fișa („2.5 TDI” la 1.968 cmc), nu pleacă deloc.
 5. Dacă Autovit îi trece prețul „în medie” sau „peste medie”, nu poate fi ofertă sigură.
 6. „230 km” la o mașină din 2021 înseamnă 230.000. Un preț scris „+ TVA” se socotește cu TVA.
    Dacă titlul spune altă mașină decât câmpurile („VW Arteon” trecut la Audi A6), nu se compară cu nimic.

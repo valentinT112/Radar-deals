@@ -84,14 +84,18 @@ def test_newer_goes_first(box):
 
 
 def test_at_night_only_sure_deals_leave_the_line(box, monkeypatch):
+    """Cele „de verificat” de mai multe ore așteaptă dimineața, când se recitesc; cele abia intrate la rând pleacă imediat ce e loc."""
     st, run, sent, _ = box
-    st["backlog"] = [[*item("c"), time.time() - 3600], [*item("b", 12000, v="", g="B"), time.time() - 3600]]
+    st["backlog"] = [[*item("c"), time.time() - 3 * 3600], [*item("b", 12000, v="", g="B"), time.time() - 3600]]
     monkeypatch.setattr(scanner, "ro_hour", lambda: 3)
     run(st, [])
     assert sent == ["b"] and [x[1] for x in st["backlog"]] == ["Categorie c"]
+    st["backlog"].append([*item("d"), time.time() - 1800])
+    run(st, [])
+    assert sent == ["b", "d"] and [x[1] for x in st["backlog"]] == ["Categorie c"]
     monkeypatch.setattr(scanner, "ro_hour", lambda: 9)
     run(st, [])
-    assert sent == ["b", "c"]
+    assert sent == ["b", "d", "c"]
 
 
 @pytest.mark.parametrize("final", [True, False])

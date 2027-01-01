@@ -56,7 +56,8 @@ Mașinile, motocicletele și ATV-urile au regulile lor de comparare și au răma
 O mașină e sigură doar după a doua verificare, cu aceeași cutie (vezi [PRICING_ENGINE.md](PRICING_ENGINE.md)). Ce n-a bifat vânzătorul în fișa Autovit („fără accident”, „carte service”) apare la riscuri.
 
 Un cont făcut de cel mult 7 zile care vinde cu cel puțin 45% sub piață ajunge direct la clasa D: e semnul clasic de țeapă.
-Două semne grele deodată duc tot la clasa D, care nu se trimite: neobișnuit de ieftin, dovezi puține, vânzător cu risc, produs nesigur, anunț necitit, titlu și descriere care se contrazic sau **nevândut de peste 21 de zile la un preț cu 30% sub piață**.
+La fel, cine **cere bani înainte** de la peste 80 km, la cel puțin 40% sub piață. Transportul plătit înainte sau un avans de cel mult 60 de lei e ceva obișnuit și nu schimbă nimic.
+Două semne grele deodată duc tot la clasa D, care nu se trimite: se vând multe copii la produsul ăsta, neobișnuit de ieftin, dovezi puține, vânzător cu risc, produs nesigur, anunț necitit, titlu și descriere care se contrazic sau **nevândut de peste 21 de zile la un preț cu 30% sub piață**.
 
 ## Praguri
 

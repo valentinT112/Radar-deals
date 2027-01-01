@@ -75,6 +75,9 @@ def cheapest_version(me, obs, need=5) -> tuple[list, dict]:
         if gap == "anul" and len(obs) >= need:               # bicicletă fără an: poate fi din 2012 sau din 2025, deci o comparăm cu jumătatea mai ieftină
             obs = sorted(obs, key=lambda o: o.price)[:max(need, (len(obs) + 1) // 2)]
             continue
+        if gap == "dacă are și obiectiv":                    # unde nu scrie, comparăm doar cu cele fără obiectiv: dacă are, cu atât mai bine
+            got[gap] = "doar corpul"
+            continue
         groups = {}
         for o in obs:
             i = o.idt

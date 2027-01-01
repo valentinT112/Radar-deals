@@ -74,3 +74,19 @@ def test_falling_market_and_slow_sales_block_a():
 def test_no_price_means_reject():
     an = study("iPhone 15 Pro 256GB", 1500, COMPS[:2])
     assert deals.grade(an).grade == "REJECT"
+
+
+# ---------- bani ceruți înainte ----------
+ASK = "cere bani înainte: trimit cu curier doar la achitarea unui avans de 100 lei"
+
+
+def test_money_first_from_far_away_at_half_the_price_is_the_classic_scam():
+    far, near, dear = graded(1000, page=True, warn=[ASK], road=(450, True)), graded(1000, page=True, warn=[ASK], road=(30, True)), graded(1500, page=True, warn=[ASK], road=(450, True))
+    assert far.grade == "D" and "rețeta clasică de țeapă" in far.need[0] and graded(1000, page=True, warn=[ASK]).grade == "D"      # nu știm unde e: ca și cum ar fi departe
+    assert near.grade == "C" and dear.grade == "C"                                                # aproape te duci personal; la un preț firesc întrebi
+    assert near.sides["tranzacție"][0] == 2 and "cere bani înainte" in near.sides["tranzacție"][1]
+
+
+def test_many_copies_and_another_serious_sign_is_not_worth_the_trip():
+    fake = (1, "se vând multe copii: cere factura și verifică seria")
+    assert graded(1000, page=True, fake=fake).grade == "C" and graded(1000, page=True, fake=fake, age=246).grade == "D"

@@ -63,7 +63,7 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 
 **Limite:**
 - max. 15 alerte pe scanare, 2 pe același produs și 20 pe oră (`/setari ora 10`);
-- din ele, cel mult 4 pe oră „de verificat” și 3 „de reparat”; restul așteaptă la rând, cele mai bune întâi, și nu pleacă noaptea;
+- din ele, cel mult 4 pe oră „de verificat” și 3 „de reparat”; restul așteaptă la rând, cele mai bune întâi; noaptea pleacă doar cele care așteaptă de cel mult 2 ore, celelalte dimineața, după ce le recitesc;
 - canalul public primește doar surse care permit publicarea (insolvență, magazine, feed-uri), niciodată OLX/Autovit.
 
 ## Categorii în chatul privat (24.12.2026)

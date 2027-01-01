@@ -13,7 +13,8 @@ HAIR = {"supersonic", "airwrap", "airstrait", "corrale"}
 AUDIO = {"jbl", "marshall", "bose", "sony", "beats", "sennheiser", "harman", "bang", "sonos"}
 LUXURY = {"rolex", "omega", "tudor", "breitling", "longines"}
 # sub ce parte din prețul originalului: (nou → copie, nou → de verificat, folosit → copie, folosit → de verificat)
-LIMITS = {"căști": (0.50, 0.75, 0.42, 0.60), "ceas": (0.50, 0.70, 0.30, 0.45), "păr": (0.45, 0.70, 0.30, 0.45), "audio": (0.40, 0.60, 0.22, 0.35), "lux": (0.60, 2.00, 0.50, 2.00)}
+# Tissot PRX: pe 1 ianuarie 2027 erau pe OLX bucăți „noi”, „full box”, la 400–500 de lei, când cel original cu quartz costă nou 1.700–1.900, iar cel automat peste 3.000
+LIMITS = {"elvețian": (0.50, 0.75, 0.30, 0.62), "căști": (0.50, 0.75, 0.42, 0.60), "ceas": (0.50, 0.70, 0.30, 0.45), "păr": (0.45, 0.70, 0.30, 0.45), "audio": (0.40, 0.60, 0.22, 0.35), "lux": (0.60, 2.00, 0.50, 2.00)}
 HINTS = re.compile(r"\baaa\b|\bpremium\b|\btip (?:airpods|apple|dyson|samsung|original)|\bbluetooth 5 ?\d?\b|\bios (?:si|cat si|plus)? ?android\b|\b(?:iphone|ios) (?:si |cat si |plus |sau )?(?:la |cu |pe )?android\b|\bandroid (?:si|cat si|plus|sau) (?:la |cu |pe )?(?:iphone|ios)\b|"
                    r"\bmai multe bucati\b|\bstoc disponibil\b|\btoate culorile\b|\bculori(?:le)? disponibil\w*\b|\bcompatibil\b|\bpentru comenzi\b|\bcomenzi (?:in|pe) (?:privat|whatsapp)\b|\bbucati disponibile\b|\bstoc limitat\b|\ben ?gros\b|\bplata (?:la )?(?:ramburs|livrare)\b|\bcadou (?:perfect|ideal)\b|\braport (?:pret|calitate)\b|\banimatie\b|\bpop ?up\b|\bin folie\b|\bgama variata\b|\btoate functiile (?:active|functioneaza)\b|\bsunet (?:clar|excelent)\b")
 
@@ -30,6 +31,8 @@ def family(idt) -> str:
         return "păr"
     if idt.brand in AUDIO and (idt.nouns & {"casti", "boxa"} or idt.brand in ("jbl", "marshall", "beats")):
         return "audio"
+    if idt.brand == "tissot" and "prx" in set(idt.tokens) | set(idt.fingerprint.split()):
+        return "elvețian"
     return "lux" if idt.brand in LUXURY else ""
 
 

@@ -58,7 +58,7 @@ flowchart LR
 4. Anunț nou, dublură sau preț scăzut? Doar acestea se judecă. Nouă din zece anunțuri din capul listei OLX sunt vechi, „reactualizate”; dacă au reapărut cu cel puțin 3% mai ieftine, se judecă pe loc.
 5. Produs → anunțuri identice → șapte prețuri → profit, trei scenarii → scor, clasă și cinci riscuri.
 6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
-7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră rămâne la rând: cele sigure cel mult 6 ore, cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc. Cu fiecare oră trec mai în spate.
+7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră rămâne la rând: cele sigure cel mult 6 ore, cele „de verificat” și „de reparat” 12 ore; noaptea pleacă doar cele care așteaptă de cel mult 2 ore. Cu fiecare oră trec mai în spate.
    Când se schimbă regulile (`RULES` din `scanner.py`), anunțurile netrimise din ultimele 48 de ore se judecă din nou, din memorie.
 8. La final: 5 anunțuri cărora le lipsește cel mult 15% din preț ca să fie bune se recitesc (fiecare o dată pe zi); dacă vânzătorul a lăsat prețul, se judecă din nou. Apoi catalogul zilei, 12 anunțuri și câteva vehicule verificate pentru viteza de vânzare, laboratorul, propuneri, rapoarte, salvare criptată.
 9. Vehiculele respinse la prima vedere se compară din nou cam la opt ore (`wide.second`): între timp s-au strâns altele la fel. Orice pagină recitită aduce și prețul de acum; dacă a scăzut, anunțul se judecă din nou.

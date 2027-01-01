@@ -203,6 +203,36 @@ def _only_the_gift(desc: str, rx) -> bool:
     return bool(hits) and all(SPARE.search(p) for p in hits)
 
 
+# Transportul plătit înainte sau câțiva lei ca să nu se întoarcă pachetul sunt ceva obișnuit; toți banii sau un avans mare, nu.
+MONEY_FIRST = "cere bani înainte"
+ASKS = re.compile(r"\bavans\b|\bbanii? inainte\b|\bplata (?:integrala |intreaga )?(?:inainte|anticipata)\b")
+NO_ASK = re.compile(r"(?<!trimit )(?<!expediez )(?<!livrez )\bfara (?:niciun |nici un )?avans\b|\bnu (?:se )?(?:cer|cere|solicit|iau|vreau)\w*(?: \w+)? avans\b|\bavans(?:ul)? (?:de la |incepand de la )?0\b|\b0 avans\b|\bavans automat\b|"
+                    r"\b(?:rate|rata|leasing|credit|tbi|rezerv\w*|foto\w*|focaliz\w*|buy back|persoane (?:fizice|juridice))\b")
+ROAD_ONLY = re.compile(r"\b(?:transport\w*|curier\w*|livrar\w*|expedier\w*|ramburs)(?: (?:se )?(?:achita|plateste|face|platit))?(?: \w+)? in avans\b|"
+                       r"\bavans(?:ul)? (?:doar |numai |care sa acopere |pentru |de |pt |ptr )*(?:banii |costul |costurile |contravaloarea |plata |taxa )?(?:de |pentru )?(?:transport|curier|livrar|expedier|retur)\w*|\b(?:mic|simbolic) avans\b|\bavans (?:mic|simbolic|minim)\b")
+ADVANCE_SUM = re.compile(r"\bavans(?:ul)?(?: minim)?(?: de)? (\d{1,4})\b|\b(\d{1,4}) (?:de )?(?:lei|ron) avans\b")
+IN_PERSON = re.compile(r"\b(?:preda(?:re|u)?|ridicare|se ridica|intalni\w*|intaln\w*|vizion\w*|proba|personal|sediu\w*|magazin\w*|showroom|in (?:toata )?tara)\b")
+COMPANY = re.compile(r"\b(?:factur\w*|bon fiscal|firm[aei]\w*|societat\w*|amanet\w*)\b")
+
+
+def advance(desc: str) -> tuple[int, str]:
+    """(0 nu cere · 1 doar transportul sau cel mult 60 de lei · 2 bani înainte, dar se poate lua și personal · 3 bani înainte și nicio altă cale; fraza)."""
+    best = (0, "")
+    for part in re.split(r"[.!?;\n•*]+", desc or ""):
+        t = norm_text(part)
+        if not ASKS.search(t) or NO_ASK.search(t):
+            continue
+        s = ADVANCE_SUM.search(t)
+        level = 1 if ROAD_ONLY.search(t) or s and int(s[1] or s[2]) <= 60 else 2
+        if level > best[0]:
+            best = (level, " ".join(part.split()).strip(" -–,:")[:110])
+    if best[0] == 2:
+        t = norm_text(desc)
+        here = IN_PERSON.search(t)
+        return (1 if here and COMPANY.search(t) else 2 if here else 3), best[1]      # o firmă cu magazin și factură nu e omul care dispare cu avansul
+    return best
+
+
 def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
     t = whole(desc)
@@ -235,13 +265,16 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     # „S26 Ultra” în titlu, dar descrierea începe cu „vând S23 Ultra”; modelele cerute la schimb apar mai târziu sau alături de cel vândut
     if mine and theirs and not mine & theirs and not re.search(r"\bschimb", t[:130]):
         return "descrierea spune alt model", []
+    level, said = advance(desc)
+    if level == 3:
+        return "cere bani în avans", []
     b = battery(desc)
     worn = [f"aparatul a tras deja {n:,} de cadre: obturator uzat".replace(",", ".")] if (n := frames(desc)) >= 100_000 else []
     told = soft(desc)[:3]
     small = [m[0] for m in SMALL.finditer(norm_text(desc))][:1]
     if small and any(len(set(small[0].split()) & set(x.split())) >= 3 for x in told):       # spus deja, cu mai mult context
         small = []
-    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + worn + small + told
+    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + ([f"{MONEY_FIRST}: {said}"] if level == 2 else []) + worn + small + told
 
 
 NO_SHIP = re.compile(r"\bnu (?:mai |se )?(?:trimit\w*|expedi\w*|livr\w*|fac (?:livrari|livrare|trimiteri))(?! (?:cu (?:plata|bani|avans)|poze|alte (?:poze|detalii)|mesaj|altfel|prin olx|numar))(?!(?: \w+){0,3} (?:fara|decat)\b(?! (?:cu )?(?:predare|ridicare|personal)))|"

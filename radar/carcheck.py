@@ -114,6 +114,15 @@ def mileage(desc: str, km: float) -> str:
     return ""
 
 
+ENGINE = re.compile(r"\b(\d[.,]\d) ?(?:l |litri )?-?(?:tdi|tsi|tfsi|fsi|dci|hdi|bluehdi|cdti|jtd|multijet|mjet|crdi|cdi|tdci|ecoboost|ecoblue|d-?4d|i-?dtec|diesel|motorina|benzina|mpi|sdi|tce|puretech|t?gdi|vvti|vvt|16v|biturbo)\b", re.I)
+
+
+def other_engine(desc: str, cc) -> str:
+    """„2.5 TDI” în descriere, la o mașină trecută în fișă cu 1.968 cmc: am compara-o cu alte mașini. Gol dacă descrierea spune și motorul din fișă."""
+    said = [(float(m[1].replace(",", ".")), m[0]) for m in ENGINE.finditer(desc or "")]
+    return said[0][1].strip() if cc and said and all(abs(d - cc / 1000) > 0.2 for d, _ in said) else ""
+
+
 MAKES = r"(gas ?gas|yamaha|honda|ktm|suzuki|kawasaki|husqvarna|beta|sherco)"
 
 
