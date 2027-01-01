@@ -104,7 +104,7 @@ AD_LINK = {
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
 MAX_READ = 40                                # pagini de anunț citite înainte de trimitere, pe scanare
-RULES = "2027-01-01.13"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
+RULES = "2027-01-01.14"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
@@ -138,7 +138,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 📥 ANALIZĂ MANUALĂ
 /import LINK – analizez un anunț OLX/Autovit
 /import 2500 iPhone 14 Pro – orice produs (Facebook, Vinted, licitații)
-/pret bormasina bosch gsr 18v – cât se vinde pe OLX
+/pret iphone 13 128gb – cele șapte prețuri, în câte zile pleacă și încotro merge prețul
 /compar iphone 15 pro 128gb – cele mai bune oferte: nou, resigilat, folosit
 /evolutie iphone 13 128gb – cum s-a mișcat prețul
 /subevaluate – ce apare des sub piață · /oportunitati – idei noi, cu dovezi
@@ -162,7 +162,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 
 🛒 MAGAZINE
 /magazine – magazinele 2Performant găsite automat (/magazine 3 on|off = postare în canal)
-/site altex.ro – urmăresc singur prețurile unui magazin (/site = listă, /site altex.ro off)
+/site magazin.ro – urmăresc singur prețurile unui magazin (/site = listă, /site magazin.ro off)
 /oferte – ultimele oferte din surse publice (zboruri, jocuri, gadgeturi, Amazon)
 /feed LINK – feed adăugat manual
 /status – ultima scanare"""
@@ -1770,8 +1770,8 @@ def friend_out(st, args):
     return f"Gata, {f['name']} nu mai primește nimic."
 
 
-OWNER_MENU = [("invita", "Invită un prieten"), ("prieteni", "Cine mai primește ofertele"), ("pret", "Cât se cere pe OLX pentru un produs"), ("compar", "Compară nou, resigilat, folosit"),
-              ("top", "Cele mai bune oferte de azi"), ("salvate", "Ofertele salvate"), ("setari", "Pragurile alertelor"), ("status", "Ultima scanare"), ("ajutor", "Toate comenzile")]
+OWNER_MENU = [("invita", "Invită un prieten"), ("prieteni", "Cine mai primește ofertele"), ("pret", "Cât face un produs și în câte zile pleacă"), ("compar", "Compară nou, resigilat, folosit"),
+              ("top", "Cele mai bune oferte de azi"), ("alege", "Pe ce oferte să pui banii"), ("oportunitati", "Idei noi, cu dovezi"), ("bilant", "Câștigul tău real"), ("salvate", "Ofertele salvate"), ("setari", "Pragurile alertelor"), ("status", "Ultima scanare"), ("ajutor", "Toate comenzile")]
 FRIEND_MENU = [("pret", "Cât se cere pe OLX pentru un produs"), ("compar", "Compară nou, resigilat, folosit"), ("ajutor", "Ce poți face"), ("iesi", "Nu mai primești nimic")]
 
 
