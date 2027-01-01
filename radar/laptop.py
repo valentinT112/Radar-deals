@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from .models import norm_text
+from .titles import BARE_GPU
 
 FAMILIES = "victus omen pavilion zbook probook elitebook envy spectre latitude vostro inspiron xps precision alienware thinkpad thinkbook ideapad legion loq yoga nitro predator aspire swift tuf rog vivobook zenbook expertbook".split()
 FAMILY = re.compile(r"\b(" + "|".join(FAMILIES) + r")\b")
@@ -12,7 +13,7 @@ MAKERS = {"dell", "hp", "lenovo", "asus", "acer", "msi", "toshiba", "fujitsu", "
 INTEL = re.compile(r"\b(?:i[3579]|n\d) ?(\d{4,5})([a-z]{0,2})\d?\b")
 GEN = re.compile(r"\b(?:gen(?:eratia|eration)?(?: a)? ?(\d{1,2})|(\d{1,2})(?:th|rd|nd)? gen(?:eration)?)\b")
 RYZEN = re.compile(r"\bryzen(?: ?[3579])?(?: pro)? ?(\d)\d{3}[a-z]{0,2}\b")
-GPU = re.compile(r"\b(rtx|gtx|mx|rx) ?(\d{3,4})\b(?: ?(ti)\b)?")
+GPU = re.compile(r"\b(rtx|gtx|mx|rx) ?(\d{3,4}) ?(ti)?\b")
 TIER = re.compile(r"\bi([3579])\b|\bryzen ([3579])\b|\bultra ([579])\b")
 STRONG = re.compile(r"\b(?=[a-z0-9]*\d{3})[a-z]{0,3}\d{3,4}[a-z]{0,3}\b")
 
@@ -27,7 +28,7 @@ def specs(text: str) -> dict:
         out["cpu"] = ("ryzen", int(m[1]))
     elif (m := GEN.search(t)) and 1 <= int(m[1] or m[2]) <= 15 and re.search(r"\bi[3579]\b", t):
         out["cpu"] = ("intel", int(m[1] or m[2]))
-    if m := GPU.search(t):
+    if m := GPU.search(re.sub(BARE_GPU, r"\1rtx \2", t)):
         out["gpu"] = m[1] + m[2] + (m[3] or "")
     return out
 

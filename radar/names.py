@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-WORDS = {"hp": "HP", "lg": "LG", "jbl": "JBL", "dji": "DJI", "ktm": "KTM", "amd": "AMD", "nvidia": "NVIDIA", "ram": "RAM", "tcl": "TCL", "dewalt": "DeWalt", "gopro": "GoPro", "oneplus": "OnePlus", "macbook": "MacBook", "ipad": "iPad", "ipadpro": "iPad Pro", "ipadair": "iPad Air", "ipadmini": "iPad mini", "imac": "iMac", "redmibuds": "Redmi Buds", "redmipad": "Redmi Pad", "redmiwatch": "Redmi Watch", "micmini": "Mic Mini", "anc": "ANC", "automatic": "automatic", "copii": "de copii", "airpods": "AirPods", "iphone": "iPhone",
+WORDS = {"hp": "HP", "lg": "LG", "jbl": "JBL", "dji": "DJI", "ktm": "KTM", "amd": "AMD", "nvidia": "NVIDIA", "ram": "RAM", "tcl": "TCL", "dewalt": "DeWalt", "gopro": "GoPro", "oneplus": "OnePlus", "macbook": "MacBook", "ipad": "iPad", "ipadpro": "iPad Pro", "ipadair": "iPad Air", "ipadmini": "iPad mini", "imac": "iMac", "wii": "Wii", "wiiu": "Wii U", "ds": "DS", "gamecube": "GameCube", "xl": "XL", "redmibuds": "Redmi Buds", "redmipad": "Redmi Pad", "redmiwatch": "Redmi Watch", "micmini": "Mic Mini", "anc": "ANC", "automatic": "automatic", "copii": "de copii", "airpods": "AirPods", "iphone": "iPhone",
          "playstation": "PlayStation", "oled": "OLED", "se": "SE", "fe": "FE", "mini": "mini", "disc": "cu disc", "modat": "modat", "seriess": "Series S", "seriesx": "Series X", "ones": "One S", "onex": "One X", "cod": ""}
 NOUNS = {"ceas", "casti", "tableta", "laptop", "telefon", "consola"}       # felul produsului, pus în amprentă doar ca să nu se amestece (Watch Ultra 2 cu AirPods 2)
 # „max pro” → „Pro Max”; ce nu e aici rămâne în ordinea din amprentă
@@ -30,7 +30,7 @@ def pretty(fp: str) -> str:
         elif any(x.startswith(("ipad", "macbook", "imac", "iphone", "airpods")) for x in rest):
             head = ""
     elif brand == "nintendo" and not any(x.startswith("switch") for x in rest):
-        head = "Nintendo Switch"
+        head = "Nintendo" if any(re.match(r"wii|\d?ds|gamecube|gameboy|n64|s?nes", x) for x in rest) else "Nintendo Switch"
     words = [x for _, x in sorted(enumerate(rest), key=lambda e: (ORDER.get(e[1], -1), e[0]))] if kind != "casti" and kind != "ceas" else rest
     out = [head, *lead]
     for x in words:

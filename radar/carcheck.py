@@ -21,6 +21,14 @@ HARD.append(("nu pornește", re.compile(r"\bnu (?:mai )?porneste\b")))
 LIGHT = re.compile(NO + r"\b(?:martor\w*(?: \w+){0,4} aprins\w*|check engine)\b")
 RUN = re.compile(r"(?P<pre>[^\n]{0,28}?)(?<![\d.,])(?P<n>\d{2,3}(?:[. ]?\d{3})) ?(?:de )?(?P<u>km|kilometri|mile|miles|mi)\b", re.I)
 NOT_RUN = re.compile(r"\b(la|limita|pana|peste|dupa|inainte|ultimii|ultimele|acum|schimbat\w*|garantie\w*|facut\w*|fiecare|distributie\w*|revizi\w*|sub|de la|autonomie|urmatorii|inca|aproximativ in|facuti|parcurs in)\b[^.;•^]*$")
+# Ce recunosc vânzătorii de vehicule și regulile obișnuite nu prind (1.238 de descrieri reale, 1.01.2027)
+MORE = re.compile(r"^(?:vand |vindem )?(?:[2-9]|doua|trei|patru) (?:de )?(?:bucati|masini|autoturisme|motociclete)\b|\b(?:(?:abs|esp|airbag|clima|ac|aer\w* conditionat|geam|oglin|camer|senzor|navigati|radio|claxon|incalzir|pomp|alternator|vitezometr|kilometraj|turometr|bord|proiecto|trap|inchider|motoras|troliu|tractiun|marsarier|semnaliz)\w*"
+                  r"(?: (?!nu\b)\w+){0,2} nu (?:mai )?(?:merge|merg|functioneaza|indica|afiseaza|raceste|incalzeste|raspunde)"
+                  r"|check\w*(?: ?ul)?(?: engine)? (?:e |este |ramane )?aprins\w*|(?:se|s a) aprin\w+ (?:(?:un|o|uneori|cateodata|mereu|des|in|la|de|pe|bord\w*|bec\w*|motor) ){0,3}(?:check|martor|triunghi)\w*(?! control)"
+                  r"|(?:pierde|curge|transpira) (?:un pic |putin |usor )?(?:ulei|antigel|lichid|apa|motorina|benzina)|(?:scurger|pierder)\w* (?:mici |usoare |fine )?de (?:ulei|antigel|lichid|combustibil)\w*"
+                  r"|itp(?: ?ul)? (?:e |este )?(?:expirat|iesit)\w*|nu (?:mai )?are itp|ambreiaj\w* patineaza|trage (?:putin |usor )?(?:in )?(?:stanga|dreapta)"
+                  r"|nu (?:mai )?(?:sta|tine) (?:la |in )?relanti\w*|(?:uneori|cateodata) (?:se )?(?:intrerupe|opreste|moare)"
+                  r"|(?:trebuie?|ar trebui|are nevoie de) (?:sa )?(?:i |se |mai )*(?:\w+ ){0,3}?(?:schimb|facut|reglat|curatat|reparat|inlocuit|revizi|distributi|placut|anvelop|cauciucuri|ambreiaj|carburator|bateri|acumulator|sudat|incarcat|amortizo)\w*)\b")
 NOHEAT = re.compile(NO + r"\b(?:nu da caldura|nu face frig|nu raceste|se incalzeste motorul|garnitur\w* de chiul\w* (?:arsa|de schimbat))\b")
 ENGLAND = re.compile(r"\b(?:din|import|adus\w*) (?:recent )?(?:din )?(?:anglia|marea britanie|uk)\b")
 LOAN = re.compile(r"\b(?:rate|leasing|avans)\b")
@@ -32,6 +40,7 @@ FINE = re.compile(r"\b(?:eroare|erori|erorii|greseli)\b(?!.*\b(?:motor|bord|mart
                   r"|\b(?:la|nu|fac|accept\w*(?: si)?|cu|sau|face?|variante|o|imi|ca|pentru|urmatorul|finantare) schimb\b|\bschimb (?:auto\w*|cu|manual|diferenta|pret|pe|pentru|bt)\b|\bschimb\w* (?:de |la )?(?:ulei\w*|filtr\w*)|\bprimim (?:masina|auto)"
                   r"|\b(?:placute\w*|discuri\w*|filtr\w*|ulei\w*|distributi\w*|bateri\w*|telescoape\w*|pern\w*|fulie|grupuri\w*|becuri\w*|ambreiaj\w*|anvelope\w*)\b.{0,60}\b(?:schimbat\w*|inlocuit\w*|noi|nou\w?)\b"
                   r"|\b(?:nici ?o|niciun|nici un) (?:problem\w*|accident\w*|dauna)|\bnu a (?:pus|fost implicat\w*)|\b0 daune\b|\bcheltuieli de facut|\binvestitii de facut in\b|\bcurs\w* de schimb")
+SMALL = set("si la de in cu pe o un a e este nu mai ca se sa din pentru are".split())
 MINOR = re.compile(r"\b(?:estetic\w*|uzur\w*|varst\w*|zgariet\w*|zgariat\w*|julitur\w*|ciobitur\w*)\b")
 FLAGS = {"leasing_concession": "leasing de preluat", "monthly_payment": "leasing de preluat", "damaged": "avariată", "rhd": "volan pe dreapta"}
 
@@ -136,6 +145,7 @@ def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: floa
     if without_vat(desc, price / (rate or 5.1)) is not False:
         warn.insert(0, "prețul pare fără TVA: adaugă 21%")
     warn += [w for w in adcheck.soft(desc) if not LOAN.search(w) and not NOT.search(w) and (NEED.search(w) or not FINE.search(w))]       # „avans 0, rate” e reclamă la credit, nu o problemă
+    warn += [w for w in adcheck.soft(desc, MORE) if not any(set(w.split()) & set(x.split()) - SMALL for x in warn)]                       # aceeași frază nu se spune de două ori
     return "", warn[:3]
 
 

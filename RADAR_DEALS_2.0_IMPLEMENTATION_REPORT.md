@@ -1,6 +1,6 @@
 # Radar Deals 2.0 – raport de implementare
 
-1 ianuarie 2027. Publicat pe `main` în nouă pași („Radar 2.0, pasul 1–9”). Înainte de 2.0 rula versiunea `2380268`.
+1 ianuarie 2027. Publicat pe `main` în zece pași („Radar 2.0, pasul 1–10”). Înainte de 2.0 rula versiunea `2380268`.
 
 ## Pe scurt
 
@@ -44,7 +44,7 @@ Auditul complet a fost făcut înainte de orice modificare. Aici e fiecare probl
 | M1 | Trei voturi 👎 schimbau singure un prag | Reparat: devin propuneri cu buton de aprobare |
 | M2 | Topul zilei lua ofertele doar din unele căutări | Reparat: toate ofertele trimise, din orice sursă |
 | M3 | Euro fix la 5 lei, scumpirile sub 15% neluate în calcul | Reparat: curs BNR și recalculare cu prețul de pe pagină |
-| M4 | Ofertele peste limita pe oră se pierdeau | Reparat: așteaptă la rând până la 6 ore |
+| M4 | Ofertele peste limita pe oră se pierdeau | Reparat: cele sigure așteaptă la rând 6 ore. Cele „de verificat” se pierdeau în continuare; am văzut asta abia în funcționare și am reparat la pasul 10 (12 ore) |
 | M5 | Puține anunțuri ajungeau evaluate | Reparat: acum 61% din anunțuri au produsul recunoscut și 44% au cel puțin 5 identice (la audit: ~31% și ~4%) |
 | M6 | O funcție de 271 de linii | Parțial: 221 de linii |
 | M7 | Anunțuri duplicate | Reparat la alerte: repostările nu se trimit din nou |
@@ -75,7 +75,7 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 | Preț, viteză de vânzare, copii suspecte | `radar/analyze.py`, `compare.py`, `survey.py`, `fakes.py` | `test_price_intel`, `test_marketprice` |
 | Mașini | `radar/vehicle.py`, `wide.py`, `carcheck.py`, `generation.py` | `test_car_market`, `test_generatie`, `test_vehicle`, `test_wide`, `test_carcheck` |
 | Motociclete, ATV | `radar/moto.py` | `test_moto_repair`, `test_moto` |
-| Scor și clase | `radar/deals.py`, `scoring.py`, `adcheck.py` | `test_deals`, `test_alert_quality` |
+| Scor și clase | `radar/deals.py`, `scoring.py`, `adcheck.py` | `test_deals`, `test_alert_quality`, `test_rand` |
 | Învățare și AI | `radar/learning.py`, `ai.py` | `test_learning`, `test_ai` |
 | Surse noi | `radar/anabi.py`, `public_feeds.py` | `test_contracts`, `test_anabi` |
 | Import și arbitraj | `radar/landed.py`, `arbitrage.py` | `test_landed`, `test_arbitrage` |
@@ -145,7 +145,8 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 ### Faza 9 – Telegram 2.0
 
 - Fiecare alertă are toate cele 11 informații cerute. Detaliile lungi sunt pliate.
-- **Limită contra aglomerării:** cel mult 20 de mesaje pe oră, iar ce nu încape așteaptă cel mult 6 ore.
+- **Limită contra aglomerării:** cel mult 20 de mesaje pe oră, din care 4 „de verificat”. Ce nu încape așteaptă la rând, cele mai bune întâi: 6 ore cele sigure, 12 cele „de verificat”.
+- **Ce am găsit în funcționare:** pe 1 ianuarie, 26 de vehicule „de verificat” din 29 nu plecaseră, pentru că limita era atinsă și nu așteptau la rând. 16 erau încă active și bune. Acum nu se mai pierd.
 - Noi: `/oportunitati`, `/evolutie`, `/subevaluate`, `/aduc`, `/capital`, `/simulare`, raport săptămânal duminica, alertă când scade prețul la un produs salvat cu ⭐, avertizare când o sursă tace.
 
 ### Faza 10 – tabloul de bord
@@ -213,15 +214,15 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1239` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1288` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
-| Integrare | 262 |
-| Regresie | 206 |
+| Integrare | 282 |
+| Regresie | 222 |
 | Contractul surselor | 125 |
-| Identificare și potrivire | 304 |
+| Identificare și potrivire | 317 |
 | Preț de piață | 133 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |

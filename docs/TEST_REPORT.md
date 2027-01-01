@@ -16,16 +16,16 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1239 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1288 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
-| Integrare (tot drumul, de la anunț la mesaj) | 262 |
-| Regresie (greșeli vechi, să nu revină) | 206 |
+| Integrare (tot drumul, de la anunț la mesaj) | 282 |
+| Regresie (greșeli vechi, să nu revină) | 222 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
-| Identificare și potrivire | 304 |
+| Identificare și potrivire | 317 |
 | Preț de piață | 133 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
@@ -96,6 +96,22 @@ Un anunț dispărut înseamnă „vândut sau retras”, nu o vânzare dovedită
 **Variante incompatibile:** am citit cele 229 de oferte B una câte una. Două erau comparate cu altă variantă (un PC cu altă placă video și un Garmin Instinct 2 Solar). Ambele sunt reparate, iar pe același set au rămas 0.
 
 **Ce greșeli mai erau:** anunț de cumpărare, anunț deja vândut, „aproape nouă” comparată cu nou, ecran cu dungă, accesoriu citit drept consolă, preț momeală (în descriere scrie alt preț). Toate au acum teste.
+
+## Oferte găsite, dar netrimise (1 ianuarie)
+
+Am comparat ce vede motorul în memorie cu ce a trimis botul. Concluzia: ofertele „de verificat” care nu încăpeau în limita de 4 pe oră **se pierdeau**. Doar cele sigure așteptau la rând.
+
+| 1 ianuarie, 03–10 UTC | Câte |
+|---|---|
+| Vehicule „de verificat” găsite | 29 |
+| Netrimise | 26 |
+| … din care încă active și bune la o nouă citire | 16 |
+| … dispărute între timp | 7 |
+| … oprite la citire (leasing de preluat, avariată) | 3 |
+
+**Reparat:** ce nu încape rămâne la rând până la 12 ore, cele mai bune întâi. O mașină care după citirea fișei e doar „sub piață” nu mai ocupă un loc „de verificat”.
+
+**Încercat pe memoria reală, fără trimitere:** ultimele 48 de ore, judecate din nou, ar da în patru ore 1 ofertă sigură, 16 de verificat și 9 „sub piață”. Le-am citit una câte una și am găsit încă patru greșeli, reparate și ele: un VW Arteon trecut de vânzător la Audi A6, un laptop cu RTX 3050 comparat cu unul scris doar „5060”, o consolă Wii afișată „Nintendo Switch” și un aparat foto cu 173.000 de cadre fără avertisment.
 
 ## Mașini
 

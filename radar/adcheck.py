@@ -200,19 +200,28 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     if mine and theirs and not mine & theirs and not re.search(r"\bschimb", t[:130]):
         return "descrierea spune alt model", []
     b = battery(desc)
-    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + soft(desc)[:3]
+    worn = [f"aparatul a tras deja {n:,} de cadre: obturator uzat".replace(",", ".")] if (n := frames(desc)) >= 100_000 else []
+    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + worn + soft(desc)[:3]
+
+
+SHUTTER = re.compile(r"\b(\d{2,3}) ?(\d{3}) (?:de )?(?:cadre|declansari|actionari|actuari)\b")
+
+
+def frames(desc: str) -> int:
+    """Câte cadre a tras aparatul foto, dacă scrie; peste 100.000, obturatorul se apropie de capătul vieții."""
+    return max((int(a + b) for a, b in SHUTTER.findall(norm_text(desc or ""))), default=0)
 
 
 INSTALMENTS = re.compile(r"\b(?:posibil\w*|se poate|achizition\w*|cumpar\w*|finantare|credit|unicredit|tbi|klarna|buletin\w*|rate (?:fixe|egale|lunare|fara|prin)|(?:si |sau )?(?:in|prin) rate)\b")
 OWED = re.compile(r"\brate(?:le)? (?:ramase|neplatite|restante|de plata|de achitat)|\b(?:preiau|preluare|mai are|mai sunt)\b.{0,20}\brate\b")
 
 
-def soft(desc: str) -> list:
-    """Fragmentele de citit înainte să suni."""
+def soft(desc: str, rx=None) -> list:
+    """Fragmentele de citit înainte să suni. rx: alte formulări decât cele obișnuite (vehiculele le au pe ale lor)."""
     warn = []
     for part in re.split(r"[.!?;\n•*]+", desc or ""):          # pe propoziții, ca negația să nu treacă dincolo de ele
         p, last = norm_text(part), -99
-        for m in SOFT.finditer(p):
+        for m in (rx or SOFT).finditer(p):
             before = p[:m.start()]
             neg = [x.end() for x in NEGATE.finditer(before)]
             if neg and not m[0].startswith(("fara", "nu ")) and not _undone(before[neg[-1]:]):

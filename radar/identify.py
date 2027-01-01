@@ -59,7 +59,7 @@ VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "n
             "digital", "disc", "portal", "fold", "flip", "duo", "trifold", "nano", "classic", "premium", "compact", "evo", "qvo", "modat", "maxv", "master", "solar", "sapphire", "smart", "edge", "fusion", "power", "earbuds"}
 CONSOLES = {"sony", "playstation", "xbox", "nintendo", "steam deck"}
 VARIANT_OF = {"smart": {"honor"}, "edge": {"samsung"}, "fusion": {"motorola"}, "power": {"motorola"}, "earbuds": {"bose"}, "master": {"kukirin", "segway"}, "solar": {"garmin"}, "sapphire": {"garmin"}, "duo": {"apple"}, "trifold": {"samsung"}, "digital": CONSOLES, "disc": CONSOLES, "portal": CONSOLES, "slim": CONSOLES | {"lenovo"}, "classic": {"samsung", "dji", "huawei", "garmin"}, "premium": {"karcher"}, "compact": {"karcher", "festool"}, "nano": {"apple", "logitech"},
-              "oled": {"nintendo", "steam deck"}, "fe": {"samsung"}, "mini": {"apple", "dji", "xiaomi", "samsung", "logitech", "dyson", "jbl", "marshall", "lenovo", "thermomix", "starlink", "bambu", "kitchenaid"}, "evo": {"samsung", "delonghi"}, "qvo": {"samsung"}, "maxv": {"roborock"}, "turbo": {"xiaomi", "specialized", "asus"}, "se": {"apple", "dji", "huawei", "xiaomi", "garmin", "honor", "tcl", "realme", "oneplus", "dreame", "roborock"}}
+              "oled": {"nintendo", "steam deck"}, "fe": {"samsung"}, "mini": {"nintendo", "apple", "dji", "xiaomi", "samsung", "logitech", "dyson", "jbl", "marshall", "lenovo", "thermomix", "starlink", "bambu", "kitchenaid"}, "evo": {"samsung", "delonghi"}, "qvo": {"samsung"}, "maxv": {"roborock"}, "turbo": {"xiaomi", "specialized", "asus"}, "se": {"apple", "dji", "huawei", "xiaomi", "garmin", "honor", "tcl", "realme", "oneplus", "dreame", "roborock"}}
 # accesorii/piese: un anunț cu ele ca produs principal nu e comparabil cu produsul întreg
 ACC_WORDS = {"powercase", "husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarcatoare", "cablu", "adaptor", "controller",
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
@@ -802,6 +802,8 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.codes, idt.gen = {"wireless" + w[1] + titles.ROMAN.get(w[2] or "", w[2] or w[3] or "")}, set()
     if idt.brand == "marshall" and re.search(r"\b(?:major|minor) v\b", c):
         idt.gen.add("gen5")
+    if idt.brand == "nintendo" and "wii" in idt.codes:
+        idt.codes -= {"rvl001", "rvl101", "rvl201"}              # numărul de pe etichetă, același la toate
     if idt.brand == "oura":
         idt.codes = {x for x in idt.codes if x.startswith("ring")}      # „mărime 10”
     if idt.brand == "meta":

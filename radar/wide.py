@@ -7,6 +7,7 @@ import re
 import time
 
 from . import vehicle
+from .models import norm_text
 
 MAKES = {181: "alfa-romeo", 182: "audi", 183: "bmw", 184: "chevrolet", 185: "chrysler", 186: "citroen", 187: "daewoo", 188: "fiat", 189: "ford", 190: "honda", 191: "hyundai", 192: "kia",
          193: "lancia", 194: "mazda", 195: "mercedes-benz", 196: "mitsubishi", 197: "nissan", 198: "opel", 199: "peugeot", 200: "renault", 201: "saab", 202: "seat", 203: "skoda",
@@ -120,6 +121,32 @@ def cheap_first(db, ads) -> list:
         groups.setdefault((r["year"], r["hp"] // 30), []).append(r["price"])
     med = {k: statistics.median(v) for k, v in groups.items() if len(v) >= 4}
     return sorted(ads, key=lambda a: a["price"] / med.get((a["year"], a["hp"] // 30), a["price"] / 0.9))
+
+
+MAKES = {w: mk for mk, v in {"volkswagen": "volkswagen vw wv wolkswagen volswagen", "mercedes-benz": "mercedes", "hyundai": "hyundai hyunday", "land-rover": "rover", "alfa-romeo": "alfa",
+                             **{x: x for x in "bmw audi renault dacia skoda ford peugeot volvo toyota nissan opel kia mazda porsche seat citroen mitsubishi tesla jeep jaguar suzuki lexus fiat honda cupra subaru chevrolet infiniti".split()}}.items() for w in v.split()}
+MAKE = re.compile(r"\b(" + "|".join(MAKES) + r")\b")
+
+
+def models(db) -> dict:
+    """{marcă: {mk: numele modelului}}, pentru modelele văzute de cel puțin 15 ori."""
+    out = {}
+    for r in db.c.execute("SELECT mk, COUNT(*) n FROM cars GROUP BY mk HAVING n>=15"):
+        make, _, model = r["mk"].partition("/")
+        out.setdefault(make, {})[r["mk"]] = norm_text(model.replace("-", " ").lstrip("~"))
+    return out
+
+
+def misfiled(names: dict, mk: str, title: str) -> str:
+    """Ce mașină spune titlul, când vânzătorul a ales alta din listă („VW Arteon” trecut la Audi A6): prețul s-ar compara cu altceva. "" când se potrivesc."""
+    t, (make, _, model) = norm_text(title), mk.partition("/")
+    said = {MAKES[x] for x in MAKE.findall(t)}
+    if said and make in MAKES.values() and make not in said:
+        return " ".join(sorted(said))
+    own = norm_text(model.replace("-", " ").lstrip("~"))
+    if make in ("bmw", "mercedes-benz") or not own or all(re.search(rf"\b{re.escape(w)}", t) for w in own.split()):     # „320d” și „C220” nu spun „Seria 3” sau „Clasa C”
+        return ""
+    return next((w for w in sorted(names.get(make, {}).values(), key=len, reverse=True) if len(w) > 1 and w not in own and own not in w and re.search(r"\b" + re.escape(w).replace(r"\ ", " ?") + r"\b", t)), "")
 
 
 def done(db, urls):

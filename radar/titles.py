@@ -109,7 +109,11 @@ TYPOS = {"classic": "clasic cassic clasik classik", "watch": "wach wacth whatch"
 TYPOS = {bad: good for good, v in TYPOS.items() for bad in v.split() if bad != good and bad not in ("still", "stil")}
 ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8"}
 VAR_TAIL = r"pro|promax|max|plus|ultra|mini|lite|fe|neo|se|xl|slim|air|classic|turbo|master"
+# „Laptop gaming HP Victus 15 5060”: la un calculator de jocuri, numărul singur e placa video; la un OptiPlex 3080 e modelul
+BARE_GPU = (r"^(?=.*\b(?:gaming|legion|rog|tuf|victus|omen|nitro|predator|helios|alienware|aorus|loq|katana|strix|zephyrus)\b)(?!.*\b(?:rtx|gtx|geforce|optiplex|latitude|precision|vostro|thinkcentre|celeron|pentium)\b)"
+            r"(.*?)(?<![\d.,-])\b(20[678]0|30[5678]0|40[5678]0|4090|50[5678]0|5090)(?=\s?(?:ti|super)\b|\b)(?!\s?(?:gb|lei|ron|mah|mhz|hz|rpm|x\s?\d))")
 SPLITS = [(re.compile(rx), rep) for rx, rep in (
+    (BARE_GPU, r"\1rtx \2"),
     (r"\b(?:mult |mai |net )*(?:mai )?(?:bun\w*|tare|ieftin\w*|puternic\w*) (?:ca|decat) .*$", " "), (r"\b(?:echivalent\w*|similar\w*|alternativa|asemanator\w*) (?:cu|la|pt|pentru) .*$", " "),                     # „mai bun ca un Kukirin G2”
     (r"\btab a ?(7|8|10)[.,]([0-9])\b", r"taba\1x\2"), (r"\btab a ?\(?(10)[.,](1|5)\)?\b", r"taba\1x\2"),       # Tab A 8.0 (2015–2019) ≠ Tab A8 (2021)
     (r"\b(e[bhw])\s?-\s?([a-z]?\d{2,4})([a-z]{1,2})\b", r"\1\2\3"),                                                # proiectoare Epson: EB-1780W

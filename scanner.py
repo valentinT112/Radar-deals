@@ -99,6 +99,8 @@ AD_LINK = {
 }
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
+MAX_READ = 40                                # pagini de anunț citite înainte de trimitere, pe scanare
+RULES = "2027-01-01.10"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
@@ -2898,7 +2900,7 @@ def wide_cars(cfg, st):
     ads = [a for a in ads if not is_junk(a, CAR_JUNK, cfg["defaults"], False)]
     new = wide.save(DBX, ads)
     budget = {"left": int(cfg["defaults"].get("piata_masini_pe_scanare", 30))}
-    todo = wide.cheap_first(DBX, wide.waiting(DBX))
+    todo, names = wide.cheap_first(DBX, wide.waiting(DBX)), wide.models(DBX)
     out, near, judged_, asked, more, pools = [], [], [], 0, 0, {}
 
     def around(ad):
@@ -2909,6 +2911,9 @@ def wide_cars(cfg, st):
     for i, ad in enumerate(todo):
         if i % 50 == 0:
             pulse(st)
+        if wide.misfiled(names, ad["mk"], ad["title"]):
+            judged_.append(ad["url"])                       # trecută de vânzător la altă mașină: nu avem cu ce o compara
+            continue
         comps = vehicle.market(ad, around(ad))
         if len(comps) < 6 and segment(cfg, ad["mk"], ad["year"], ad["fuel"], ad["hp"], budget):
             asked += 1
@@ -2928,22 +2933,37 @@ def wide_cars(cfg, st):
     return out
 
 
-def near_queue(cfg, st):
-    """Mașini mult sub piață, dar cu marjă mică de revânzare: puține pe scanare și pe zi, după alertele obișnuite."""
-    c, box = cfg["defaults"].get("masini_sub_piata") or {}, st.setdefault("near", {})
+def near_left(cfg, st, bike) -> int:
+    """Câte alerte „sub piață” mai încap până la ora asta. Limita pe zi crește treptat de la 8 la 22, iar noaptea nu pleacă niciuna: altfel se termina până la 3 dimineața.
+    Moto și ATV au limita lor, altfel mașinile ar ocupa tot."""
+    c, box, h = cfg["defaults"].get("masini_sub_piata") or {}, st.setdefault("near", {}), ro_hour()
     if box.get("day") != today() or not box.get("paced"):
         box.update(day=today(), n=0, moto=0, paced=1)
-    h = ro_hour()
-    if not c or not 8 <= h <= 22:                           # noaptea nu se trimit: altfel limita pe zi se termina până la 3 dimineața
-        return []
-    part = (h - 7) / 15                                     # limita crește treptat, ca să ajungă pentru toată ziua
-    # luăm câteva în plus: unele cad la citirea descrierii; limita pe scanare se aplică la trimitere
-    k, take = 4 * int(c.get("pe_scanare", 2)), []
-    for bike, key, cap in ((False, "n", int(c.get("pe_zi", 15))), (True, "moto", int(c.get("moto_pe_zi", 8)))):      # moto și ATV au limita lor, altfel mașinile ar ocupa tot
-        if box.get(key, 0) < math.ceil(cap * part):
-            take += [x for x in box.get("wait", []) if str(x[1]).startswith("Moto ") == bike][:k]
+    if not c or not 8 <= h <= 22:
+        return 0
+    return max(0, math.ceil(int(c.get("moto_pe_zi", 8) if bike else c.get("pe_zi", 15)) * (h - 7) / 15) - box.get("moto" if bike else "n", 0))
+
+
+def near_queue(cfg, st):
+    """Mașini mult sub piață, dar cu marjă mică de revânzare: puține pe scanare și pe zi, după alertele obișnuite."""
+    c, box, take = cfg["defaults"].get("masini_sub_piata") or {}, st.setdefault("near", {}), []
+    for bike in (False, True):                              # luăm câteva în plus: unele cad la citirea descrierii; limita pe scanare se aplică la trimitere
+        if near_left(cfg, st, bike):
+            take += [x for x in box.get("wait", []) if str(x[1]).startswith("Moto ") == bike][:4 * int(c.get("pe_scanare", 2))]
     box["wait"] = [x for x in box.get("wait", []) if x not in take]
-    return [tuple(x[:4]) for x in take if time.time() - x[4] < 48 * 3600]
+    return [(*x[:3], {**x[3], "at": x[4]}) for x in take if time.time() - x[4] < 48 * 3600]
+
+
+def backlog(st) -> list:
+    """Ofertele care nu au încăput în limita pe oră. Cele sigure așteaptă cel mult 6 ore; cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc.
+    Cu fiecare oră trec mai în spate: una nouă are șanse mai mari să fie încă acolo."""
+    out, hold, now, day = [], [], time.time(), 8 <= ro_hour() <= 22
+    for score, nm, text, meta, at in st.get("backlog", []):
+        sure, h = meta.get("g") in ("A", "B") and not meta.get("v"), (now - at) / 3600
+        if h < (6 if sure else 12):
+            (out if sure or day else hold).append([meta.setdefault("sc", score), nm, text, {**meta, "at": at}, at])
+    st["backlog"] = hold
+    return [(x[3]["sc"] - 100 * (now - x[4]) / 3600, *x[1:4]) for x in out]
 
 
 def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True, near=None, aid=None, more=None):
@@ -2992,7 +3012,7 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
         text = f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini' if is_car else 'vehicule'} comparabile, încredere {an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text
     meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
     if small:
-        return round(below, 1), name, text, meta
+        return round(below, 1), name, text, {**meta, "b": round(below, 1)}
     meta.update(g=an.deal.grade, s=an.deal.score)
     return RANK.get(an.deal.grade, 0) + an.deal.score * 100 + an.profit.profit_net / 100, name, text, meta
 
@@ -3075,6 +3095,28 @@ def car_second_look(cfg, meta, text, extra, page):
         if q := judge_car(cfg, ad, comps, near=cfg["defaults"].get("masini_sub_piata"), aid=meta.get("a"), more=more):
             return True, extra, q[2] + who, {**meta, "g": None, "s": None, **q[3]}
     return False, "după verificare: " + why_not, text, meta
+
+
+def judge_moto(cfg, ad, comps, **kw):
+    """Sigură doar dacă știm kilometrii și avem destule de aceeași vârstă sau mai vechi; cu mai noi doar, poate s-a schimbat modelul între timp."""
+    known = bool(ad.get("km")) and sum(int(c["year"]) <= vehicle.num(ad["year"]) for c in comps) >= 3
+    return judge_car(cfg, ad, comps, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=known, near=cfg["defaults"].get("masini_sub_piata"), **kw)
+
+
+def moto_second_look(cfg, meta, text, extra, page):
+    """Motocicleta sau ATV-ul, după ce anunțul a fost citit: prețul de acum și ce recunoaște vânzătorul („curge o furcă”) intră în clasă, nu doar în avertisment."""
+    r = DBX.c.execute("SELECT * FROM motos WHERE url=?", (meta["u"],)).fetchone()
+    if not r:
+        return True, extra, text, meta
+    ad = {**dict(r), "price": page.get("lei") or r["price"]}
+    comps = moto.market(ad, [x for x in moto.pool_make(DBX, ad) if moto.family(x["mk"], x["title"]) == moto.family(ad["mk"], ad["title"])])
+    if len(comps) < 5:
+        return True, extra, text, meta
+    warn = carcheck.serious(carcheck.judge(page["desc"], ad["title"], ad["price"], "", ad["km"] or 0, DBX_EUR["v"])[1])
+    seen = ai.notes(DBX, meta["l"], moto.label(ad), ad["title"], page["desc"], cfg, sure=meta.get("g") in ("A", "B"))
+    if q := judge_moto(cfg, ad, comps, aid=meta.get("a"), more={"page": True, "warn": warn + seen, "risks": seen}):
+        return True, extra, q[2], {**meta, "g": None, "s": None, **q[3]}
+    return False, "după citire: nu mai e sub piață", text, meta
 
 
 def car_views(cfg, ad, i, desc):
@@ -3259,9 +3301,7 @@ def wide_motos(cfg, st):
             continue
         more += sum(c["year"] == str(ad["year"]) for c in cs) < 4
         judged_.append(ad["url"])
-        known = bool(ad.get("km")) and sum(int(c["year"]) <= vehicle.num(ad["year"]) for c in cs) >= 3      # doar cu mai noi: poate s-a schimbat modelul între timp
-        q = judge_car(cfg, ad, cs, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=known, near=cfg["defaults"].get("masini_sub_piata"))
-        if q:
+        if q := judge_moto(cfg, ad, cs):
             (near if q[3]["v"] == "aproape" else out).append(q)
     near_add(st, near)
     moto.done(DBX, judged_)
@@ -3273,7 +3313,8 @@ def near_add(st, near):
     """Cele mai ieftine față de piață așteaptă la rând cel mult 48 h."""
     if near:
         box = st.setdefault("near", {})
-        old = [x for x in box.get("wait", []) if time.time() - x[4] < 48 * 3600]
+        fresh = {q[3]["l"] for q in near}
+        old = [x for x in box.get("wait", []) if time.time() - x[4] < 48 * 3600 and x[3].get("l") not in fresh]
         box["wait"] = sorted(old + [[*q, int(time.time())] for q in near], key=lambda x: -x[0])[:60]
 
 
@@ -3480,7 +3521,20 @@ def item_text(lst, an, name, *, tier="", note="", shop="", price_drop=None) -> s
     return head + (note + "\n\n" if note else "") + text
 
 
-def second_look(cfg, st, limit=700):
+def again(hours=48) -> int:
+    """Când se schimbă regulile, anunțurile din ultimele două zile care nu au fost trimise se judecă din nou, din memorie, fără cereri în plus.
+    Altfel o ofertă pe care regulile vechi nu o vedeau ar fi rămas pierdută. Întoarce câte se reiau."""
+    if not DBX or DBX.keep_get("reguli", 10 ** 9) == RULES:
+        return 0
+    cut = int(time.time()) - hours * 3600
+    n = sum(DBX.c.execute(f"UPDATE {t} SET ev=0 WHERE ev=1 AND first>=?", (cut,)).rowcount for t in ("cars", "motos")) + DBX.c.execute("DELETE FROM looks").rowcount
+    DBX.keep_put("reguli", RULES)
+    if n:
+        log(f"Reguli noi: {n} anunțuri din ultimele {hours} de ore se judecă din nou.")
+    return n
+
+
+def second_look(cfg, st, limit=2000):
     """Anunțuri deja văzute, pe care nu le puteam evalua la prima vedere: le reluăm cu istoricul de acum, fără cereri în plus către OLX."""
     if not DBX or st["settings"].get("pauza"):
         return []
@@ -3510,7 +3564,7 @@ def second_look(cfg, st, limit=700):
         h = max(1, round((time.time() - x["first_seen"]) / 3600))
         out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=f"🔁 Anunț mai vechi (văzut acum {h} h), evaluat acum cu mai multe date."))
     DBX.looked([x["id"] for x in rows])
-    return sorted(out, key=lambda q: -q[0])[:6]
+    return sorted(out, key=lambda q: -q[0])[:60]                # câte pleacă hotărăște limita pe oră; restul așteaptă la rând
 
 
 REPAIR = re.compile(r"defect|spart|crapat|fisur|\bars|\bdung|trebuie|necesita|de schimbat|lipse|are ceva|umflat|avariat|lovit")
@@ -3600,8 +3654,9 @@ def quotas(st, cfg) -> dict:
 
 def dispatch(st, cfg, queue, ctx, final=False) -> list:
     """Trimite din coadă, cele mai bune întâi, cel mult 2 pe categorie și în limita pe oră. În timpul scanării pleacă doar clasele A și B;
-    la final pleacă și restul, iar ofertele A și B care nu au mai încăput așteaptă scanarea următoare (cel mult 6 ore)."""
+    la final pleacă și restul. Nimic nu se pierde pentru că limita e atinsă: ce nu a încăput rămâne la rând (vezi `backlog`)."""
     d, q, left, late = cfg.get("defaults", {}), quotas(st, cfg), [], []
+    back = late if final else left
     limit, max_near = int(d.get("max_alerte_pe_scanare", 15)), int((d.get("masini_sub_piata") or {}).get("pe_scanare", 2))
     for item in dedupe_queue(queue):
         score, nm, text, meta = item
@@ -3610,21 +3665,21 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
             left.append(item)
             continue
         keys = {("id", meta["l"]), ("text", re.sub(r"\W+", " ", meta["t"].lower()).strip(), round(meta["p"]))}
-        if keys & ctx["keys"]:
-            continue
+        if keys & ctx["keys"] or DBX and DBX.already_alerted(meta["l"], meta["p"]):
+            continue                                         # trimis deja, poate chiar cât a stat la rând
         # în timpul scanării păstrăm un sfert din limită pentru ofertele A găsite mai târziu
         room = q["max"]["all"] if final or meta.get("g") == "A" else 0.75 * q["max"]["all"]
-        full = ctx["sent"] >= limit or ctx["per"].get(nm, 0) >= 2 or len(q["all"]) >= room
-        two = nm.startswith("Moto ")
-        if full and not low:
-            (late if final else left).append(item)
+        full = ctx["sent"] >= limit or ctx["per"].get(nm, 0) >= 2 or len(q["all"]) >= room or not good and ctx.get("read", 0) >= MAX_READ
+        two, box = nm.startswith("Moto "), "fix" if rep else "tier2"
+        many = ctx["near"].get(two, 0) >= (1 if two else max_near)
+        if low and (full or many):
+            near_back(st, item)
             continue
-        if low and (full or ctx["near"].get(two, 0) >= (1 if two else max_near)):
-            st["near"]["wait"] = [[score, nm, text, meta, int(time.time()) - 3600]] + st["near"].get("wait", [])
-            continue
-        if meta.get("v") and not low and len(q["fix" if rep else "tier2"]) >= q["max"]["fix" if rep else "tier2"]:
+        if not low and (full or meta.get("v") and len(q[box]) >= q["max"][box]):
+            back.append(item)
             continue
         ctx["keys"] |= keys
+        ctx["read"] = ctx.get("read", 0) + 1
         ok, extra = check_before_send(meta)
         if ok:
             ok, extra, text, meta = final_deal(st, cfg, meta, text, extra)
@@ -3635,10 +3690,21 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
             text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
             if not rep and REPAIR.search(extra) and not extra.startswith("ℹ️"):
                 text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
+        was, low = low, meta.get("v") == "aproape"            # după citirea fișei poate coborî la „sub piață” sau urca la „de verificat”; fiecare are limita ei
+        if low and not was:
+            score = meta.get("b") or 20
+            if many or not near_left(cfg, st, two):
+                near_back(st, (score, nm, text, meta))
+                ctx["keys"] -= keys
+                continue
         if meta.get("v") and not low:
-            if len(q["fix" if rep else "tier2"]) >= q["max"]["fix" if rep else "tier2"]:
-                continue                                     # a coborât la „de verificat” după citirea anunțului, iar limita e atinsă
-            q["fix" if rep else "tier2"].append(time.time())
+            if good or was:
+                score = (meta.get("s") or 0) * 100 + (meta.get("pr") or 0) / 100
+            if len(q[box]) >= q["max"][box]:
+                back.append((score, nm, text, {**meta, "sc": score}))
+                ctx["keys"] -= keys
+                continue
+            q[box].append(time.time())
         if send_deal(st, text, meta) is False:
             log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
             st.setdefault("unsent", []).append([score, nm, text, meta, time.time()])
@@ -3657,9 +3723,14 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
         if meta.get("g") in ("A", "B"):
             add_candidate(st, {"title": meta["t"], "price": meta["p"], "below": meta.get("b", 0), "profit": round(meta.get("pr") or 0), "roi": meta.get("roi", 0), "dem": meta.get("dem") or "🟡", "loc": meta.get("loc", ""), "url": meta["u"], "score": meta.get("s", 0)})
     if final:
-        old = {x[3]["l"]: x[4] for x in st.get("backlog", [])}
-        st["backlog"] = [[*x[:4], old.get(x[3]["l"], time.time())] for x in late if x[3].get("g") in ("A", "B") and not x[3].get("v")][:40]
+        st["backlog"] = (st.get("backlog") or []) + [[*x[:4], x[3].get("at") or time.time()] for x in sorted(late, key=lambda x: -x[0])][:60]
     return left
+
+
+def near_back(st, item):
+    """Nu a mai încăput la „sub piață”: se întoarce la rând, cu vechimea ei."""
+    box = st.setdefault("near", {})
+    box["wait"] = [[*item[:4], item[3].get("at") or int(time.time())]] + box.get("wait", [])
 
 
 def final_deal(st, cfg, meta, text, extra):
@@ -3667,6 +3738,8 @@ def final_deal(st, cfg, meta, text, extra):
     page, name = _PAGE.pop(meta["u"], None), str(meta.get("n", ""))
     if DBX and page and name.startswith("Mașini "):
         return car_second_look(cfg, meta, text, extra, page)
+    if DBX and page and name.startswith("Moto "):
+        return moto_second_look(cfg, meta, text, extra, page)
     if not DBX or not meta.get("g") or name.startswith(("Mașini", "Moto ", "OLX ", "Autovit ")):
         if meta.get("g") in ("A", "B") and page is None and site_of(meta["u"]):      # fără descriere citită nu e o ofertă sigură
             meta = {**meta, "g": "C", "v": "verificat"}
@@ -3713,6 +3786,7 @@ def scan_once(cfg, st):
     dedicated = {"left": int(defaults.get("cautari_dedicate_pe_scanare", 30))}
     run = {"listings": 0, "new_listings": 0, "price_drops": 0, "analyses": 0, "errors": 0}
     rid = DBX.run_start() if DBX else None
+    again()
     ctx = {"per": {}, "sent": 0, "near": {}, "dropped": Counter(), "keys": set()}
     for search in plan_searches(cfg, st):
         pulse(st)
@@ -3909,12 +3983,14 @@ def scan_once(cfg, st):
     deal_queue += near_queue(cfg, st)
     deal_queue += [tuple(x[:4]) for x in st.get("unsent", []) if time.time() - x[4] < 3 * 3600]
     st["unsent"] = []
-    deal_queue += [tuple(x[:4]) for x in st.get("backlog", []) if time.time() - x[4] < 6 * 3600]
+    deal_queue += backlog(st)
     dispatch(st, cfg, deal_queue, ctx, final=True)
     alerts += ctx["sent"]
     dropped = ctx["dropped"]
     if dropped:
         log("Alerte oprite după citirea anunțului:", dict(dropped))
+    if any(n_wait := (len(st.get("backlog") or []), len((st.get("near") or {}).get("wait") or []))):
+        log(f"La rând pentru scanările următoare: {n_wait[0]} oferte, {n_wait[1]} „sub piață”.")
     if DBX and rid:
         DBX.run_end(rid, searches=checked, alerts=alerts, **run)
     publish_auctions(st, cfg, channel_pool)

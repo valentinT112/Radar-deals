@@ -205,3 +205,35 @@ def test_sub_piata_se_imparte_pe_zi(monkeypatch):
         monkeypatch.setattr(scanner, "ro_hour", lambda: h)
         return len(scanner.near_queue(cfg, {"near": {"day": scanner.today(), "n": n, "paced": 1, "wait": [[30, "Mașini BMW", "t", {"u": "x"}, time.time()]]}}))
     assert go(3, 0) == 0 and go(23, 0) == 0 and go(8, 0) == 1 and go(8, 1) == 0 and go(15, 7) == 1 and go(15, 8) == 0 and go(22, 14) == 1 and go(22, 15) == 0
+
+
+def moto_read(web, desc, lei=None, price=18000):  # noqa: F811
+    """O motocicletă sigură la prima vedere, apoi cu anunțul citit: (pleacă?, motiv, text, meta)."""
+    st, pages, _, _ = web
+    pages["motociclete/?"] = [bike("bun", price)] + [bike(f"o{i}", 30000 + i * 200, year="2019", km=str(20000 + i * 100)) for i in range(8)]
+    q = scanner.wide_motos(C, st)
+    assert len(q) == 1 and q[0][3]["g"] in ("A", "B")
+    scanner._PAGE[q[0][3]["u"]] = {"desc": desc, "name": q[0][3]["t"], "lei": lei, "car": None, "info": {}}
+    return scanner.final_deal(st, scanner.eff_cfg(C, st), q[0][3], q[0][2], "")
+
+
+def test_moto_citita_ramane_sigura(web):  # noqa: F811
+    ok, _, text, meta = moto_read(web, "Motocicleta e impecabilă, revizia făcută la zi.")
+    assert ok and meta["g"] in ("A", "B") and meta["v"] == "" and "18.000 lei" in text and "nu a fost citit" not in text
+
+
+def test_moto_cu_defect_recunoscut_nu_e_sigura(web):  # noqa: F811
+    ok, _, text, meta = moto_read(web, "Merge bine, dar curge ulei pe la furca din față și trebuie schimbat kitul de lanț.")
+    assert ok and meta["g"] == "C" and meta["v"] == "verificat" and "De verificat" in text
+    assert scanner.DBX.c.execute("SELECT grade FROM deal_analyses WHERE id=?", (meta["a"],)).fetchone()[0] == "C"
+
+
+def test_moto_cu_pretul_ridicat_intre_timp_nu_pleaca(web):  # noqa: F811
+    ok, why, _, _ = moto_read(web, "Motocicleta e impecabilă.", lei=29000)
+    assert not ok and why == "după citire: nu mai e sub piață"
+
+
+def test_moto_asculta_de_ai(web, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(scanner.ai, "notes", lambda *a, **k: ["ceva e stricat: „merge pe un singur cilindru” (observat de AI)"])
+    ok, _, text, meta = moto_read(web, "Merge pe un singur cilindru, în rest perfectă.")
+    assert ok and meta["g"] == "C" and "observat de AI" in text

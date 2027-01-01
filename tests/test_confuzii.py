@@ -79,3 +79,40 @@ def test_unknown_capacity_is_priced_as_the_smallest_and_never_sure():
 def test_bicycle_without_a_year_is_compared_with_the_cheaper_half():
     comps = phones("Bicicleta Trek Marlin 5", [1500, 1600, 1700, 1800, 1900, 3800, 4000, 4200], "a")
     assert judge("Bicicleta Trek Marlin 5", 1000, comps).estimate.median == 1700
+
+
+# ---------- găsite când am citit ofertele una câte una (1.01.2027) ----------
+@pytest.mark.parametrize("title, gpu", [("Laptop gaming HP Victus 15 5060", "rtx5060"), ("Lenovo Legion 5 3060 5600H", "rtx3060"), ("Asus ROG Strix G18, i9, 5080, 32GB", "rtx5080"), ("Laptop gaming Acer 4060 8gb", "rtx4060"), ("Laptop Alienware M17 3080ti", "rtx3080ti"),
+                                        ("Dell OptiPlex 3080 i5-10500", ""), ("PC Dell OptiPlex 3050 gaming", ""), ("Laptop Acer Celeron 3050", ""), ("Laptop gaming Asus ROG RTX 4070", "rtx4070")])
+def test_gpu_written_only_as_a_number(title, gpu):
+    from radar import laptop
+    assert laptop.specs(title).get("gpu", "") == gpu
+
+
+def test_gpu_number_is_not_the_model():
+    assert kind("Laptop gaming HP Victus 15 5060", "Laptop gaming HP Victus 15 RTX 3050") != "exact"
+    a, b = I.identify("PC Gaming Ryzen 7 5700X 3070 32GB"), I.identify("PC Gaming Ryzen 7 5700X RTX 3070 32GB")
+    assert a.fingerprint == b.fingerprint and "rtx3070" in a.fingerprint
+
+
+def test_old_nintendo_is_not_a_switch():
+    f = lambda t: I.identify(t).fingerprint
+    assert f("Nintendo Wii RVL-001") == f("Consola Nintendo Wii") and kind("Nintendo Wii Mini", "Nintendo Wii") != "exact"
+    show = lambda t: names.pretty(f(t))
+    assert show("Nintendo Wii modat") == "Nintendo Wii modat" and show("Nintendo Wii U 32GB") == "Nintendo Wii U 32 GB" and show("New Nintendo 3DS XL").startswith("Nintendo 3DS") and show("Nintendo Switch OLED") == "Nintendo Switch OLED"
+
+
+def test_car_listed_under_another_model():
+    from radar import wide
+    names_ = {"audi": {"audi/a4": "a4", "audi/a6": "a6"}, "volkswagen": {"volkswagen/golf": "golf", "volkswagen/passat": "passat"}, "renault": {"renault/clio": "clio"}, "bmw": {"bmw/seria-3": "seria 3", "bmw/x5": "x5"}}
+    bad = lambda mk, t: wide.misfiled(names_, mk, t)
+    assert bad("audi/a6", "VW Arteon R-Line") == "volkswagen" and bad("audi/a4", "Audi A6 S-line 2014") == "a6" and bad("renault/4", "Renault Clio IV 2019") == "clio"
+    for mk, t in (("audi/a6", "Audi A6 quattro, accept schimb cu A4"), ("volkswagen/golf", "Vând mașină de familie, 2016"), ("bmw/seria-3", "BMW 320d, nu X5"), ("volkswagen/golf", "Golf 7 Variant"), ("audi/a6", "A6 Avant S-tronic"), ("land-rover/discovery", "Range Rover Discovery")):
+        assert not bad(mk, t), t
+
+
+def test_worn_camera_and_several_cars_in_one_ad():
+    from radar import adcheck, carcheck
+    assert adcheck.frames("Aparat cu 173.000 cadre, stare bună") == 173000 and adcheck.frames("Are doar 12.500 de cadre") == 12500 and adcheck.frames("preț 1.500 lei") == 0
+    assert any("obturator" in w for w in adcheck.judge("Canon folosit, 173000 cadre", "Canon 6D", 1500)[1]) and not adcheck.judge("Canon folosit, 22.000 cadre", "Canon 6D", 1500)[1]
+    assert carcheck.judge("3 bucăți BMW Seria 3. Cea gri 6300 euro, cea neagră 6999 euro", "BMW Seria 3", 29000)[1] and not carcheck.judge("Mașina are 2 chei și 4 anvelope noi", "BMW Seria 3", 29000)[1]
