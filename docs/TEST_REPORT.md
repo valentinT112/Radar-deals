@@ -213,6 +213,34 @@ Reparate, cu teste: discurile și camerele pentru console, „corpul principal�
 
 **Regula de randament flexibil, verificată în botul pornit** la 13:30 UTC: din anunțurile ultimelor zile, judecate din nou, au plecat trei oferte în plus (două console și un telefon). Toate trei erau încă active și recunoscute corect; la telefon, AI-ul a găsit un defect estetic, trecut în alertă. Una dintre console stătea de 5 zile la același preț, iar alerta nu spunea asta; reparat.
 
+### Repetiția pe date reale, înainte de publicarea lui 3.0 (1 ianuarie, seara)
+
+Trei scanări complete cu memoria reală, fără trimitere și fără salvare. Am citit fiecare text pe care l-ar fi primit omul. Testele treceau toate, dar textele arătau altceva:
+
+| Ce se vedea | De ce | Acum |
+|---|---|---|
+| `/alege 5000` punea pe primul loc o consolă Wii și un disc de Minecraft | o ofertă „de verificat”, cu prețul pieței poate greșit, pare mereu cea mai bună | banii merg întâi la clasele A și B; restul apar separat, cu ce e de lămurit |
+| `/simulare` promitea 9.853 lei câștig din 5.000 lei, în 14 zile | folosea și alertele din decembrie, dinaintea regulilor de acum: câștig median 750–3.500 lei, până la 9 din 24 cu randament peste 100% | doar ofertele A și B judecate cu regulile de acum; sub 10 oferte sau sub 5 zile nu simulează nimic |
+| `/oportunitati` propunea un telefon cu 60 lei câștig (4%) și o „diferență între orașe” din 5 anunțuri | praguri prea mici | minimum 100 lei și 10%; diferența trebuie să fie de trei ori mai mare decât greșeala posibilă |
+| „Prețul a scăzut cu 36% în 8 zile” la un monitor cu 7 anunțuri | se schimbaseră anunțurile, nu piața | minimum 10 anunțuri la ambele capete |
+| `/laborator` arăta „100% pe plus” din 3 rezultate | eșantion prea mic | fără cifre până la 30 de rezultate |
+| Mesajele peste 4.000 de semne își pierdeau sfârșitul | erau tăiate | se trimit în bucăți |
+
+### Vehicule judecate prea devreme
+
+O mașină se judeca o singură dată, la prima vedere. Dacă atunci erau în memorie doar patru la fel, rămânea respinsă pentru totdeauna, chiar dacă a doua zi erau zece.
+
+| Din 37.240 de mașini și 6.478 de motociclete din memorie | Mașini | Moto |
+|---|---|---|
+| Trec pragurile acum, dar nu au fost niciodată candidate | 45 | 6 |
+| … dispărute sau oprite la citirea anunțului | 15 | 4 |
+| … rămân bune (una de clasa B, restul „de verificat”) | 25 | 2 |
+| … rămân doar „sub piață” | 5 | 0 |
+
+**Reparat:** fiecare vehicul se compară din nou cam la opt ore, cu ce s-a strâns între timp. Alerta spune de când e anunțul la vânzare.
+
+**Scăderile de preț la vehicule** sunt rare: din 430 de anunțuri aproape de prag, recitite după 2–9 zile, 9 scăzuseră cu cel puțin 2%, iar 2 deveniseră oferte. Nu merită citite special; în schimb, orice pagină recitită pentru alt motiv aduce acum și prețul nou.
+
 ### Idei măsurate, dar neconstruite
 
 | Ideea | Ce am măsurat | Cât ar aduce |

@@ -55,6 +55,8 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 
 **Mesaje programate:** dimineața (ce s-a găsit peste noapte), seara (cele mai bune 3, cu vot), duminica după 18 raportul săptămânii: alerte pe clase, precizie, bani, ce a învățat botul, oportunități noi.
 
+**Oferte trimise:** la 24 și la 72 de ore verific dacă mai sunt active. Dacă vânzătorul a lăsat prețul cu cel puțin 5%, primești un mesaj, o singură dată; nu și la cele marcate 👎, 🙈 sau 🛒.
+
 **Produse salvate (⭐):** verificate de două ori pe zi; primești un mesaj când prețul scade cu cel puțin 3% (minimum 30 de lei). `/salvate` arată și care nu mai sunt active.
 
 **Licitații UE:** alertă 🇪🇺 cu oferta curentă, ora de închidere, costul total estimat (comision + TVA + transport), revânzarea pe OLX și oferta maximă recomandată.
