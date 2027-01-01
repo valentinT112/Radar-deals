@@ -88,7 +88,8 @@ Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import ș
 ## Viteză
 
 - 2.000 de titluri citite în ~1 s, 200.000 de potriviri în ~0,3 s, un anunț judecat în ~0,03 s. Testele pică dacă durează de câteva ori mai mult.
-- Repetiție cu baza reală, pe GitHub Actions: două scanări complete, 0 erori, 15,5 și 9,7 minute, maximum 691 MB de memorie.
+- Repetiție cu baza reală, pe GitHub Actions: două scanări complete, 0 erori, 15,5 și 9,7 minute.
+- În funcționare, la 1 ianuarie între 03:52 și 06:00 UTC: 6 cicluri și 3 treceri rapide (132–145 s), 0 erori, maximum 794 MB de memorie (înainte de 2.0: ~290 MB).
 
 ## Ce nu e dovedit
 

@@ -24,7 +24,7 @@ Mutarea are sens doar dacă verificarea de mai jos arată un câștig. Totul e p
 
 Surse: [OVHcloud](https://www.ovhcloud.com/en/vps/), [Hetzner, lista de prețuri din iunie 2026](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/), [CX23 cu IPv4](https://www.vpsbenchmarks.com/hosters/hetzner/plans/cx23).
 
-Botul folosește sub 0,75 GB de memorie. Pentru probă e mai bun Hetzner, dacă planul se poate comanda: se plătește pe oră, deci câteva ore costă câțiva cenți. În toamna lui 2026 planurile CX au fost o vreme [indisponibile](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/).
+Botul folosește până la 0,8 GB de memorie. Pentru probă e mai bun Hetzner, dacă planul se poate comanda: se plătește pe oră, deci câteva ore costă câțiva cenți. În toamna lui 2026 planurile CX au fost o vreme [indisponibile](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/).
 
 ## Pașii
 
