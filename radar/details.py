@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import time
@@ -143,6 +144,18 @@ def seller_key(user_id) -> str:
     """Un semn scurt pentru contul care vinde, din care nu se poate afla contul (HMAC cu tokenul botului). Folosit doar ca să recunoaștem un vânzător marcat de tine ca fals."""
     token = os.environ.get("TELEGRAM_TOKEN", "")
     return hmac.new(token.encode(), str(user_id).encode(), hashlib.sha256).hexdigest()[:12] if user_id and token else ""
+
+
+def on_page(html: str) -> dict:
+    """Ce spune pagina unui anunț OLX despre cont și publicare: {acc: de câte zile există contul, sk: semnul lui, born: când a fost pus}. Numele nu se citește.
+    Lista de anunțuri le are și ea, dar un anunț reluat din memorie nu: fără asta, un telefon vândut de pe un cont făcut acum zece zile ieșea „ofertă sigură”."""
+    m = re.search(r'window\.__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")', html or "")
+    try:
+        a = json.loads(json.loads(m.group(1)))["ad"]["ad"]
+        user = a.get("user") if isinstance(a.get("user"), dict) else {}
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return {}
+    return {k: v for k, v in (("acc", account_days(user)), ("sk", seller_key(user.get("id"))), ("born", str(a.get("createdTime") or ""))) if v not in (None, "")}
 
 
 def seller_risk(days, below=0.0, bad=0) -> dict:

@@ -159,3 +159,38 @@ def test_one_unreadable_eu_category_does_not_stop_the_rest(monkeypatch, tmp_path
 
 def test_places_are_clean():
     assert len(geo.places()) > 5000 and all(k == norm_text(k) and v for k, v in geo.places().items())
+
+
+# ---------- contul vânzătorului, de pe pagina anunțului ----------
+def page_of(days, uid=7):
+    import json
+    when = lambda d: scanner.time.strftime("%Y-%m-%dT00:00:00+02:00", scanner.time.gmtime(scanner.time.time() - d * 86400))
+    made = when(days)
+    return "<html><script>window.__PRERENDERED_STATE__= " + json.dumps(json.dumps({"ad": {"ad": {"createdTime": when(1), "user": {"id": uid, "created": made, "name": "Ion"}}}})) + ";</script></html>"
+
+
+def test_the_account_age_comes_from_the_ad_page(monkeypatch):
+    from radar import details
+    monkeypatch.setenv("TELEGRAM_TOKEN", "t")
+    who = details.on_page(page_of(10))
+    assert who["acc"] in (9, 10) and len(who["sk"]) == 12 and who["born"].startswith("20") and "Ion" not in str(who)
+    assert details.on_page("<html></html>") == {} and details.on_page('window.__PRERENDERED_STATE__ = "{}"') == {} and details.on_page("") == {}
+
+
+def test_an_offer_taken_back_from_memory_still_meets_the_new_account_check(tmp_path, monkeypatch):
+    """Pe date reale, același telefon cu 47% sub piață ieșea „de verificat” din listă (cont făcut acum 10 zile) și „sigur” când era reluat din memorie."""
+    def run(days):
+        db = DB(tmp_path / f"c{days}.db")
+        monkeypatch.setattr(scanner, "DBX", db)
+        for i in range(20):
+            db.upsert_listing(normalize({"url": f"https://www.olx.ro/d/oferta/c-ID{i}.html", "title": f"iPhone 15 128GB {'alb ' * (i % 2)}", "price": 2000 + 5 * i, "location": "Bucuresti", "state": "folosit"}, "x"))
+        url = "https://www.olx.ro/d/oferta/vand-IDoferta.html"
+        lst = normalize({"url": url, "title": "iPhone 15 128GB", "price": 1050, "location": "Pitesti", "state": "folosit"}, "Categorie Telefoane")
+        db.upsert_listing(lst)
+        from radar import details
+        scanner._PAGE[url] = {"desc": "Telefon în stare bună, merge perfect. Trimit prin curier cu verificare.", "name": "iPhone 15 128GB", "lei": 1050, "car": None, "info": {}, "pos": None, "who": details.on_page(page_of(days))}
+        return scanner.final_deal({"settings": {}}, scanner.eff_cfg(CFG, {"settings": {}}), {"n": "Categorie Telefoane", "l": lst.id, "a": None, "t": lst.title, "p": 1050, "u": url, "v": "", "g": "B"}, "text", "")
+    ok, _, text, meta = run(3)
+    assert ok and meta["g"] == "C" and "cont OLX făcut acum" in text
+    ok, _, text, meta = run(900)
+    assert ok and meta["g"] in ("A", "B") and "cont OLX făcut acum" not in text

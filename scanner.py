@@ -3390,7 +3390,7 @@ def car_second_look(cfg, meta, text, extra, page):
         return True, extra, text, meta
     ad, i, rate = wide.ready(r), page.get("info") or {}, DBX_EUR["v"]
     ad["gear"], ad["awd"], ad["price"] = i.get("gear") or ad["gear"], int(bool(ad["awd"] or i.get("awd"))), page.get("car") or ad["price"]
-    ad["km_to"] = whereabouts(page).get("km_to")
+    ad.update(km_to=whereabouts(page).get("km_to"), acc_days=meta.get("acc"), sk=meta.get("sk"), born=meta.get("born"))
     if vat := carcheck.without_vat(page["desc"], ad["price"] / rate):
         ad["price"] = round(ad["price"] * 1.21)
     warn = [w for w in carcheck.serious(carcheck.judge(page["desc"], ad["title"], ad["price"], "", ad["km"] or 0, rate)[1]) if not (vat and "TVA" in w)]
@@ -3424,7 +3424,7 @@ def moto_second_look(cfg, meta, text, extra, page):
     r = DBX.c.execute("SELECT * FROM motos WHERE url=?", (meta["u"],)).fetchone()
     if not r:
         return True, extra, text, meta
-    ad = {**dict(r), "price": page.get("lei") or r["price"], "km_to": whereabouts(page).get("km_to")}
+    ad = {**dict(r), "price": page.get("lei") or r["price"], "km_to": whereabouts(page).get("km_to"), "acc_days": meta.get("acc"), "sk": meta.get("sk"), "born": meta.get("born")}
     comps = moto.market(ad, [x for x in moto.pool_make(DBX, ad) if moto.family(x["mk"], x["title"]) == moto.family(ad["mk"], ad["title"])])
     if len(comps) < 5:
         return True, extra, text, meta
@@ -3987,7 +3987,7 @@ def check_before_send(meta):
         return True, "ℹ️ Nu am putut citi descrierea anunțului: citește-o tu înainte să suni."
     if d["cur"] == "EUR" and d["price"]:
         d = {**d, "price": round(d["price"] * DBX_EUR["v"]), "cur": "RON"}
-    _PAGE[url] = {"desc": d["desc"], "name": d.get("name") or "", "lei": d["price"] if d["cur"] == "RON" and not is_car else None, "car": d["price"] if d["cur"] == "RON" and is_car else None, "info": carcheck.info(r.text) if is_car else {}, "pos": d.get("pos")}
+    _PAGE[url] = {"desc": d["desc"], "name": d.get("name") or "", "lei": d["price"] if d["cur"] == "RON" and not is_car else None, "car": d["price"] if d["cur"] == "RON" and is_car else None, "info": carcheck.info(r.text) if is_car else {}, "pos": d.get("pos"), "who": details.on_page(r.text) if site_of(url) == "olx.ro" else {}}
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
     if not is_car and d.get("name") and meta.get("v") != "reparat" and title_changed(meta.get("t", ""), d["name"]):
@@ -4090,7 +4090,7 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
             key = "moto" if two else "n"
             st["near"][key] = st["near"].get(key, 0) + 1
         q["all"].append(time.time())
-        if (late_by := minutes_since(meta.get("born"))) is not None and late_by < 7 * 1440:
+        if (late_by := minutes_since(meta.get("born"))) is not None and late_by < 7 * 1440 and "🔁 " not in text:      # cele reluate din memorie ar strica măsurătoarea
             st["lat"] = (st.get("lat") or [])[-299:] + [[int(time.time()), late_by]]      # cât a trecut de la publicare până la alertă
         if DBX:
             DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
@@ -4117,6 +4117,7 @@ def whereabouts(page) -> dict:
 def final_deal(st, cfg, meta, text, extra):
     """Anunțul tocmai a fost citit: refacem calculul cu prețul, configurația și descrierea de acum. Întoarce (trimitem?, motiv sau avertisment, text, meta)."""
     page, name = _PAGE.pop(meta["u"], None), str(meta.get("n", ""))
+    meta = {**meta, **{k: v for k, v in ((page or {}).get("who") or {}).items() if meta.get(k) is None}}      # contul și data publicării: la ofertele reluate din memorie se văd abia aici
     if DBX and page and name.startswith("Mașini "):
         return car_second_look(cfg, meta, text, extra, page)
     if DBX and page and name.startswith("Moto "):
