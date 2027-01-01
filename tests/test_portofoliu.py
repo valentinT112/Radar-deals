@@ -122,3 +122,44 @@ def test_month_report_goes_out_once_on_the_first_day(bot, monkeypatch):  # noqa:
     scanner.maybe_send_digest(st, {"defaults": {}})
     got = [d["text"] for m, d in sent if m == "sendMessage"]
     assert len(got) == 1 and got[0].startswith("🗓 Luna ianuarie 2027")
+
+
+# ---------- verificarea ofertelor salvate și a stocului ----------
+def test_changed_description_is_reported_with_what_is_new(bot, monkeypatch):  # noqa: F811
+    import json
+    from types import SimpleNamespace
+    st, ads, sent = bot
+    page = {"desc": "Telefon bun, folosit cu grijă, cutie completă și încărcător original."}
+    url = "https://www.olx.ro/d/oferta/iphone-IDabc1.html"
+    monkeypatch.setattr(scanner.requests, "get", lambda u, **k: SimpleNamespace(status_code=200, url=u, text='<script type="application/ld+json">' + json.dumps(
+        {"@type": "Product", "name": "iPhone 13", "description": page["desc"], "offers": {"price": 1000, "priceCurrency": "RON"}}) + "</script>"))
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    monkeypatch.setattr(scanner.time, "sleep", lambda s: None)
+    st["watchlist"] = [{"t": "iPhone 13 128GB", "p": 1000, "u": url}]
+    said = lambda: [d["text"] for m, d in sent if "schimbat descrierea" in d.get("text", "")]
+    scanner.saved_step(st)
+    st["watchlist"][0]["chk"] = 0
+    page["desc"] = page["desc"].upper() + "  "                                 # aceleași cuvinte, scrise altfel: nu e o schimbare
+    scanner.saved_step(st)
+    assert said() == [] and "desc" not in st["watchlist"][0]                     # textul vânzătorului nu se păstrează
+    st["watchlist"][0]["chk"] = 0
+    page["desc"] += " Display schimbat, nu mai ține bateria."
+    scanner.saved_step(st)
+    assert len(said()) == 1 and "⚠️ Nou în text" in said()[0]
+    st["watchlist"][0]["chk"] = 0
+    scanner.saved_step(st)
+    assert len(said()) == 1
+
+
+def test_stock_risk_is_told_once(bot, monkeypatch):  # noqa: F811
+    st, ads, sent = bot
+    market = {"cerut": 1500, "n": 12, "rapid": 1140}
+    monkeypatch.setattr(scanner, "stock_price", lambda t: dict(market))
+    st["jurnal"] = [{"ce": "iPhone 13 128GB", "cumparat": 1000, "t_cumparat": time.time() - 2 * DAY}, sold("iPhone 12", 800, 900)]
+    assert scanner.stock_risks(st) == 0                                          # prima zi: ține minte prețul pieței
+    market.update(cerut=1290, rapid=980)
+    assert scanner.stock_risks(st) == 1 and scanner.stock_risks(st) == 0
+    t = [d["text"] for m, d in sent if "Risc în stoc" in d.get("text", "")]
+    assert len(t) == 1 and "a scăzut cu 14%" in t[0] and "1.500 → 1.290" in t[0] and "~980" in t[0]
+    st["jurnal"][0]["t_cumparat"] -= 40 * DAY
+    assert scanner.stock_risks(st) == 1 and scanner.stock_risks(st) == 0

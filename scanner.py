@@ -2799,14 +2799,39 @@ def saved_step(st, n=4, every=12 * 3600):
         if r.status_code in (404, 410) or (r.status_code == 200 and not AD_LINK[site_of(w["u"])].search(r.url)):
             w["gone"] = True
             continue
-        d = adcheck.parse_detail(r.text) if r.status_code == 200 else {}
+        d = (carcheck.parse_autovit if site_of(w["u"]) == "autovit.ro" else adcheck.parse_detail)(r.text) if r.status_code == 200 else {}
         price = d.get("price") and (d["price"] * DBX_EUR["v"] if d["cur"] == "EUR" else d["price"])
         old = w.get("now") or w.get("p") or 0
+        if desc := rident.norm_text(d.get("desc") or ""):                 # ținem doar o amprentă și avertismentele, nu textul
+            mark, (why, warn) = zlib.crc32(desc.encode()), adcheck.judge(d["desc"], w.get("t", ""), price or 0)
+            says = ([why] if why else []) + warn
+            if w.get("h") not in (None, mark):
+                new = [x for x in says if x not in (w.get("says") or [])]
+                send(st, f"✏️ Vânzătorul a schimbat descrierea la un produs salvat\n{w.get('t', '')}" + (f"\n⚠️ Nou în text: {'; '.join(new)}" if new else "\nNu am găsit niciun avertisment nou, dar recitește-o înainte să suni.") + f"\n{w['u']}")
+            w["h"], w["says"] = mark, says[:6]
         if price and old and price <= old - max(30, 0.03 * old):
             send(st, f"📉 Un produs salvat s-a ieftinit\n{w.get('t', '')}\n{fmt(old)} → {fmt(price)} lei" + (f"\n🎯 Revânzare prudentă: {fmt(w['r'])} lei" if w.get("r") else "") + f"\n{w['u']}")
         if price:
             w["now"] = round(price)
     return len(todo)
+
+
+def stock_risks(st, drop=0.10) -> int:
+    """O dată pe zi: un produs cumpărat care nu mai acoperă banii la o vânzare rapidă, sau stă de prea mult timp. Câte un mesaj de fiecare fel, nu în fiecare zi."""
+    n = 0
+    for i, x in enumerate(st.get("jurnal", []), 1):
+        if capital.gain(x) is not None or not (now := stock_price(x["ce"])):
+            continue
+        days, paid, told = (time.time() - x["t_cumparat"]) / 86400, x["cumparat"] + capital.costs(x), x.setdefault("spus", [])
+        x.setdefault("piata", now["cerut"])
+        fell = 1 - now["cerut"] / x["piata"] if x["piata"] else 0
+        for key, hit, text in (("scade", fell >= drop, f"prețul cerut pe piață a scăzut cu {fell:.0%} de când l-ai cumpărat ({fmt(x['piata'])} → {fmt(now['cerut'])} lei)"),
+                               ("vechi", days > capital.SLOW, f"stă de {days:.0f} zile. Cu 5% sub prețul obișnuit, anunțurile pleacă de ~2,6 ori mai repede decât cu 5% peste: {fmt(0.95 * now['cerut'])} lei")):
+            if hit and key not in told:
+                told.append(key)
+                send(st, f"⚠️ Risc în stoc: {x['ce'][:60]}\n{text}\nTe-a costat {fmt(paid)} lei; repede l-ai da cu ~{fmt(now['rapid'])}. La vânzare: /vandut {i} PREȚ")
+                n += 1
+    return n
 
 
 def listing_state(url):
@@ -2856,6 +2881,7 @@ def product_step(st, n=12):
         safe("Reparații rentabile", opportunity.repairs, DBX, None, 0)
         safe("Viteza categoriilor", resale.learn, DBX)
         safe("Laborator", lab.step, DBX)
+        safe("Risc în stoc", stock_risks, st)
         log(f"Catalog: {k} produse cu preț notat azi ({time.time() - t0:.0f} s).")
     done = gone = 0
     for i, x in enumerate(survey.pick(DBX, n) + (safe("Viteza vehiculelor", survey.pick_vehicles, DBX) or [])):
