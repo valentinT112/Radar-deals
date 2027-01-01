@@ -138,9 +138,17 @@ def season(now=None) -> list:
     return [item("sezon", what[0].upper() + what[1:], f"cererea crește de obicei de prin luna {min(months)} (ipoteză: nu avem încă un an de date)", risk="banii stau blocați până la sezon", effort="mediu", advice="cumpără acum ce e mult sub piață, vinde la începutul sezonului", score=0.5) for months, _, what in SEASON if (min(months) - month) % 12 in (1, 2)]
 
 
+def regions(db, now=None, hours=14) -> list:
+    """Comparația pe zone recitește toate anunțurile (~25 s), deci o păstrăm: comenzile și tabloul răspund imediat."""
+    got = db.cache_get("regiuni", hours * 3600, now)
+    if got is None:
+        db.cache_put("regiuni", got := regional(db, now=now)[:30], now)
+    return got
+
+
 def report(db, now=None, limit=6, auctions=()) -> list:
     """Cele mai bune oportunități din fiecare fel, ca raportul să nu fie despre un singur lucru."""
-    groups = [f(db, now=now) for f in (frequent, fast, regional, moving, categories)] + [list(auctions), season(now)]
+    groups = [f(db, now=now) for f in (frequent, fast, regions, moving, categories)] + [list(auctions), season(now)]
     out, k = [], 0
     while len(out) < limit and any(len(g) > k for g in groups):
         out += [g[k] for g in groups if len(g) > k]

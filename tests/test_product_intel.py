@@ -2,7 +2,7 @@
 Titlurile sunt inventate, în stilul celor reale: în repo-ul public nu punem anunțurile oamenilor."""
 import pytest
 
-from radar import adcheck, catalog, details, fakes, identify as ident, titles
+from radar import adcheck, catalog, details, fakes, identify as ident, repair, titles
 
 
 def idt(title, facts=""):
@@ -187,3 +187,144 @@ def test_defects_mentioned_only_to_be_denied(desc):
 @pytest.mark.parametrize("text,health", [("Sănătate baterie: 77", 77), ("bateria 91%", 91), ("70 baterie perfect funcțional", 70), ("capacitatea bateriei este de 90 la sută", 90), ("baterie 5000 mAh", 0), ("bateria ține 2 zile", 0), ("", 0)])
 def test_battery_health(text, health):
     assert adcheck.battery(text) == health
+
+
+# ---------- greșelile găsite pe setul 5 (titluri inventate pe același tipar) ----------
+@pytest.mark.parametrize("title,brand,codes,variants", [
+    ("AirPods Pro 3, carcasa MagSafe, noi", "apple", {"3"}, {"pro"}), ("Apple / Airpods Pro3 / Sigilat", "apple", {"3"}, {"pro"}), ("Trotineta Kugoo Kukirin M4 Pro", "kukirin", {"m4"}, {"pro"}),
+    ("Generator Pramac ES5000 motor Honda GX270 230V", "pramac", {"es5000"}, set()), ("SSD 2TB Verbatim Vi550 S3 2.5 SATA3", "verbatim", {"vi550", "s3"}, set()), ("Masina de spalat rufe Miele W 3741, 6 kg", "miele", {"w3741"}, set()),
+    ("Boxa de centru Jamo S62 CEN, 75 w, 8 ohmi", "jamo", {"s62"}, set()), ("Telefon TCL K70 SE 64 gb", "tcl", {"k70"}, {"se"}), ("Laptop Dell XPS 13 13.4\" Core 5 320 16GB 512GB SSD", "dell", {"xps13"}, set()),
+    ("Surface Pro 9 i7, 16GB, 512GB", "surface", {"9"}, {"pro"}), ("Ceas Apple Watch Ultra 3 49mm Bateria 100", "apple", {"3"}, {"ultra"}), ("Sursa PC Corsair HX Series HX750, 750W", "corsair", {"hx750"}, set()),
+    ("Scaun auto Joie i-Spin 360 rotativ", "joie", {"ispin"}, set()), ("scaun auto BeSafe iZi Plus, 0-25 kg", "besafe", {"iziplus"}, set()), ("Amplificator lampi Audio Space AS-3i EL34", "audiospace", {"as3i"}, set())])
+def test_lessons_from_the_fifth_sample(title, brand, codes, variants):
+    a = ident.identify(title)
+    assert (a.brand, a.codes, a.variants) == (brand, codes, variants) and a.identifiable and not a.accessory
+
+
+@pytest.mark.parametrize("title", ["Televizor Samsung Smart curbat 123 cm, seria 7", "Vand smart philips diagonala 139", "2 Sifoniere Ikea", "DVR 16ch Dahua Pentabrid + 8ch IP", "Samsung Z Flip 5g 256gb"])
+def test_what_is_not_a_model(title):
+    a = ident.identify(title)
+    assert not a.identifiable or a.accessory
+
+
+def test_flip_5g_is_not_flip5():
+    """Galaxy Z Flip 5G e din 2020; Flip5 e din 2023 și costă dublu."""
+    assert ident.identify("Samsung Z Flip 5g 256gb").vague and not ident.identify("Samsung Z Flip5 5G 256GB").vague and not ident.identify("Samsung Z Flip 5 5G 256GB").vague
+
+
+def test_three_capacities_for_one_price():
+    a = ident.identify("Samsung S26 / sigilat / 128/256/512 GB")
+    assert not a.storage and "capacitatea" in a.gaps
+
+
+def test_whole_computer_listed_by_parts():
+    a = ident.identify("Calculator procesor ryzen 5600x Placa video rtx 4060 32gb ram ssd 1tb placa de baza gigabyte b550")
+    assert a.brand == "pc" and a.codes == {"cpu5600x", "rtx4060"} and not a.accessory
+    assert ident.identify("Kit placa de baza B550 + procesor Ryzen 5600X").accessory
+
+
+def test_ram_kind_from_the_description():
+    """Memoria de server sau de laptop nu se compară cu cea de calculator."""
+    desk = ident.identify("Memorie RAM 32GB (2x16GB) DDR4 2666MHz")
+    add, _ = details.facts("Memorie RAM DELL 32GB (2x16GB) DDR4 2666MHz", "Tip memorie: DDR4 SDRAM, ECC Registered (RDIMM), nu merg in calculatoare obisnuite")
+    assert add == "ecc" and ident.match(ident.identify("Memorie RAM DELL 32GB (2x16GB) DDR4 2666MHz " + add), desk)[0] != "exact"
+    assert details.facts("Memorie RAM 16GB DDR4 3200MHz", "Memorie SO-DIMM, scoasa din laptop")[0] == "sodimm" and details.facts("Memorie RAM 16GB DDR4 3200MHz", "non-ECC, pentru calculator")[0] == ""
+    assert ident.identify("Kit 64GB DDR5 Corsair Dominator 6000mhz CL30").brand == "ram"
+
+
+@pytest.mark.parametrize("desc,why", [
+    ("Estetic este impecabil. Displayul interior a incetat sa mai functioneze de cateva zile.", "nu funcționează"), ("Samsung Galaxy Flip ecran principal defect, cu urme mici de uzura", "ecran defect"),
+    ("Livrare prin curier, după confirmarea plății și emiterea facturii fiscale.", "cere bani în avans"), ("Portul de incarcare USB-C s-a ars si trebuie inlocuit", "nu funcționează")])
+def test_descriptions_that_stop_the_alert(desc, why):
+    assert adcheck.judge(desc, "Samsung Z Flip5 512GB")[0] == why
+
+
+@pytest.mark.parametrize("desc", ["iPhone 16 in culoare roz, cu ecran frontal negru si forma dreptunghiulara", "Ecranul principal nu are defecte", "Livrez prin curier cu verificare la livrare, plata la curier", "Ecranul mare este impecabil, spatele la fel"])
+def test_descriptions_that_are_fine(desc):
+    assert adcheck.judge(desc, "Samsung Z Flip5 512GB")[0] == ""
+
+
+def test_port_to_replace_goes_to_repairs():
+    d = repair.check("Asus ROG Ally Z1 Extreme – port USB-C de înlocuit", "Funcționează perfect în rest. Defect: portul de încărcare USB-C s-a ars și trebuie înlocuit.")
+    assert d and d["why"]
+    assert repair.check("Asus ROG Ally Z1 Extreme", "Funcționează perfect, fără defecte") is None
+
+
+# ---------- greșelile găsite pe setul 6 (titluri inventate pe același tipar) ----------
+@pytest.mark.parametrize("title,brand,codes,variants", [
+    ("Kukirin G2 Master noua", "kukirin", {"g2"}, {"master"}), ("Casti JBL Live Pro 2", "jbl", {"live2"}, {"pro"}), ("Mouse Logitech G Pro X Superlight 2", "logitech", {"superlight2"}, {"pro"}),
+    ("Ceas Apple Watch 12 GPS 46", "apple", {"watch12"}, set()), ("Videoproiector Vivitek DX281-ST, schimb cu macbook", "vivitek", {"dx281"}, set()), ("Aspirator Roborock S6MaxV sigilat", "roborock", {"s6"}, {"maxv"}),
+    ("SSD Kingston DC500M 480GB SATA-III 2.5 inch", "kingston", {"dc500m"}, set()), ("Uscator Dyson Supersonic 5 componente", "dyson", {"supersonic"}, set()), ("Laptop Dell Latitude 5410 Intel i5 16gb ram 512 gb ssd ecran 14", "dell", {"5410"}, set()),
+    ("Iph 17 pro max 512gb alb", "apple", {"17"}, {"pro", "max"}), ("Consola Nintendo Game Cube", "nintendo", {"gamecube"}, set()), ("Vand kukirin g2 km 312", "kukirin", {"g2"}, set()), ("Tractoras John Deere S120 22 CP", "john-deere", {"s120"}, set())])
+def test_lessons_from_the_sixth_sample(title, brand, codes, variants):
+    a = ident.identify(title)
+    assert (a.brand, a.codes, a.variants) == (brand, codes, variants) and a.identifiable and not a.accessory
+
+
+@pytest.mark.parametrize("title", ["Brat complet drona DJI Mini 4 Pro", "Coturi Dyson pentru V12", "Shifter pentru volan Logitech G29", "DJI RC Plus 2 noua", "Lumina DJI pentru Matrice 4T", "Jamo S 606 si S 506, set boxe", "Cadru pentru drona Q450 F450 DJI",
+                                   "Televizor Samsung Neo QLED 138cm", "Masina de tuns iarba Black & Decker 1200 W 32", "Radio JBL 2"])
+def test_parts_lots_and_half_names(title):
+    a = ident.identify(title)
+    assert a.accessory or not a.identifiable
+
+
+def test_versions_that_cost_differently():
+    """G2 Master are două motoare; RX 7900 XT nu e RX 7900 XTX; un preț „de la” nu e reper pentru o capacitate."""
+    m = lambda a, b: ident.match(ident.identify(a), ident.identify(b))[0]
+    assert m("Kukirin G2 Master", "Kukirin G2") == "different"
+    assert ident.identify("PC i9-13900KF | RX 7900 XT 20 GB | 64 GB DDR5").codes == {"cpu13900kf", "rx7900xt"}
+    assert m("iPhone 12 Pro Max 256GB", "iPhone 12 Pro Max 128/256 GB magazin") == "similar" and not ident.identify("iPhone 12 Pro Max 128/256 GB").ram
+
+
+def test_same_processor_with_another_video_card_is_another_computer():
+    m = lambda a, b: ident.match(ident.identify(a), ident.identify(b))[0]
+    a = "PC gaming Ryzen 5 3600 GTX 1050"
+    assert m(a, "PC Gaming RTX 2060 Super | Ryzen 5 3600 | 16GB") == m(a, "calculator gaming, Ryzen 5 3600, MSI 1650") == "different"
+    assert m(a, "Unitate PC gaming Ryzen 5 3600, GTX 1050, 16GB RAM") == "exact"
+    assert m("PC Gaming Intel i7-2600 / RX 480 / 16GB", "PC Gaming Ryzen 5 2600 | RX 480 | 16GB") == "different"      # 2011 și 2018
+
+
+def test_state_of_the_product_not_of_its_extras():
+    from radar import compare
+    assert compare.state_of("PS5 512 gb ca si nou, fara manete") == "folosit" and compare.state_of("Trotineta Xiaomi Pro 2 + 2 cauciucuri de rezerva noi") == ""
+    assert compare.state_of("iPhone 13 + husa noua") == "" and compare.state_of("Trotineta electrica noua, cu garantie") == "nou"
+
+
+def test_sold_ads_and_games_are_left_out():
+    assert adcheck.reserved("Oferta iPhone 14 PRO MAX - S A DAT", "") and adcheck.reserved("VANDUT iPhone 13", "") and not adcheck.reserved("iPhone 13 de vanzare", "")
+    assert ident.identify("PES 2021 xbox one").accessory and not ident.identify("Xbox One S cu PES 2021 si FIFA").accessory
+
+
+def test_console_without_controller_is_checked_first():
+    assert ident.identify("PS5 512gb fara manete").missing == ["manete"]
+
+
+# ---------- greșelile găsite citind 419 oferte din 12 zile (texte inventate pe același tipar) ----------
+@pytest.mark.parametrize("title", ["Pachet 9 jocuri PS4 sigilate", "Pachet 2 jocuri PS4: God of War Ragnarok + God of War", "[PS3/PS4] Vand SONY Motion si Navigation Controller", "Capat de curatare umeda compatibil Dyson cu led", "Ansamblu complet MacBook Air M2 Midnight",
+                                   "Accesorii pt gimbal DJI Osmo Pocket 3", "Samsung Note 10 Plus, display nefunctional", "Ofer 400 Ron fix pe un Honor Magic 7 Lite", "iPhone 15 128GB negru, functional, dunga pe ecran"])
+def test_what_only_looks_like_the_product(title):
+    a = ident.identify(title)
+    assert a.accessory or not a.identifiable or a.broken or a.high_risk
+
+
+def test_console_with_games_is_still_a_console():
+    assert not ident.identify("PS4 Slim 500GB + 3 jocuri").accessory and not ident.identify("Consola PS4 cu 9 jocuri").accessory
+
+
+@pytest.mark.parametrize("desc,price,stop", [
+    ("Pret fix!!! Produs sigilat. Pret 7800 Ron", 4200, True), ("Pret : 7.500 Lei, livram in tara", 3700, True), ("Am platit pretul de 2000 lei pe el, nou", 1200, False), ("Pretul de 1.200 lei este negociabil", 1200, False),
+    ("Se poate vinde cu obiectiv la pretul de 690 lei", 590, False), ("Pret magazin 3000 lei", 1500, False)])
+def test_another_price_in_the_description(desc, price, stop):
+    """Anunțul e pus cu 3.700 lei, dar în text scrie 7.500: un preț momeală."""
+    assert (adcheck.judge(desc, "iPhone 18 Pro Max 256GB", price)[0] == "în descriere scrie alt preț") is stop
+
+
+def test_series_x_with_512gb_is_a_series_s():
+    assert details.facts("Consola Xbox Series X", "Nu acceptam schimburi. Perfect functional, controller, stocare 512GB")[1] and not details.facts("Consola Xbox Series X", "Stocare 1TB, controller")[1]
+
+
+@pytest.mark.parametrize("a,b,same", [("Garmin Instinct 2", "Garmin Instinct 2 Solar", False), ("Garmin Fenix 7 Sapphire Solar", "Garmin Fenix 7 Sapphire Solar 47mm", True), ("Trotineta Kukirin G2 aproape noua", "Kukirin G2", True)])
+def test_garmin_solar_and_almost_new(a, b, same):
+    from radar import compare
+    assert (ident.match(ident.identify(a), ident.identify(b))[0] == "exact") is same
+    assert compare.state_of("Trotineta Kukirin G2 2025, aproape noua") == "folosit"

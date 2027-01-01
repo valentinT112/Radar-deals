@@ -15,6 +15,7 @@ from . import titles
 from .models import norm_text
 
 TRADE = re.compile(r"\b(?:accept |fac |fac si |sau |si |eventual |doresc |vreau |pot face )?schimb\w*\b.{0,160}|\b(?:caut|doresc|cumpar) (?:un |o )?(?:iphone|samsung|telefon|laptop).{0,80}")
+NO_TRADE = re.compile(r"\b(?:nu (?:accept\w*|fac\w*|doresc|vreau|ma intereseaza|sunt interesat\w* de)|fara|exclus) (?:\w+ ){0,2}schimb\w*")      # nu taie ce urmează după „nu acceptăm schimburi”
 OTHER_ADS = re.compile(r"\b(?:alte (?:produse|anunturi|modele)|vezi (?:si )?(?:restul|celelalte)|verifica(?:ti)? (?:si )?(?:restul|celelalte|si alte)|avem (?:pe stoc|in stoc|o gama)|mai am (?:si|de vanzare)|disponibil\w* si (?:in |pe )?varianta|cumparam|preluam)\b.*$")
 GB = re.compile(r"\b(\d{1,4})\s?(gb|tb|giga\w*|tera\w*|gigi)\b(?!\s?(?:ram|de ram|memorie ram|trafic|internet|date|card|sd|micro))")
 RAM = re.compile(r"\b(\d{1,3})\s?(?:gb|giga\w*)?\s?(?:de )?(?:memorie )?ram\b|\bram\b\W{0,3}(?:de )?(\d{1,3})\s?gb")
@@ -24,7 +25,7 @@ PAIR = re.compile(r"\b(3|4|6|8|12|16)\s?(?:gb)?\s?(?:ram)?\s?[/+]\s?(64|128|256|
 
 def _own(desc: str) -> str:
     """Descrierea produsului, fără ce vrea vânzătorul la schimb și fără reclama la alte anunțuri."""
-    t = titles.fold(re.sub(r"<[^>]+>", " ", desc or ""))[:2500]
+    t = NO_TRADE.sub(" ", titles.fold(re.sub(r"<[^>]+>", " ", desc or ""))[:2500])
     return OTHER_ADS.sub(" ", TRADE.sub(" ", t))
 
 
@@ -64,6 +65,8 @@ def facts(title: str, desc: str = "", params: dict | None = None) -> tuple[str, 
     if "ps5" in a.codes and not a.variants & {"disc", "digital", "pro"}:
         disc, digi = re.search(r"\b(?:cu (?:disc|disk|unitate|cititor|blu-?ray)|disc edition|disk edition|versiunea (?:cu )?dis[ck]|unitate (?:de )?disc|cititor (?:de )?dis[ck])", t), re.search(r"\bdigital\w*\b|\bfara (?:disc|disk|unitate)\b", t)
         add += ["disc"] if disc and not digi else ["digital"] if digi and not disc else []
+    if a.brand == "xbox" and "seriesx" in a.codes and _capacity(t) == "512gb":
+        clash.append("Xbox Series X are 1 TB; cu 512 GB e Series S")
     if "ps5" in a.codes and "disc" in a.variants and re.search(r"\bfara (?:unitate\w*|cititor\w*|dis[ck])\b", t):
         clash.append("titlul spune cu cititor de discuri, descrierea spune fără")
     if "dacă are și obiectiv" in a.gaps:
@@ -83,6 +86,8 @@ def facts(title: str, desc: str = "", params: dict | None = None) -> tuple[str, 
         solo = re.search(r"\b(?:fara acumulator\w*|fara baterii?|doar corp\w*|varianta solo|solo|body only|bare tool)\b", t)
         kit = re.search(r"\b(?:cu |include |\d ?(?:x ?)?)(?:doi |doua |un |o )?(?:acumulator\w*|bateri\w*)\b", t)
         add += ["solo"] if solo else ["cu acumulator"] if kit else []
+    if a.brand == "ram" and "server" not in a.kinds:             # memoria de server nu merge într-un calculator obișnuit
+        add += ["ecc"] if re.search(r"\b(?:ecc|registered|rdimm|lrdimm)\b", t) and not re.search(r"\b(?:non|fara)[ -]?ecc\b", t) else ["sodimm"] if "sodimm" not in a.kinds and re.search(r"\bso-?\s?dimm\b|\bpentru laptop\w*\b|\bmemorie (?:de )?laptop\b", t) else []
     if "casti" in a.kinds and a.brand == "apple" and a.variants == {"pro"} and not a.codes and not a.gen and (g := _one(m[1] or m[2] for m in re.finditer(r"\b(?:generatia|gen\.?) ?(?:a )?([123])\b|\bairpods pro ([23])\b", t))):
         add.append(f"gen {g}")
     if a.brand == "dji" and "generația" in a.gaps and (g := _one(re.sub(r"\s+", " ", m[0]) for m in re.finditer(r"\b(?:mavic mini|mini [2-5](?: (?:pro|se))?|mini 4k|action [2-6]|pocket [2-4]|mobile \d)\b", t))):

@@ -4,6 +4,9 @@ on:
     paths: ["**.py", "config.yaml", "requirements.txt", ".github/workflows/tests.yml"]
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

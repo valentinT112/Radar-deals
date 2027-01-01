@@ -44,6 +44,7 @@ flowchart LR
 | `learning`, `capital`, `opportunity`, `reports`, `dashboard` | învățare cu aprobare, bani, idei, rapoarte, tablou |
 | `unpir`, `anabi`, `eu_auctions`, `executari`, `imob`, `moto`, `wide`, `public_feeds`, `twoperformant`, `profitshare`, `crawler` | câte un cititor pentru fiecare sursă |
 | `backup`, `archive`, `guard`, `sources` | copii verificate, arhivă, memorie, sănătatea surselor |
+| `benchmark` | precizia și recall-ul pe titluri reale; setul e criptat, rulează în `benchmark.yml` |
 
 ## Fluxul unei scanări
 
@@ -55,6 +56,7 @@ flowchart LR
 6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
 7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră așteaptă cel mult 6 ore.
 8. La final: catalogul zilei, 12 anunțuri verificate pentru viteza de vânzare, propuneri, rapoarte, salvare criptată.
+9. **Între scanări**, la ~10 minute după citirea categoriilor: încă o trecere prin prima pagină a fiecăreia. Ofertele A și B pleacă atunci, nu după încă 10 minute.
 
 ## Ce nu există (încă)
 

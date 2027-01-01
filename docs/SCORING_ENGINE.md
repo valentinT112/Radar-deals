@@ -44,7 +44,11 @@ Fiecare alertă arată punctele pe componente. Ponderile pentru cerere și vitez
 | **REJECT** | sub praguri, produs stricat, blocat, probabil copie, neidentificabil | nu |
 
 Ce coboară o ofertă la C: capacitatea sau varianta nescrisă, sub 5 produse identice, peste 60% sub piață, anunț necitit,
-contradicție între titlu și descriere, vânzător cu semne de risc, peste 5 zile nevândut la un preț cu 30% sub piață.
+contradicție între titlu și descriere, vânzător cu semne de risc, peste 5 zile nevândut la un preț cu 30% sub piață,
+telefon sau consolă nouă cu peste 35% sub piață (50% la alte produse noi), consolă fără manetă sau dronă fără telecomandă.
+
+Ce oprește alerta la citirea anunțului (`radar/adcheck.py`): stricat, blocat, ecran sau spate spart, copie, bani în avans, „s-a dat”,
+și **alt preț în descriere** (pus cu 3.700 lei, dar în text scrie 7.500).
 
 Semnele de risc la vânzător se iau de pe pagina anunțului (vechimea contului, multe anunțuri noi pe un cont nou). Nu salvăm nume sau telefoane.
 

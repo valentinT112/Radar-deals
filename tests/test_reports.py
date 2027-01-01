@@ -76,6 +76,9 @@ def test_regions(bot):
     x, = O.regional(db, now=NOW)
     assert "din Cluj" in x["title"] and "6 anunțuri" in x["evidence"] and x["effort"] == "mediu" and x["profit"] > 80
     assert O.region("Bucuresti, Sectorul 6") == "București și Ilfov" and O.region("Sat necunoscut") == ""
+    assert O.regions(db, now=NOW) == [x]                                    # păstrate o jumătate de zi: recitirea durează ~25 s pe baza reală
+    db.c.execute("DELETE FROM listings")
+    assert O.regions(db, now=NOW + 3600) == [x] and O.regions(db, now=NOW + 15 * 3600) == []
 
 
 def test_price_moves_need_several_days(bot):

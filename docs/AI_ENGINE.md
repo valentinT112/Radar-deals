@@ -21,7 +21,7 @@ Un produs cu marcă necunoscută, dar cu un cod de fabricant clar (`AP400X2`), s
 
 ## Măsurat
 
-Seturile de titluri reale sunt etichetate de mână **înainte** de măsurare și nu se publică (sunt anunțuri ale altor oameni). Cifrele sunt în `docs/TEST_REPORT.md`.
+Seturile de titluri reale sunt etichetate de mână **înainte** de măsurare. În depozit stau doar criptate (`tests/data/benchmark.bin`), fiindcă sunt anunțuri ale altor oameni. Cifrele sunt în `docs/TEST_REPORT.md`.
 
 ## AI opțional
 

@@ -1,12 +1,14 @@
 # Radar Deals
 
-Bot de Telegram care caută non-stop produse subevaluate (OLX, Autovit, licitații din insolvență, feed-uri de magazine),
-estimează prețul de piață cu dovezi, calculează profitul net și ROI-ul determinist, dă un **Deal Score 0–100** și îți
-trimite doar oportunitățile care trec pragurile tale. Rulează gratuit pe GitHub Actions, 24/7.
+Bot de Telegram care caută non-stop produse subevaluate (OLX, Autovit, licitații din insolvență și ale statului, magazine, oferte din UE),
+recunoaște exact produsul, estimează prețul de piață din anunțuri identice, calculează determinist profitul net și ROI-ul,
+dă o clasă (**A, B, C, D, REJECT**) și trimite doar oportunitățile care trec pragurile. Rulează gratuit pe GitHub Actions, 24/7.
 
 - Ghid de pornire pas cu pas: [CITESTE-MA.md](CITESTE-MA.md)
+- Ce s-a schimbat în versiunea 2.0: [RADAR_DEALS_2.0_IMPLEMENTATION_REPORT.md](RADAR_DEALS_2.0_IMPLEMENTATION_REPORT.md)
 - Arhitectură: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Surse: [docs/SOURCE_CAPABILITIES.md](docs/SOURCE_CAPABILITIES.md) · 122 de surse testate: [docs/MARKETPLACE_DISCOVERY.md](docs/MARKETPLACE_DISCOVERY.md)
 - Preț: [docs/PRICING_ENGINE.md](docs/PRICING_ENGINE.md) · Scor și clase: [docs/SCORING_ENGINE.md](docs/SCORING_ENGINE.md) · Adus din altă țară: [docs/ARBITRAGE.md](docs/ARBITRAGE.md)
+- Comenzi: [docs/TELEGRAM.md](docs/TELEGRAM.md) · Securitate: [docs/SECURITY.md](docs/SECURITY.md) · Server propriu: [deploy/README.md](deploy/README.md)
 - Rezultatele testelor: [docs/TEST_REPORT.md](docs/TEST_REPORT.md)
 
 ## Rulare locală (Windows PowerShell)

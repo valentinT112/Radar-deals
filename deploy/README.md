@@ -22,14 +22,18 @@ Mutarea are sens doar dacă verificarea de mai jos arată un câștig. Totul e p
 | OVHcloud VPS-1 | 2 nuclee, 4 GB memorie, 40 GB disc | 4,49 € (3,81 € plătit pe un an) | 5,43 € (4,61 €) |
 | Hetzner CX23 | 2 nuclee, 4 GB memorie, 40 GB disc, cu IPv4 | 5,99 €, plată pe oră | 7,25 € |
 
-Botul folosește sub 0,7 GB de memorie. Pentru probă e mai bun Hetzner: îl ții câteva ore și plătești câțiva cenți.
+Surse: [OVHcloud](https://www.ovhcloud.com/en/vps/), [Hetzner, lista de prețuri din iunie 2026](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/), [CX23 cu IPv4](https://www.vpsbenchmarks.com/hosters/hetzner/plans/cx23).
+
+Botul folosește sub 0,75 GB de memorie. Pentru probă e mai bun Hetzner, dacă planul se poate comanda: se plătește pe oră, deci câteva ore costă câțiva cenți. În toamna lui 2026 planurile CX au fost o vreme [indisponibile](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/).
 
 ## Pașii
 
 Serverul îl comanzi și îl plătești tu. Nu trimite nimănui, nici lui Claude, parola de root sau tokenul.
 
 1. **Verifică dacă merită.** Pe GitHub: Actions → „Verificare server” → Run workflow. Pe server, după pasul 2: `sudo -u radar /opt/radar/.venv/bin/python /opt/radar/tools/server_check.py`.
+   De pe GitHub, la 1 ianuarie 2027, au răspuns 7 din 25: OLX, Autovit, UNPIR, ANABI, licitatii-insolventa, MyDealz și PCfun.
    Mergi mai departe doar dacă OLX și Autovit răspund și de acolo **și** apar cel puțin 5 magazine în plus, sau vrei serverul și pentru altceva.
+   Un magazin care refuză și serverul rămâne necitit: nu folosim proxy-uri și nu schimbăm adrese ca să trecem de un refuz.
 2. **Instalează.** `git clone https://github.com/valentinT112/Radar-deals.git && sudo bash Radar-deals/deploy/install.sh`. Prima rulare îți arată o cheie: pune-o pe GitHub la Settings → Deploy keys, cu „Allow write access”, apoi rulează din nou. La Settings → Branches, protejează `main`, ca serverul să poată scrie doar memoria.
 3. **Completează** `/etc/radar.env` pe server (`sudo nano /etc/radar.env`) cu aceleași secrete ca pe GitHub. Fișierul e citit doar de root.
 4. **Mută.** Pe GitHub: Actions → „Radar Deal-uri” → ⋯ → Disable workflow. Lasă rularea curentă să scrie „Gata”, apoi Cancel. Pe server: `sudo systemctl enable --now radar`.

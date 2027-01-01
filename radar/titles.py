@@ -63,6 +63,7 @@ NOISE = [re.compile(rx) for rx in (
     r"\b\d{1,3}(?:[.,]\d{3})*\s*(?:lei|ron|euro|eur|usd)\b|\b\d+\s*€|€\s*\d+",
     r"\b(?:tel|telefon|whatsapp|sunati|suna)\w*\s*:?\s*0?7[\d. ]{8,12}",
     r"\b\d\s?/\s?\d\s?(?:inch\w*|\")", r"\b(?:aur|gold)\b(?:\s\w+){0,3}?\s(?:9|10|14|18|22|24)\s?k\b",
+    r"\bbater\w*\s*:?\s*(?:de\s|la\s|cu\s)*(?:[5-9]\d|100)\b(?!\s?(?:ah|mah|wh|v|w|kwh|ore|h|km)\b)", r"(?<!\d)[1-5][.,]\d{1,2}\s*\(?\s*\d+\s*(?:recenzii|recenzie|review\w*)\b\)?", r"\bkm\s?:?\s?\d{1,5}\b", r"\bdiagonala\s*(?:de\s)?\d{2,3}\b(?!\s?(?:\"|inch|cm))",
     r"\bnr\.?\s?\d+\b", r"\banii\s?'?\d\d(?:\d\d)?(?:\s?-\s?'?\d{2,4})?\b", r"\b[48]kuhd\b", r"\bzoom\s?\d+\s?x\w*\b", r"\b\d{1,2}[.,]\d\s?(?:l|litri)\b", r"\b\d[.,]\d\s?canale\b")]
 
 # ---------- 3. specificații ale căror cifre nu sunt modelul ----------
@@ -70,8 +71,9 @@ SPECS = [re.compile(rx) for rx in (
     r"\bairplay\s?\d\b", r"\busb\s?-?\s?(?:c|a|type-?c)?\s?\d(?:[.,]\d)?(?:\s?gen\s?\d)?(?:x\d)?\b", r"\busb\s?-?c\b", r"\btype?\s?-?c\b(?=\s*\d+\s?w)", r"\bhdmi\s?\d(?:[.,]\d)?\b",
     r"\b(?:bluetooth|bt|ble)\s?v?\d(?:[.,]\d)?\b", r"\bwi-?fi\s?\d[a-z]?\b", r"\bwindows\s?(?:1[01]|[78](?:[.,]1)?|xp|vista)(?:\s?(?:pro|home))?\b", r"\bwin\s?(?:1[01]|[78])(?:\s?(?:pro|home))?\b",
     r"\bandroid\s?(?:auto\b|\d{1,2}(?:[.,]\d)?\b)", r"\bios\s?\d{1,2}(?:[.,]\d+)*\b", r"\bpci\s?-?e?(?:xpress)?\s?(?:gen\s?)?\d(?:[.,]\d)?(?:\s?x\s?\d+)?\b", r"\bpci-?e\b", r"\bm\.2\b(?:\s?(?:2230|2242|2280))?", r"(?<=ssd )m2\b|\bm2(?= (?:ssd|nvme|sata|2280))",
-    r"(?<=ssd )22(?:30|42|80)\b", r"\bdci\s?-?\s?p3\b", r"\bmini\s?-?led\b", r"\b\d{2}\s?:\s?\d{1,2}\b", r"\b\d{4}\s?series\b", r"\b\d[.,]\d\s?k\b", r"\bha?[ce][cg]?-?\s?001\b", r"\bnvme\b", r"\bsata\s?(?:iii|3|600)?\b", r"\bddr\s?\d[a-z]?\b(?:\s?-?\s?\d{4}\b)?", r"\bgddr\s?\d\w?\b", r"\bhdr\s?\d{2,4}\+?", r"\bhdr10\+?", r"\bdolby\s?(?:atmos|vision)\b",
+    r"(?<=ssd )22(?:30|42|80)\b", r"\bdci\s?-?\s?p3\b", r"\bmini\s?-?led\b", r"\b\d{2}\s?:\s?\d{1,2}\b", r"\b\d{4}\s?series\b", r"\b\d[.,]\d\s?k\b", r"\bha?[ce][cg]?-?\s?001\b", r"\bnvme\b", r"\bsata[\s-]?(?:iii|3|600)?\b", r"\buhs[\s-]?i{1,3}\b(?:\s?v\d{2}\b)?", r"\b\d{2,5}\s?metri\b", r"\bmodel\s+a\d{4,5}\b", r"\bddr\s?\d[a-z]?\b(?:\s?-?\s?\d{4}\b)?", r"\bgddr\s?\d\w?\b", r"\bhdr\s?\d{2,4}\+?", r"\bhdr10\+?", r"\bdolby\s?(?:atmos|vision)\b",
     r"\b(?:wpa|ip|ipx)\s?\d{1,2}\b", r"\bip\d\d\b", r"\bg-?sync\b", r"\bfree-?sync\b",
+    r"(?<=\w )motor\w*\s(?:honda|briggs\w*(?:\s(?:&|and|si)?\s?stratton)?|loncin|kohler|yamaha|lombardini|perkins|kubota|mitsubishi|bafang|shimano|yanmar)\s?-?\s?[a-z]{0,3}\s?\d*\w*\b", r"\bcl\s?\d{2}\b", r"\b\d{1,2}\s?ch(?:annels?)?\b", r"\b\d{1,3}\s?ohm\w*\b", r"\b\d{3,4}-nits\b",
     r"\b\d{1,3}(?:[.,]?\d{3})*(?:[.,]\d+)?\s?k?(?:dpi|fps|hz|lumeni|lumen|ansi(?:\s?lumeni)?|lm|mpx|mp|megapixel\w*|kva|kwh|mah|wh|bar|bari|rpm|ppm|nits|ms|db|mhz|ghz|mt/s|mb/s|gb/s|mbps|gbps|biti|bit|btu|litri|mp/h|km/h|kmh|nm|psi|dpi)\b(?:/\d+\s?hz)?",
     r"\b\d{1,2}(?:[.,]\d)?\s?mpx?\b", r"\b(?:4|5|8)\s?k\b(?!\s?(?:km|\d))(?:\s?(?:uhd|ultra hd|hdr))?", r"\b(?:2160|1440|1080|720|480)\s?[pi]\b", r"\b\d{3,4}\s?x\s?\d{3,4}\b", r"\bultra\s?-?hd\b", r"\buhd\b", r"\bultra\s?-?(?:wide|slim|hdr|short throw|portabil\w*|usor\w*|silent\w*)\b",
     r"\bfull\s?-?hd\b", r"\b[123]\s?x\s?(?:[789]|1[0-3])\b(?!\s?(?:gb|tb))", r"\b\d\s?-?\s?in\s?-?\s?\d\b", r"\b(?:360|180|90)\s?(?:°|grade|de grade|gr\b)", r"\d+\s?°c?", r"\bf\s?/\s?\d(?:[.,]\d)?\b", r"\bf\d[.,]\d\b",
@@ -90,7 +92,7 @@ BIKE = re.compile(r"\b(?:biciclet\w*|mtb|cursiera|rockrider|btwin|triban|trek|sp
 AUDIO_SET = re.compile(r"\b(?:home ?cinema|soundbar\w*|sistem\w*|box[ae]|boxe|receiver|amplificator\w*|surround|audio|subwoofer|bara|amplituner|casti)\b")
 CARD = re.compile(r"\b(?:micro\s?sd|sd|card\w*)\s*(?:de\s)?(?:memorie\s)?(?:micro\s?sd\s|sd\s|de\s)?\d{1,4}\s?(?:gb|tb)\b|\b\d{1,4}\s?(?:gb|tb)\s*(?:memory\s|micro\s?sd\s?|sd\s?)*(?:card|micro\s?sd)\b")      # cardul dat cu consola nu e memoria ei
 # ---------- 4. memorie ----------
-RAM_LAST, RAM_FIRST = re.compile(r"\b(\d{1,3})\s?(?:gb?|giga\w*)?\s*(?:de\s|memorie\s)*(?:\(?ram|rami)\b\)?"), re.compile(r"\bram\s*(?:de\s|:|-|=)*\s*(\d{1,3})\s?(?:gb?|giga\w*)?\b")
+RAM_LAST, RAM_FIRST = re.compile(r"(?<!rom )(?<!rom: )\b(\d{1,3})\s?(?:gb?|giga\w*)?\s*(?:de\s|memorie\s)*(?:\(?ram|rami)\b\)?"), re.compile(r"\bram\s*(?:de\s|:|-|=)*\s*(\d{1,3})\s?(?:gb?|giga\w*)?\b")
 RAM_DDR = re.compile(r"\b(\d{1,3})\s?gb?\s*(?=(?:lp)?ddr\s?\d)|\b(?!)(\d)")
 # „12GB/512GB”, „8/256”, „6+128”: primul e RAM, al doilea stocarea
 PAIR = re.compile(r"\b(2|3|4|6|8|12|16|18|20|24|32|36|48|64|96|128)\s?(?:gb?|giga)?\s?(?:ram\s?)?[/+x|,\-]\s?(16|32|64|128|256|512|1024|1|2|4)\s?(gb|tb|g|t|giga)?\b(?!\s?(?:ram|zoll|mm|cm|/|\d|hz|mp|w|v|kg|ah|jocuri|manet|control|bat|acumul|buc|an|luni))")
@@ -100,7 +102,7 @@ SMALL_G = re.compile(r"\b(16|32|64|128|256|512)\s?g\b")
 WORD_MEM = re.compile(r"\b(?:memorie|memoria|stocare|mem\.?|rom|capacitate|storage)\s*(?:interna|de|:|-|=|\s)*\s*(16|32|64|128|256|512|1024|1|2)\s?(gb|tb|g|t)?\b(?!\s?(?:mp|mah|%))")
 
 # ---------- 5. forme lipite sau prescurtate ----------
-TYPOS = {"samsung": "samsumg samsug samung samsun samsungs sasmung sansung samsong", "kingston": "kingstone kinston", "logitech": "loghitech logitec", "acer": "accer", "wacom": "wacome vacom", "aqirys": "aqiris akirys", "technics": "tehnics thechnics technichs", "iphone": "iphine iphon ihpone iphne iphonne aifon ipone iphome iphoe iohone", "asus": "assus asuss", "laptop": "laprop leptop lapop laptob", "nintendo": "nitendo nintedo nintindo ninetendo",
+TYPOS = {"samsung": "samsumg samsug samung samsun samsungs sasmung sansung samsong", "kingston": "kingstone kinston", "logitech": "loghitech logitec", "acer": "accer", "wacom": "wacome vacom", "aqirys": "aqiris akirys", "technics": "tehnics thechnics technichs", "iphone": "iph ipfone ihone iphoone iphine iphon ihpone iphne iphonne aifon ipone iphome iphoe iohone", "asus": "assus asuss", "laptop": "laprop leptop lapop laptob", "nintendo": "nitendo nintedo nintindo ninetendo",
          "macbook": "mackbook macbok macboock", "huawei": "huawey huwawei huawai hwawei", "xiaomi": "xiomi xaomi xiami xiaomy", "google": "gogole goole", "dyson": "dayson dysson daison", "bosch": "boch bosh bosch", "makita": "makitta maikta",
          "milwaukee": "millwaukee milwakkee milwauke milwuakee milwauke milwaukke", "cannondale": "canondale", "specialized": "speciallized specilized spezialized", "playstation": "playstacion plastation pleistation platstation", "xbox": "xboks", "lenovo": "lenvo lenova",
          "motorola": "motorolla", "husqvarna": "husquarna husqwarna husqvarma husvarna", "stihl": "sthil stil still", "karcher": "kercher karher", "delonghi": "delongi dilonghi", "thermomix": "termomix", "watch": "wach whatch wacth wath", "ryzen": "rysen rizen ryzan razen", "galaxy": "galaxi galazy"}
@@ -111,7 +113,7 @@ SPLITS = [(re.compile(rx), rep) for rx, rep in (
     (r"\b(?:mult |mai |net )*(?:mai )?(?:bun\w*|tare|ieftin\w*|puternic\w*) (?:ca|decat) .*$", " "), (r"\b(?:echivalent\w*|similar\w*|alternativa|asemanator\w*) (?:cu|la|pt|pentru) .*$", " "),                     # „mai bun ca un Kukirin G2”
     (r"\btab a ?(7|8|10)[.,]([0-9])\b", r"taba\1x\2"), (r"\btab a ?\(?(10)[.,](1|5)\)?\b", r"taba\1x\2"),       # Tab A 8.0 (2015–2019) ≠ Tab A8 (2021)
     (r"\b(e[bhw])\s?-\s?([a-z]?\d{2,4})([a-z]{1,2})\b", r"\1\2\3"),                                                # proiectoare Epson: EB-1780W
-    (r"\b(iphone 1[6-9]) e\b", r"\1e"), (r"\bi\s?-\s?([3579])\b(?=\s?-?\s?\d{3,5})", r"i\1"), (r"\bkugoo\s?kirin\b|\bkugoo\b(?= (?:g\d|m4|g booster))", "kukirin"), (r"\b([23])\s?n\s?1\b", r"\1in1"),
+    (r"\b(iphone 1[6-9]) e\b", r"\1e"), (r"\bi\s?-\s?([3579])\b(?=\s?-?\s?\d{3,5})", r"i\1"), (r"\bkugoo[\s-]*(?:kukirin|kirin)\b|\bkugoo\b(?= (?:g\d|m4|g booster))", "kukirin"), (r"\b(airpods|watch|buds\s?\d?|iphone \d{2}) (pro|ultra)(\d)\b", r"\1 \2 \3"), (r"\b\d{1,2}(?=(?:consol|telefo|laptop|biciclet|trotinet|televizo|monitoa|tablet|ceas|boxa|boxe|drona|drone)\w*)", " "), (r"\bxdj\s?-?\s?xz\b", "xdjxz"), (r"\bwii\s?u\b", "wiiu"), (r"\bi\s?-\s?(spin|gemm|snug|level|anchor|prodigi|quest|harbour|plenti|venture|irvana)\b", r"i\1"), (r"\bizi\s?-?\s?(plus|twist|turn|kid|flex|go|combi|comfort|modular)\b", r"izi\1"), (r"\bp(?:ionn?eer|ionner|ioner|ionier|ionnier)\b", "pioneer"), (r"\b([23])\s?n\s?1\b", r"\1in1"),
     (r"\bps\s?-?\s?([2-5])\b", r"ps\1"), (r"\bx\s?box\b", "xbox"), (r"\bde\s?walt\b", "dewalt"), (r"\brock\s?rider\b", "rockrider"), (r"\bon[\s-]the[\s-]go\b", "onthego"), (r"\bmini[\s-]?(?=pc\b|laptop|itx)", ""), (r"\balpha\s?-?\s?(7|9|1|6\d{3})(?:\s?([crs]))?\b", r"a\1\2"), (r"\b(note \d{1,2})\s(t|s)\b", r"\1\2"), (r"\bs(\d) max ?v\b", r"s\1 maxv"), (r"\b[a-z]{4,}\+(?=\s(?!\s*(?:husa|huse|folie|folii|incarcator|cutie|casti|cablu|accesorii|bonus|cadou|joc|jocuri|manet|controller|card|geanta|suport|tastatura|mouse|curea|toc|carcasa|factura|garantie|\d)))", lambda m: m[0][:-1]),
     (r"(?<=\b[as]\d)\s\+(?=\s*(?:$|[(,|/-]))|(?<=\b[as]\d\d)\s\+(?=\s*(?:$|[(,|/-]))", " plus "),
     (r"\bpro\s?-?max\b", "pro max"), (r"\bair\s?-?pods?\b", "airpods"), (r"\bplay\s?-?station\b", "playstation"), (r"\bplay station\b", "playstation"), (r"\bi\s?-?phone\b", "iphone"), (r"\bi\s?-?pad\b", "ipad"), (r"\bmac\s?-?book\b", "macbook"),
@@ -119,7 +121,7 @@ SPLITS = [(re.compile(rx), rep) for rx, rep in (
     (r"\bconsol(?:a|e) (?:de )?jocuri\b", "consola"), (r"\b(fold|flip)\s?(\d)\s?g\b", r"\1 \2"), (r"\b(air|mavic)\s?2\s?s\b", r"\1 2s"), (r"\bally\s?(?:-\s?)?x\b", "allyx"), (r"\bz\s?1\s?extrem\w*\b", "z1extreme"), (r"\blegion\s?go\s?s\b", "legiongos"), (r"\blegion\s?go\b", "legiongo"), (r"\bfan edition\b", "fe"),
     (r"\ba\s?7\s?([crs])\s?(ii|iii|iv|v|2|3|4|5)\b", lambda m: f"a7{m[1]} mark {ROMAN.get(m[2], m[2])}"), (r"\ba\s?7\s?(?:m\s?)?(ii|iii|iv|v|(?<=m)[2345])\b", lambda m: f"a7 mark {ROMAN.get(m[1], m[1])}"), (r"\bilce-?\s?7m(\d)\b", r"a7 mark \1"),
     (r"\b(?:canon\s)?eos\s?(rp|r)\b(?!\s?\d)", r"canon eos\1"), (r"\bcanon rp\b", "canon eosrp"), (r"\beos\s?-?\s?(\d{1,4}d\w*|r\d+\w?|m\d+|\d{3,4}d?)\b", r"\1"),
-    (r"\bx\s?-?\s?(t|e|h|s|pro)\s?-?\s?(\d{1,2})\b(?=.*\bfuji|)", r"x-\1\2"), (r"\bv(\d)\s?x\b", r"v\1x"), (r"(\d)[.,]0\b(?!\s?(?:tdi|tsi|ghz|l\b))", r"\1"), (r"\b([a-z]{1,3}\d{3,5})/\d\d\b", r"\1"), (r"(?<=philips )(\d{4})/(?:0[015]|1[02]|20|60|79)\b", r"\1"), (r"\b(\d{4})/\d\b(?!\s?\d)", r"\1"), (r"\ba (doua|treia|patra|cincea|sasea|saptea|opta|noua|zecea) generati\w*\b", lambda m: " gen " + str("doua treia patra cincea sasea saptea opta noua zecea".split().index(m[1]) + 2)),
+    (r"\bx-(t|e|h|s|pro)\s?-?\s?(\d{1,2})\b", r"x-\1\2"), (r"\ba\s?-?\s?([2-9])\s?-?\s?a\s+gen\w*", r" gen \1 "), (r"\bgame\s?cube\b", "gamecube"), (r"\b(live|tune|tour|wave|vibe|endurance) pro (\d)\b", r"\1 \2 pro"), (r"\b([sq]\d)\s?max\s?v\b", r"\1 maxv"), (r"\bsi\s+ob\b\.?\s*(?=[a-z])", " + obiectiv "), (r"\bv(\d)\s?x\b", r"v\1x"), (r"(\d)[.,]0\b(?!\s?(?:tdi|tsi|ghz|l\b))", r"\1"), (r"\b([a-z]{1,3}\d{3,5})/\d\d\b", r"\1"), (r"(?<=philips )(\d{4})/(?:0[015]|1[02]|20|60|79)\b", r"\1"), (r"\b(\d{4})/\d\b(?!\s?\d)", r"\1"), (r"\ba (doua|treia|patra|cincea|sasea|saptea|opta|noua|zecea) generati\w*\b", lambda m: " gen " + str("doua treia patra cincea sasea saptea opta noua zecea".split().index(m[1]) + 2)),
     (r"\bgbh\s?(\d)\s?-\s?(\d\d)\b", r"gbh\1\2"), (r"\b(rotopercutor bosch|bosch) ([2-9])\s?-\s?(\d\d)\b(?= (?:d|sds|f))", r"\1 gbh\2\3"),
     (r"\bmagnificas\b", "magnifica s"), (r"\bg-?shock\b", "gshock"), (r"\bz\s?-?\s?(fold|flip)\b", r"z \1"),
     (rf"\b((?:[a-z]{{0,2}}|note|watch|buds|tab|reno|find|mate|nova|magic|pixel|iphone|mini|air|mavic|gt|series|poco|redmi)?\d{{1,3}}[a-z]?)({VAR_TAIL})\b", r"\1 \2"),      # 14Pro, S26FE, S24Ultra
@@ -199,7 +201,7 @@ def _memory(s: str, out: Title) -> str:
     for rx in (RAM_DDR, RAM_LAST, RAM_FIRST):
         s = rx.sub(ram, s)
     if not out.ram:
-        s = PAIR.sub(lambda m: (out.ram.add(f"{int(m[1])}gb"), out.storage.add(_gb(m[2], m[3] or "")), " ")[2] if _pair_ok(m) else m[0], s)
+        s = PAIR.sub(lambda m: (out.ram.add(f"{int(m[1])}gb"), out.storage.add(_gb(m[2], m[3] or "")), " ")[2] if _pair_ok(m) and (pc or int(m[1]) <= 24) else m[0], s)      # „128/256 GB” la un telefon: două capacități, nu RAM
         s = RPAIR.sub(lambda m: (out.storage.add(_gb(m[1], m[2] or "")), out.ram.add(f"{int(m[3])}gb"), " ")[2] if (m[2] or m[1] not in ("1", "2")) else m[0], s)
     found = []
     s = STORE.sub(lambda m: (found.append(_gb(m[1], m[2])), " ")[1], s)
@@ -262,6 +264,8 @@ def clean(title: str) -> Title:
     s = re.sub(r"[a-z]+", lambda m: TYPOS.get(m[0], m[0]), s)
     for rx, rep in SPLITS:
         s = rx.sub(rep, s)
+    if "fuji" in s:
+        s = re.sub(r"\bx\s?-?\s?(t|e|h|s|pro)\s?-?\s?(\d{1,2})\b", r"x-\1\2", s)
     if BIKE.search(s):
         s = re.sub(r"(?<![\d.,])(\d{1,2})[.,](\d)\b(?!\s?(?:\"|inch|inci|kg|ah|v\b|cm))", lambda m: m[0] if m[1] in ("26", "27", "28", "29") else f"{m[1]}p{m[2]}", s)
     # „DJI Mini 4K” și „Fire TV 4K” sunt modele: rezoluția iese doar când descrie altceva
@@ -281,6 +285,10 @@ def clean(title: str) -> Title:
         s = CM.sub(lambda m: (out.cm.add(int(m[1])), " ")[1], s)
     if AUDIO_SET.search(s):
         s = re.sub(r"\b[2-9][.,][01](?:[.,][24])?\b(?!\s?(?:gb|tb|inch|\"))", " ", s)           # „sistem 5.1”: câte boxe, nu modelul
+    if re.search(r"\b(?:ssd|hdd|hard)\b", s):
+        s = re.sub(r"\b[23][.,]5\b(?!\s?(?:\"|inch|gb|tb))", " ", s)               # „SSD … 2.5 SATA3”: formatul, nu modelul
+    if re.search(r"\b(?:lampi|tuburi|tube)\b", s):
+        s = re.sub(r"\b(?:el34|el84|kt\d{2,3}|6l6\w*|6v6\w*|ecc8\d|12a[xtu]7)\b", " ", s)      # tuburile dintr-un amplificator
     for rx in SPECS:
         s = rx.sub(" ", s)
     for m in re.finditer(r"\b([45])\s?g\b", s):

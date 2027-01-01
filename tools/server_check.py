@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import scanner  # noqa: E402
 from radar import crawler  # noqa: E402
 
-PAGES = ["https://www.olx.ro/oferte/q-iphone-13/", "https://www.autovit.ro/autoturisme", "https://www.licitatii-unpir.ro/auto/autoturisme/", "https://anabi.just.ro/licitatiionline/", "https://licitatii-insolventa.ro/", "https://www.vavato.com/en/c/", "https://www.mydealz.de/rss/hot"]
+PAGES = ["https://www.olx.ro/oferte/q-iphone-13/", "https://www.autovit.ro/autoturisme", "https://www.licitatii-unpir.ro/auto/autoturisme/", "https://anabi.just.ro/licitatiionline/", "https://licitatii-insolventa.ro/", "https://www.vavato.com/en/c/tools/power-tools/60c25db3-6215-453d-b177-62285943a548", "https://www.mydealz.de/rss/hot"]
 # magazine care nu răspundeau de pe GitHub la 31.12.2026
 SHOPS = "flanco.ro cel.ro forit.ro itgalaxy.ro f64.ro leroymerlin.ro ikea.com intersport.ro veloteca.ro bikexpert.ro motomus.ro sculeprofesionale.ro elefant.ro notino.ro pcfun.ro pcone.ro autohut.ro epiesa.ro".split()
 

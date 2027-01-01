@@ -26,7 +26,7 @@ logitech steelseries hyperx corsair beats anker insta360 amazfit fitbit realme t
 siemens electrolux whirlpool gorenje beko smeg saeco jura gaggia melitta kenwood braun remington babyliss tineco yeedi roomba hikoki stanley scheppach yato haibike kross
 bianchi pinarello colnago rockrider longines hamilton certina citizen tudor breitling nuna joie thule recaro kugoo navee mobvoi denon onkyo pioneer technics kicker harman
 elac klipsch focal yaesu baofeng wacom vorwerk marantz sigma tamron samyang tokina viltrox laowa zeiss bluetti ecoflow jackery nilfisk agt senci launch autel wera gedore hazet stahlwille
-facom sonos bang marantz technogym concept2 rode shure akg audeze hifiman fiio topping rockbros insta360 parrot autel yuneec hubsan peg perego venicci anex cam joolz easywalker mutsy""".split()
+facom sonos bang marantz technogym concept2 rode shure akg audeze hifiman fiio topping rockbros insta360 parrot autel yuneec hubsan syma peg perego venicci anex cam joolz easywalker mutsy""".split()
 MULTI = {"e twow": "e-twow", "sur ron": "sur-ron", "black decker": "black+decker", "can am": "can-am", "maxi cosi": "maxi-cosi", "santa cruz": "santa cruz",
          "steam deck": "steam deck"}
 
@@ -43,28 +43,28 @@ RISKS = {
     "posibil fals": r"\b(nou tip|tip le ?go|tip (?:iphone|airpods|dyson|samsung)|replica|copie|aaa|fake|imitatie|first copy|1:1)\b",
     "schimb": r"\b(schimb|variante|sau schimb)\b",
     "fără acte": r"\b(fara acte|fara factura si cutie|neinmatriculabil|fara cvi)\b",
-    "închiriere/serviciu": r"\b(inchiriez|inchiriere|reparatii|service|cumpar)\b",
+    "închiriere/serviciu": r"\b(inchiriez|inchiriere|reparatii|service|cumpar|ofer (?:pana la )?\d{2,5}(?: ?(?:ron|lei|euro|eur))?)\b",
 }
 HIGH_RISK = {"posibil fals", "blocat/cont", "închiriere/serviciu"}
 ACCESSORIES = {"cutie": r"\b(cutie|ambalaj)\b", "factură": r"\bfactur\w*\b", "garanție": r"\bgarant\w*\b",
                "încărcător": r"\b(incarcator|incarcatoare)\b", "acumulator": r"\b(acumulator\w*|baterii?)\b"}
-MISSING = r"\bfara (incarcator|acumulator\w*|baterie|cutie|telecomanda|cablu)\b"
+MISSING = r"\bfara (incarcator|acumulator\w*|baterie|cutie|telecomanda|cablu|maneta|manete|controller\w*)\b"
 MODEL_RE = re.compile(r"\b(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*\b|\b\d{2,5}\b")
 # variante care schimbă produsul (Pro ≠ Pro Max ≠ standard; OLED ≠ Lite; Digital ≠ Disc)
 PHONES = {"apple", "samsung", "xiaomi", "google", "oneplus", "huawei", "honor", "motorola", "oppo", "realme", "nothing"}
 BOSCH_FAMILY = {"gsr", "gsb", "gbh", "gws", "gst", "gks", "gop", "gdx", "gdr", "gex", "gas", "gcm", "gho", "gof"}
 MULTI_MODEL = (re.compile(r"\b(1[1-7]|[6-9])\b(?!\s*(?:gb|tb|ani|luni|zile|ore|mp|w|cm|buc|inch|ram))"), re.compile(r"\bv(\d{1,2})\b"), re.compile(r"\bs(2\d)\b"))
 VARIANTS = {"pro", "max", "plus", "mini", "ultra", "lite", "se", "air", "fe", "neo", "turbo", "xl", "oled", "slim",
-            "digital", "disc", "portal", "fold", "flip", "duo", "trifold", "nano", "classic", "premium", "compact", "evo", "qvo", "modat", "maxv"}
+            "digital", "disc", "portal", "fold", "flip", "duo", "trifold", "nano", "classic", "premium", "compact", "evo", "qvo", "modat", "maxv", "master", "solar", "sapphire"}
 CONSOLES = {"sony", "playstation", "xbox", "nintendo", "steam deck"}
-VARIANT_OF = {"duo": {"apple"}, "trifold": {"samsung"}, "digital": CONSOLES, "disc": CONSOLES, "portal": CONSOLES, "slim": CONSOLES | {"lenovo"}, "classic": {"samsung", "dji", "huawei", "garmin"}, "premium": {"karcher"}, "compact": {"karcher", "festool"}, "nano": {"apple", "logitech"},
-              "oled": {"nintendo", "steam deck"}, "fe": {"samsung"}, "mini": {"apple", "dji", "xiaomi", "samsung", "logitech", "dyson", "jbl", "marshall", "lenovo", "thermomix", "starlink", "bambu", "kitchenaid"}, "evo": {"samsung", "delonghi"}, "qvo": {"samsung"}, "maxv": {"roborock"}, "turbo": {"xiaomi", "specialized", "asus"}, "se": {"apple", "dji", "huawei", "xiaomi", "garmin", "honor"}}
+VARIANT_OF = {"master": {"kukirin", "segway"}, "solar": {"garmin"}, "sapphire": {"garmin"}, "duo": {"apple"}, "trifold": {"samsung"}, "digital": CONSOLES, "disc": CONSOLES, "portal": CONSOLES, "slim": CONSOLES | {"lenovo"}, "classic": {"samsung", "dji", "huawei", "garmin"}, "premium": {"karcher"}, "compact": {"karcher", "festool"}, "nano": {"apple", "logitech"},
+              "oled": {"nintendo", "steam deck"}, "fe": {"samsung"}, "mini": {"apple", "dji", "xiaomi", "samsung", "logitech", "dyson", "jbl", "marshall", "lenovo", "thermomix", "starlink", "bambu", "kitchenaid"}, "evo": {"samsung", "delonghi"}, "qvo": {"samsung"}, "maxv": {"roborock"}, "turbo": {"xiaomi", "specialized", "asus"}, "se": {"apple", "dji", "huawei", "xiaomi", "garmin", "honor", "tcl", "realme", "oneplus", "dreame", "roborock"}}
 # accesorii/piese: un anunț cu ele ca produs principal nu e comparabil cu produsul întreg
 ACC_WORDS = {"powercase", "husa", "huse", "folie", "folii", "carcasa", "incarcator", "incarcatoare", "cablu", "adaptor", "controller",
              "controllere", "maneta", "manete", "joystick", "telecomanda", "cauciucuri", "anvelope", "jante", "curea",
              "bratara", "dock", "stand", "suport", "suporturi", "geanta", "rucsac", "toc", "capac", "filtru", "filtre", "perie",
              "lant", "sina", "acumulator", "acumulatori", "baterie", "baterii", "display", "ecran", "tastatura",
-             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "perii", "elicii", "stylus", "keyboard", "saci", "furtun", "furtunuri", "capete", "curele", "bratari", "butoane", "tank", "toba", "jocuri", "joc", "valiza", "bol", "organizator", "organizatoare"}
+             "piese", "piesa", "husă", "statie", "andocare", "obiectiv", "trepied", "blitz", "lama", "lame", "cartus", "cartuse", "elice", "grip", "perii", "elicii", "stylus", "keyboard", "saci", "furtun", "furtunuri", "capat", "capatul", "capete", "curele", "bratari", "butoane", "tank", "toba", "jocuri", "joc", "valiza", "bol", "organizator", "organizatoare"}
 CONJ = {"cu", "si", "plus", "impreuna", "inclusiv", "include", "contine", "x"}
 # accesorii scrise ca expresie, oriunde în titlu (dacă nu sunt „cu/și/plus …”)
 ACC_PHRASE = re.compile(r"\b(card (?:de )?(?:expansiune|memorie)|(?:storage )?expansion card|magic keyboard|smart keyboard|"
@@ -79,7 +79,7 @@ LEAD_OK = {"apple", "sony", "microsoft", "vorwerk", "schimb", "ofer", "telefonul
            "tel", "mobil", "lichidare", "cadou", "ideal", "functional", "functionala", "consolele", "console", "jocuri"}
 QTY_AFTER = {"buc", "bucati", "bucata", "acumulatori", "acumulator", "baterii", "controllere", "controller", "jocuri",
              "persoane", "locuri", "ani", "luni", "km", "zile", "ore", "lei", "ron", "euro", "eur", "set", "seturi", "piese", "axe", "axa", "axis", "picioare", "trepte", "viteze", "porturi", "moduri", "capete", "pcs", "pieces",
-             "grame", "gr", "linii", "tuburi", "canale", "cutii", "usi", "ochiuri", "jucatori", "sertare", "chei"}
+             "componente", "accesorii", "duze", "elemente", "programe", "functii", "pahare", "grame", "gr", "linii", "tuburi", "canale", "cutii", "usi", "ochiuri", "jucatori", "sertare", "chei"}
 NO_JOIN = {"cu", "si", "de", "la", "in", "pt", "din", "nr", "set", "buc", "pe", "si", "x", "ani", "an", "sau"}
 UNIT_TOKEN = re.compile(r"^(?!\d{4}x$)\d+(?:\.\d+)?(?:mm|cm|m|w|kw|ah|mah|kg|g|l|cc|cp|hp|nm|rpm|bar|inch|x|pcs|ml|hz|mp|j)$|^\d{1,2}k$")
 CHIP = re.compile(r"^m[1-9]$")
@@ -94,7 +94,7 @@ FILLER = {"vand", "vind", "vanzare", "de", "cu", "si", "la", "in", "pt", "pentru
           "verde", "argintiu", "auriu", "sigilat", "sigilata", "garantie", "factura", "cutie", "full", "complet",
           "completa", "pachet", "edition", "editie", "professional", "and"}
 # cuvinte de linie: numărul de după ele face parte din nume („Charge 5” ≠ „Flip 5”, „Aspect 970” ≠ „Scale 970”)
-LINE_WORDS = set("""onthego charge flip go xtreme boombox partybox clip pulse live tune endurance quantum eon control
+LINE_WORDS = set("""tuner vibe wave authentics tour superlight onthego charge flip go xtreme boombox partybox clip pulse live tune endurance quantum eon control
 fenix forerunner venu epix instinct vivoactive vivosmart edge enduro tactix marq descent approach zumo montana
 scale aspect spark genius addict contessa reaction stereo attention analog nuroad access marlin roscoe slash procaliber domane emonda madone checkpoint dual rockhopper stumpjumper epic chisel tarmac
 roubaix allez diverge sirrus talon trance reign anthem fathom escape contend neuron spectral strive torque exceed aeroad endurace grizl grail oiz occam rallon alma laufey onna avant orca scalpel habit topstone synapse supersix
@@ -103,7 +103,7 @@ mini air mavic avata inspire phantom neo action pocket mobile matrice osmo ronin
 watch buds tab note fold band pad gt fit magic nova mate reno find pixel razr ally portal
 cameleon fox donkey bee butterfly ant momentum soundlink quietcomfort stanmore acton woburn emberton basilisk blackshark viper deathadder kraken huntsman barracuda
 nitro victus triton helios aspire swift yoga loq""".split()) | brands.LINE_WORDS
-NO_JOIN |= {"tv", "cm", "nou", "noua", "noi", "hand", "roti", "size", "doar", "aur", "com", "dial", "late", "early", "mid", "fara", "plus", "led", "oled", "qled", "uhd", "fhd", "hd", "full", "new", "slot", "joc", "disk", "disc", "core",
+NO_JOIN |= {"gps", "lte", "esim", "tv", "cm", "nou", "noua", "noi", "hand", "roti", "size", "doar", "aur", "com", "dial", "late", "early", "mid", "fara", "plus", "led", "oled", "qled", "uhd", "fhd", "hd", "full", "new", "slot", "joc", "disk", "disc", "core",
             "lei", "an", "ani", "luni", "km", "lcd", "thin", "rf", "ef", "af", "fe", "mm", "ion", "li", "gold", "grey", "gray", "red", "blue", "pink", "navy", "rosu", "alb", "gri", "buc", "pcs", "cod", "wifi", "baza", "port", "lens", "hdd", "ssd", "ram", "kit", "gen", "raza", "de", "nr", "sau", "cap", "tip", "din", "usb", "ecran", "clasa", "seria", "euro", "eur"}
 
 
@@ -145,6 +145,7 @@ class Identity:
     specs: dict = field(default_factory=dict)    # laptop: generația procesorului și placa video
     pack: str = ""                               # cărucior: 3in1, 2in1 sau sport
     vague: str = ""                              # de ce numele nu ajunge ca să știm exact ce produs e
+    choices: bool = False                        # „128/256/512 GB” la un singur preț: nu poate fi folosit ca reper de preț
 
     @property
     def radio(self) -> str:
@@ -255,7 +256,7 @@ LINES = {
 for _b, _v in brands.LINES.items():
     LINES[_b] = LINES.get(_b, set()) | _v
 LINE_TRIM = {"t", "z", "g", "m", "x", "lux", "twist", "ultimate", "encore", "stage", "on", "the", "club", "essential", "pro", "r", "evo", "start", "smart", "s", "explore", "touch", "arte", "maestro", "prestigio", "one", "complete", "long", "origin"}
-ALIAS = {"ninebot": "segway", "aovopro": "aovo", "iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
+ALIAS = {"psp": "sony", "ninebot": "segway", "aovopro": "aovo", "iphone": "apple", "ipad": "apple", "macbook": "apple", "galaxy": "samsung", "redmi": "xiaomi",
          "playstation": "sony", "ps5": "sony", "ps4": "sony", "vw": "volkswagen", "rtx": "nvidia", "ryzen": "amd",
          "pixel": "google", "switch": "nintendo", "poco": "xiaomi", "airpods": "apple", "imac": "apple", "roomba": "irobot", "bravia": "sony", "gshock": "casio", "mavic": "dji",
          "rog": "asus", "forerunner": "garmin", "fenix": "garmin", "airwrap": "dyson", "airstrait": "dyson", "quietcomfort": "bose", "partybox": "jbl", "boombox": "jbl", "lumea": "philips", "lattego": "philips", "magnifica": "delonghi",
@@ -267,7 +268,7 @@ GEN_RE = re.compile(r"\b(?:mark|mk)\s*(ii|iii|iv|v|vi|\d)\b|\bgen(?:eratia|erati
 PHRASES = [(re.compile(r"\bseri(?:es|a|e)\s+([xs]|\d{1,2})\b"), r"series\1"), (re.compile(r"\b(?:modded|modata|hackuit\w*|jailbreak)\b"), "modat"), (re.compile(r"\bplaystation\s*(\d)\b"), r"ps\1"), (re.compile(r"\bps\s+(\d)\b"), r"ps\1"),
            (re.compile(r"\bsony\s+ps(\d)\b"), r"ps\1")]
 # defecte descrise fără cuvântul „defect” (audit C2)
-BROKEN_RE = r"\b(defect\w*|nu (porneste|functioneaza|merge|incarca|aprinde|se aprinde)|pentru piese|piese|dezmembr\w*|blocat\w*|icloud|spart\w*|sparta|crapat\w*|fisurat\w*|ars\w*|inundat\w*|udat\w*|lovit\w*|tamper|imagine|pixeli morti|dead pixel|bootloop|resetat|nu citeste|ecran negru|display spart|lipsa (?:sticla|geam\w*|capac\w*|display\w*|ecran\w*|camera)|baterie umflata|umflat\w*|cu probleme|problema|probleme|necesita reparatie|de reparat|reparatie|broken|(?:spare|for) parts)\b"
+BROKEN_RE = r"\b(defect\w*|nefunctional\w*|nu (porneste|functioneaza|merge|incarca|aprinde|se aprinde)|pentru piese|piese|dezmembr\w*|blocat\w*|icloud|spart\w*|sparta|crapat\w*|fisurat\w*|ars\w*|inundat\w*|udat\w*|lovit\w*|dung[ai]|tamper|imagine|pixeli morti|dead pixel|bootloop|resetat|nu citeste|ecran negru|display spart|lipsa (?:sticla|geam\w*|capac\w*|display\w*|ecran\w*|camera)|baterie umflata|umflat\w*|cu probleme|problema|probleme|necesita reparatie|de reparat|reparatie|broken|(?:spare|for) parts)\b"
 
 
 def _accessory_context(words: list, brand: str = "") -> str:
@@ -278,12 +279,14 @@ def _accessory_context(words: list, brand: str = "") -> str:
         return m.group(1).replace(" ", "")
     if brand in PERIPH and GEAR.search(t):
         return ""
+    if re.search(r"\baccesorii (?:pt|pentru|de)\b|\b(?:navigation|motion|move) (?:\w+ ){0,2}controller", t) and "consola" not in words:
+        return "accesorii"
     lead = [w for w in words if w not in FILLER or w == "cutie"]
     if lead and lead[0] in ACC_FIRST and not _whole(lead[0], brand, t):
         return lead[0]
     for i, w in enumerate(words[:-1]):
         # „bol pentru Thermomix”; NU „iPhone 14 pentru piese” sau „vând pentru că …”
-        if w in ("pentru", "pt") and i:
+        if w in ("pentru", "pt", "compatibil", "compatibila", "compatibile") and i:
             nxt = [x for x in words[i + 1:i + 3] if x not in DEVICE_NOUN]
             if nxt and (nxt[0] in BRANDS or nxt[0] in ALIAS):
                 return "pentru"
@@ -310,7 +313,7 @@ CPU_OLD = re.compile(r"\b(?:pentium|celeron|xeon|athlon) (?:gold |silver |e\d )?
 
 def _computer(idt: Identity, t: str):
     """Placa video sau procesorul singur ≠ calculatorul care le conține. Un PC e definit de procesor + placă video, nu de marcă."""
-    pc = not re.search(r"\bprocesor\w*\b|\b(?:volan|mouse|tastatura|casti|joystick|controller|microfon|webcam|boxe)\b", t) and re.search(r"\b(?:desktop|calculator|workstation)\b|\bpc\b(?! ?\d)|\b(?:unitate|sistem) (?:centrala|pc|gaming|desktop|calculator|office|birou)\b", t) and not re.search(r"\bpentru (?:pc|calculator|desktop)\b", t)
+    pc = not re.search(r"\bprocesor\w*\b|\b(?:volan|mouse|tastatura|casti|joystick|controller|microfon|webcam|boxe)\b", t) and re.search(r"\b(?:desktop|calculator|workstation)\b|\bpc\b(?! ?\d)|\b(?:unitate|sistem) (?:centrala|pc|gaming|desktop|calculator|office|birou)\b", t) and not re.search(r"\bpentru (?:pc|calculator|desktop)\b|\b(?:sursa|sursa alimentare|carcasa|cooler|ventilato\w*|hard|case) (?:de )?(?:pc|calculator|desktop)\b", t)
     build = re.search(r"\b(?:sursa|placa de baza|[bxzah]\d{3}[am]?|\d{3,4}w)\b", t)
     lap = re.search(r"\b(laptop\w*|notebook)\b", t) or idt.brand in MAKERS and FAMILY.search(t) and not (pc or build)
     gpu, cpu = GPU_CHIP.search(t), CPU_CHIP.search(t)
@@ -335,6 +338,7 @@ def _computer(idt: Identity, t: str):
         idt.brand = "pc"
         idt.codes = {x for x in (gpu and gpu[1] + gpu[2] + (gpu[3] or "").replace(" ", ""), cpu and "cpu" + (cpu[2] or cpu[5] or (cpu[6] or "") + "g" + (cpu[7] or ""))) if x}
         idt.variants, idt.gen = set(), set()
+        idt.maker = ("amd" if cpu[1] else "intel") if cpu else ""      # i7-2600 (2011) ≠ Ryzen 5 2600 (2018)
         if not (gpu and cpu):
             idt.vague = idt.vague or "calculator fără procesor și placă video exacte"
         return
@@ -378,7 +382,7 @@ CAR_PART = re.compile(r"\b(navigati\w*|radio\w*|casetofon|unitate|ceasuri|cockpi
                       r"emblema|capace|hus[ae]|prezoane|macara|broasca|compresor\w*|sonda|catalizator\w*|radiator\w*|ventilator\w*|senzor\w*|chiulasa|volanta|ambreiaj|planetara|fuzeta|rulment\w*|piese|telescoape|bancheta|tapiterie|display|ecran|bord)\b")
 CAR_SPEC = re.compile(r"\b(xenon|piele|trapa|incalzire|\d{3}[di]|\d{2,3} ?(?:cp|cai|hp)|tdi|tsi|tfsi|dci|hdi|cdi|cdti|crdi|jtd|mpi|diesel|benzina|motorina|hybrid|automat[a]?|automatic|break|combi|sedan|hatchback|facelift|\d+ ?km)\b")
 # cuvinte care, puse ÎNAINTEA mărcii, arată o piesă, un serviciu sau un consumabil
-PART_LEAD = {"bobina", "stator", "alternator", "electromotor", "releu", "carena", "carene", "rezervor", "esapament", "chiulasa", "chiuloasa", "pinion", "arc", "cilindri", "set-motor", "regulator", "alimentator", "alimentatoare", "transformator", "diafragma", "membrana", "difuzor", "difuzoare", "cuie", "cuier", "maner", "manere", "pedale", "ghidon", "furca", "telescoape", "interfata", "deblocare", "decodare", "service", "reparatii",
+PART_LEAD = {"ansamblu", "sasiu", "cadru", "cadrul", "brat", "bratul", "brate", "cot", "coturi", "shifter", "schimbator", "racord", "bobina", "stator", "alternator", "electromotor", "releu", "carena", "carene", "rezervor", "esapament", "chiulasa", "chiuloasa", "pinion", "arc", "cilindri", "set-motor", "regulator", "alimentator", "alimentatoare", "transformator", "diafragma", "membrana", "difuzor", "difuzoare", "cuie", "cuier", "maner", "manere", "pedale", "ghidon", "furca", "telescoape", "interfata", "deblocare", "decodare", "service", "reparatii",
              "reparatie", "filmari", "filmare", "fotografii", "inchiriez", "inchiriere", "portbagaj", "reductor", "carburator", "cilindru", "ambielaj", "rotor", "stator", "carbuni", "intrerupator", "mandrina", "tester", "diagnoza", "emblema", "autocolante", "stickere", "invelitoare", "angrenaj", "garnitura", "garnituri", "rezistenta", "termostat", "motoras", "curelusa", "cheder", "balama", "balamale", "raft", "sertar", "electrovalva", "pinioane"}
 GIVEN = {"bonus", "cadou", "inclus", "inclusa", "incluse", "inclusiv", "include", "contine", "ofer", "primesti", "gratis"}
 PART_WORDS = {"display", "ecran", "carcasa", "capac", "baterie", "baterii", "acumulator", "acumulatori", "tastatura"}
@@ -386,7 +390,7 @@ JEWEL = {"rolex", "omega", "tissot", "seiko", "casio", "longines", "hamilton", "
 COMPONENT = {"intel", "amd", "nvidia"}                       # marca unei componente, nu a aparatului
 STRONG = re.compile(r"^(?=[a-z]*\d+[a-z0-9]*$)(?=.*[a-z])(?=(?:.*\d){2})[a-z0-9]{5,}$")
 SEG = re.compile(r"\s-\s|\s-$|[|;()\[\]!]+|,(?!\d)|\s/|/\s|/(?=[a-z]{3})|:\s")
-SKU = re.compile(r"^(?:sm)?[a-z]\d{3,4}[a-z]{1,8}\d?$|^m[a-z]{2}\d{2}[a-z]{0,2}$|^a\d{4}$|^(?:sm)?[a-z]\d{3}[a-z]?$|^[a-z]{2,3}\d{4}[a-z]{0,2}$|^\d{5,}\w*$")
+SKU = re.compile(r"^(?:sm)?[a-z]\d{3,4}[a-z]{1,8}\d?$|^m[a-z]{2}\d{2}[a-z]{0,2}$|^a\d{4,5}$|^(?:sm)?[a-z]\d{3}[a-z]?$|^[a-z]{2,3}\d{4}[a-z]{0,2}$|^\d{5,}\w*$")
 JOINABLE = re.compile(r"^\d{1,4}[a-z]{0,2}$")
 
 
@@ -405,6 +409,8 @@ def _brand(words: list) -> tuple:
         b = ALIAS.get(w, w)
         if w == "beats" and "apple" not in words and len(words) > i + 1 and words[i + 1].isdigit():
             continue
+        if w == "hp" and any(x not in MAKERS | COMPONENT for _, x in hits):
+            continue                                         # „Surron Ultra Bee HP”: varianta cu putere mare, nu calculatoarele HP
         if b in ("bosch", "yamaha", "garmin") and BIKE_NOUN.search(t) or b == "honda" and "motor honda" in t:
             continue                                         # motorul bicicletei sau senzorul, nu marca ei
         hits.append((i, b))
@@ -468,7 +474,7 @@ def _ipad(t: str, T) -> set:
     return {f"ipad{line}{n}"} if n else set()
 
 
-PERIPH = {"logitech", "razer", "corsair", "steelseries", "hyperx", "keychron", "thrustmaster", "fanatec", "moza", "redragon", "roccat", "cherry", "glorious", "wooting"}
+PERIPH = {"akko", "ducky", "epomaker", "monsgeek", "nuphy", "logitech", "razer", "corsair", "steelseries", "hyperx", "keychron", "thrustmaster", "fanatec", "moza", "redragon", "roccat", "cherry", "glorious", "wooting"}
 GEAR = re.compile(r"\b(volan\w*|tastatur\w*|keyboard|mouse|joystick|casti|headset|pedale|controller\w*|maneta)\b")
 SEATS = re.compile(r"\b(cloud|aton|cabriofix|pebble|coral|marble|rock|citi|baby ?safe|i ?snug|i ?gemm|primo ?viaggio|doona|cosmo|i ?level)\b")
 
@@ -487,6 +493,8 @@ def _accessory(idt: Identity, toks: list, bi) -> str:
         lead = bi is not None and i < bi
         if w in PART_LEAD and (lead or i == 0) and not (w == "interfata" and "audio" in words[i + 1:i + 2]):
             return w
+        if w in ("joc", "jocuri") and lead and "consola" not in words[:i]:
+            return w                                         # „Pachet 9 jocuri PS4”: se vând jocurile
         if w not in ACC_WORDS or _whole(w, idt.brand, " ".join(words)) or w == "statie" and not {"incarcare", "andocare", "docking"} & set(words[i + 1:i + 4]):
             continue
         if bi is None and i >= 4 and words[i - 1] not in ("vand", "set"):
@@ -580,7 +588,7 @@ def _codes(idt: Identity, toks: list, words: list):
     at = None                                                # bucata de titlu în care am găsit modelul
     for j, (w, seg) in enumerate(toks):
         prev = toks[j - 1][0] if j else ""
-        nxt = toks[j + 1][0] if j + 1 < len(toks) else ""
+        nxt = toks[j + 1][0] if j + 1 < len(toks) and toks[j + 1][1] == seg else ""      # „AirPods Pro 3, carcasă”: nu sunt 3 carcase
         late = at is not None and seg > at
         if STORAGE.match(w):
             idt.storage.add(w)
@@ -598,8 +606,8 @@ def _codes(idt: Identity, toks: list, words: list):
             idt.variants.add(w)                              # RTX 4070 ≠ 4070 Super ≠ 4070 Ti
         elif w.isdigit():
             n = int(w)
-            if late or len(w) >= 6 or 1990 <= n <= 2035 or prev in CONJ or nxt in QTY_AFTER or nxt in ACC_WORDS:
-                continue
+            if late or len(w) >= 6 or 1990 <= n <= 2035 or prev in CONJ or nxt in QTY_AFTER or nxt in ACC_WORDS and len(w) <= 2 or len(w) == 1 and any(re.search(r"[a-z].*\d{3}", c) for c in idt.codes):
+                continue                                     # „Miele W 3741 1”: cifra rămasă la sfârșit nu e modelul
             idt.codes.add(w)
             at = seg if at is None else at
         elif any(c.isdigit() for c in w) and any(c.isalpha() for c in w):
@@ -656,7 +664,8 @@ def _short_query(idt: Identity) -> str:
 PLATFORM = r"(?:nintendo )?switch(?: ?2)?(?: edition)?|ps ?[2345]|playstation ?[2345](?: ?pro)?|xbox(?: ?(?:series ?(?:x|s)(?: ?/ ?s)?|one(?: ?[xs])?|360))?|nintendo(?: ?3?ds)?"
 CONSOLE = re.compile(r"\b(consol\w*|ps ?[2345]|playstation|xbox|nintendo|switch|bundle|pachet|set|slim|digital|oled|lite|controller\w*|manet\w*|joystick\w*)\b", re.I)
 GAME = re.compile(r"\b(gta|grand theft auto|fifa|ea ?fc|fc ?2\d|mario|zelda|pokemon|call of duty|cod|spider ?man|god of war|elden ring|minecraft|forza|gran turismo|resident evil|assassin'?s|hogwarts|mortal kombat|tekken|nba|ufc|f1 ?2\d|need for speed|"
-                  r"red dead|cyberpunk|the last of us|horizon|uncharted|splatoon|animal crossing|jocuri?|joc)\b", re.I)
+                  r"red dead|rdr ?2?|pes(?: ?20\d\d)|nhl|wwe|madden|battlefield|far cry|watch dogs|dark souls|sekiro|witcher|borderlands|just dance|the sims|crash bandicoot|skyrim|fallout|diablo|rocket league|it takes two|dying light|days gone|ghost of|infamous|bloodborne|nioh|final fantasy|kingdom hearts|"
+                  r"silent hill|alan wake|hitman|wolfenstein|titanfall|rainbow six|ghost recon|wrc|moto ?gp|snowrunner|farming simulator|injustice|cyberpunk|the last of us|horizon|uncharted|splatoon|animal crossing|jocuri?|joc)\b", re.I)
 
 
 IS_CONSOLE = re.compile(r"\b(consol\w*|slim|pro|fat|digital\w*|dis[ck]\w*|controller\w*|manet\w*|jocuri|\d+ ?[gt]b|ssd|hdd|modat\w*|hen|jailbreak|cfi\w*|cuh\w*|standard|lite|oled|series|one|accesorii|cablu\w*|complet\w*|garantie|amanet\w*)\b", re.I)
@@ -694,7 +703,7 @@ def identify(title: str, description: str = "") -> Identity:
     idt.sizes |= {f"{float(x):g}inch" for x in T.inch}
     idt.brand, others = _brand(c.split())
     if not idt.brand and not T.extra:
-        idt.brand, others = _brand(re.sub(r"\bgoogle (?:tv|play|assistant|cast|home)\b", " ", t).split())
+        idt.brand, others = _brand(re.sub(r"\bgoogle (?:tv|play|assistant|cast|home)\b", " ", _norm(titles.TRADE.sub(" ", titles.fold(raw)))).split())      # fără ce vrea la schimb
     ean = re.search(r"\b\d{8}(\d{4,5})?\b", t)
     idt.ean = ean.group(0) if ean and len(ean.group(0)) in (8, 12, 13) else ""
     idt.tokens = sorted(set(t.split()) - {"de", "si", "cu", "la", "in", "pt", "pentru", "vand", "vanzare"})
@@ -708,6 +717,8 @@ def identify(title: str, description: str = "") -> Identity:
     if idt.brand != "pc" and _several(idt.brand, others, c):
         idt.vague = "mai multe mărci în titlu"
     _special(idt, t, c, T, title or "")
+    if len(idt.storage) >= (2 if idt.brand in PHONES and not idt.system and not any(idt.mac) else 3):
+        idt.storage, idt.choices = set(), True              # „128/256/512 GB”: nu știm la care e prețul
     if kit := brands.ram_kit(titles.fold(title or "")):
         gen, gb, form, speed = kit
         idt.brand, idt.codes, idt.variants, idt.gen, idt.sizes, idt.ram = "ram", {gen}, set(), set(), set(), set()
@@ -723,13 +734,13 @@ def identify(title: str, description: str = "") -> Identity:
     return idt
 
 
-CODE_WORD = re.compile(r"^(?=(?:.*[a-z]){2})(?=(?:.*\d){3})[a-z0-9]{5,14}$")
+CODE_WORD = re.compile(r"^(?=(?:.*[a-z]){2})(?=(?:.*\d){3})[a-z0-9]{5,14}$|^(?!max|min|cca|tip|nou|euro)[a-z]{2,4}\d{2,4}(?!(?:km|kg|cm|mm|ah|w|v|l|h|lei|ron|min|gb|tb|hz|mp|inch)$)[a-z]{1,4}$")
 NOT_CODE = re.compile(r"^\d+(?:w|v|a|ah|mah|wh|kw|cp|hp|cc|ml|l|kg|g|gr|mm|cm|m|km|mp|mc|hz|khz|mhz|ghz|gb|tb|mb|dpi|fps|rpm|nm|bar|psi|lm|btu|buc|x\d+\w*|th|ths|ron|lei|eur|euro|k|p|i|inch|min|sec|ore|ani|luni|pa|db)$|^(?:ip|ipx|usb|hdmi|ddr|gddr|ssd|hdd|rj|cr|aa|lr|sr|en|iso|din|euro|e|ral|nema|m\d+x)\d+\w*$|^\d+(?:x\d+)+\w*$|^[a-z]+20[12]\d$|^20[12]\d[a-z]+$")
 
 
 def _by_code(idt: Identity, c: str):
     """Marcă necunoscută, dar titlul are codul producătorului („Drona … HS720E”, „purificator MC55WVM”). Codul e numele produsului."""
-    words = c.split()
+    words = re.sub(r"\b([a-z]{2,3}) (\d{3,4}[a-z]{0,2})\b", lambda m: m[0] if m[1] in NO_JOIN | FILLER | {"pana", "max", "min", "cca", "cam", "doar", "tel", "pret", "lei", "set", "pan", "ref", "kw", "lx", "mod", "art", "ser", "sta"} or UNIT_TOKEN.match(m[2]) else m[1] + m[2], c).split()
     hits = [w for w in words if CODE_WORD.match(w) and not NOT_CODE.match(w)]
     if len(set(hits)) != 1 or idt.vague:
         return
@@ -775,6 +786,8 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.codes = {"quest" + (q[1] or "")} if (q := re.search(r"\bquest ?(2|3s|3|pro)?\b", c)) else set()
     if idt.brand in PHONES:
         idt.kinds = {k for k, rx in KINDS if rx.search(c)}
+        if "ceas" in idt.kinds and len(idt.codes) > 1:
+            idt.codes -= {"38", "40", "41", "42", "43", "44", "45", "46", "47", "49"}      # „Apple Watch 12 GPS 46”: mărimea carcasei
     if idt.brand in MAKERS:
         idt.codes -= {"i3", "i5", "i7", "i9"}         # „Laptop Dell i5” poate avea 3 sau 13 ani
         idt.codes -= {x for m in CPU_PART.findall(c) for x in m if x} | {"x360"}      # procesorul e configurația, nu modelul; x360 e doar balamaua
@@ -787,7 +800,7 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.accessory = "placa de baza"
     if idt.brand in CAMERAS:
         idt.codes = {x for x in idt.codes if not any(y != x and re.fullmatch(re.escape(x) + r"[a-z]{1,2}", y) for y in idt.codes)}
-    if idt.brand in LENS | CAMERAS and (f := FOCAL.search(head := re.split(r"\s\+|\bcu\b|\bsi ob", titles.fold(title))[0])) and (idt.brand in LENS or re.match(r"\W*(?:\w+ ){0,2}(?:obiectiv|lens|lentila)\b", head) or not any(STRONG.match(x) or re.fullmatch(r"[a-z]{1,2}\d{1,4}[a-z]{0,2}|\d{1,4}d\w?", x) for x in idt.codes)):
+    if idt.brand in LENS | CAMERAS and (f := FOCAL.search(head := re.split(r"\s\+|\bcu\b|\bsi ob", titles.fold(title))[0])) and (idt.brand in LENS or re.match(r"\W*(?:\w+ ){0,2}(?:obiectiv|lens|lentila)\b", head) or not any(STRONG.match(x) or re.fullmatch(r"(?!f\d)[a-z]{1,2}\d{1,4}[a-z]{0,2}|\d{1,4}d\w?", x) for x in idt.codes)):
         stop = APERTURE.search(head)         # obiectiv: distanța focală și diafragma sunt numele lui
         idt.codes, idt.nouns = {f[1] + ("-" + f[2] if f[2] else "") + "mm"} | ({"f" + stop[1].replace(",", ".")} if stop else set()), {"obiectiv"}
         idt.bundle, idt.sizes, idt.variants = "", set(), set()
@@ -796,6 +809,12 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.codes -= {"20", "24", "26", "27", "275", "28", "29"}        # mărimea roții nu e un model
         if idt.codes <= {"400", "500", "540", "545", "600", "625", "630", "720", "725", "750", "800", "850"} and not idt.variants:
             idt.codes = set()                              # doar bateria, în Wh: nu e un model
+    if idt.brand == "surface":
+        idt.codes -= {"i3", "i5", "i7", "i9"}
+    if idt.nouns & {"tv", "frigider", "spalat rufe", "aragaz"}:
+        idt.codes = {x for x in idt.codes if not re.fullmatch(r"series\d", x)}      # „Seria 7” la un televizor: zeci de modele
+    if idt.brand == "samsung" and re.search(r"\bflip ?5 ?g\b", titles.fold(title)) and not re.search(r"\bflip ?[3-9]\b(?! ?g\b)", titles.fold(title)):
+        idt.vague = idt.vague or "poate fi Flip 5G din 2020 sau Flip5"
     if idt.brand == "seiko":
         idt.codes -= {"5"}                                 # Seiko 5 are sute de modele, de la 500 la 2.500 lei
     if idt.brand == "rolex":
@@ -811,6 +830,10 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
             idt.codes, idt.variants = {"mini1"}, idt.variants - {"mini"}       # prima generație
         elif any(x.startswith("mini") for x in idt.codes):
             idt.variants -= {"mini"}
+        if not idt.accessory and (re.search(r"\b(?:pentru|pt|compatibil\w*(?: cu)?) (?:dji |drona )*(?:matrice|mavic|mini|air|avata|neo|phantom|inspire|fpv|osmo|action|pocket)\b", c) or re.search(r"\brc\b|\brc-?n\d\b|\brcn\d\b", c) and not re.search(r"\b(?:matrice|mavic|mini|air|avata|neo|phantom|inspire|fpv|spark|flip|lito)\d*\b", c)):
+            idt.accessory = "telecomandă sau accesoriu"
+        if not idt.codes and idt.variants <= {"plus", "pro", "ultra", "lite"} and idt.variants:
+            idt.vague = idt.vague or "fără model exact"
     if idt.brand == "xbox" and (one := re.search(r"\bxbox one(?: series)?(?: ([sx])\b)?", c)):
         idt.codes = {x for x in idt.codes if not x.startswith("series")} | {"one" + (one[1] or "")}
     if idt.brand == "xbox" and "seriesx" in idt.codes:
@@ -833,6 +856,8 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
             idt.codes = {x for x in idt.codes if not x.isdigit()}
     if idt.brand == "sony" and not any(x.startswith("ps") for x in idt.codes):
         idt.variants -= {"digital", "disc", "slim"}        # „aparat foto digital”
+    if "ps5" in idt.codes and re.search(r"\bps5 (?:remote|portabil\w*)\b(?! ?control)", c):
+        idt.vague = idt.vague or "poate fi PlayStation Portal, nu PS5"
     if idt.brand in ("sony", "playstation") and not idt.accessory and re.search(r"\bplaystation portal\b|\bps portal\b|\bremote play\b", c):
         idt.accessory = "playstation portal"
     if idt.brand == "xiaomi" and (sb := re.search(r"\b(soundbar|boxa|televizor|aspirator|aspirare|vacuum|purificator|monitor|ceas|router|proiector|videoproiector|friteuza|camera)\b", c)):
@@ -897,6 +922,12 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.accessory = "piesa auto"
     if idt.brand in CAR_BRANDS and not idt.accessory and (p := CAR_PART.search(c)) and (p.start() < min((c.find(w) for w in c.split() if ALIAS.get(w, w) == idt.brand), default=0) or not CAR_SPEC.search(c)):
         idt.accessory = p[1]
+    if "tv" in idt.nouns and not idt.codes and not idt.accessory:
+        idt.vague = idt.vague or "televizor fără codul modelului"       # „Samsung Neo QLED 55”: zeci de modele
+    if idt.codes and all(x.isdigit() and len(x) <= 2 for x in idt.codes) and idt.brand in GENERALIST | TOOLS | {"black+decker", "parkside", "worx", "ikea", "jbl", "bose", "marshall", "harman", "garmin", "logitech", "razer"} and not idt.kinds:
+        idt.vague = idt.vague or "fără model exact"          # „Black & Decker … 32”: o mărime, nu un model
+    if not idt.accessory and (two := re.search(r"\b([a-z]{1,4}) ?(\d{2,4}[a-z]?) (?:si|and|plus|sau) (?:[a-z]+ )?\1 ?(\d{2,4}[a-z]?)\b", c)) and two[2] != two[3] and {two[1] + two[2], two[1] + two[3]} <= idt.codes:
+        idt.accessory = "mai multe modele"                   # „Jamo S606 și S506”: un preț pentru amândouă
     if idt.brand in NEED_CODE and not idt.codes and not any(idt.mac) and not idt.accessory:
         idt.vague = idt.vague or "fără model exact"        # „Laptop Asus mini 500GB”
     if len(idt.codes) > 3 and not any(STRONG.match(x) for x in idt.codes) and idt.system != "calculator":
@@ -907,7 +938,7 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.accessory = "piesa"                            # „SSD 512GB … (Steam Deck / ROG Ally)”
     if not idt.accessory and LOT.search(c):
         idt.accessory = "mai multe bucăți"
-    if not idt.accessory and re.search(r"\bplaca de baza\b", c) and re.search(r"\bprocesor\b|\bcpu\b", c) and re.search(r"\bi[3579]\b|\bryzen\b|\bxeon\b|\bpentium\b", norm_text(title)):
+    if not idt.accessory and not (idt.system == "calculator" and not idt.vague) and re.search(r"\bplaca de baza\b", c) and re.search(r"\bprocesor\b|\bcpu\b", c) and re.search(r"\bi[3579]\b|\bryzen\b|\bxeon\b|\bpentium\b", norm_text(title)):
         idt.accessory = "pachet"
     if T.extra and not idt.accessory and idt.brand in COMPONENT and re.search(rf"\b({'|'.join(BOARD_MAKERS)})\b", T.extra):
         idt.accessory = "pachet"                           # procesor + placă de bază
@@ -919,9 +950,9 @@ def _special(idt: Identity, t: str, c: str, T, title: str):
         idt.accessory = "pachet"                           # „iPhone 11 + Apple AirPods 2”: prețul e pentru amândouă
 
 
-LOT = re.compile(r"\blot\b|^(?:vand |vind )?\d{1,3} ?x ?(?!\d)[a-z]|\b(?:doua|trei|patru|[2-9]|1\d) ?(?:buc\w*|perechi)\b|^(?:vand |vind )?(?:doua|trei|patru|cinci) |^(?:vand |vind )?[2-9] (?:ceasuri|telefoane|laptopuri|monitoare|boxe|drone|biciclete|console|placi|scaune|aspiratoare|trotinete|tablete)\b")
+LOT = re.compile(r"\blot\b|^(?:vand |vind )?\d{1,3} ?x ?(?!\d)[a-z]|\b(?:doua|trei|patru|[2-9]|1\d) ?(?:buc\w*|perechi)\b|^(?:vand |vind )?(?:doua|trei|patru|cinci) |^(?:vand |vind )?[2-9] (?:ceasuri|telefoane|laptopuri|monitoare|boxe|drone|biciclete|console|placi|scaune|aspiratoare|trotinete|tablete)\b|^(?:vand |vind )?[2-9] (?!mobile|runner|series|serie|degree)[a-z]{4,}(?:uri|ere|oare|ate|ete|ori|ane|ane|use|ite)\b")
 CAMERAS = {"canon", "nikon", "sony", "fujifilm", "panasonic"}
-CPU_TEXT = re.compile(r"\b(?:intel |amd )?(?:core )?(?:i[3579](?: ?gen ?\d{1,2}| \d{1,2} ?gen\b| \d{1,2}th\b)?|ultra [3579]|ryzen(?: ai)?(?: [3579])?|celeron|pentium|xeon|athlon|snapdragon)(?: (?:pro|gold|silver|e\d|x|elite|plus))*(?: ?\d{3,5}\w{0,3})?(?: v\d)?\b|"
+CPU_TEXT = re.compile(r"\b(?:intel |amd )?(?:core )?(?:i[3579](?: ?gen ?\d{1,2}| \d{1,2} ?gen\b| \d{1,2}th\b)?|ultra [3579]|core [3579](?= \d{3}[a-z]?\b)|ryzen(?: ai)?(?: [3579])?|celeron|pentium|xeon|athlon|snapdragon)(?: (?:pro|gold|silver|e\d|x|elite|plus))*(?: ?\d{3,5}\w{0,3})?(?: v\d)?\b|"
                       r"\b(?:nvidia |geforce |amd |radeon |quadro )*(?:rtx|gtx|mx|rx)(?: pro)? ?[at]?\d{3,4}(?: ?ti)?\b|\b\d{1,2} ?gen\b")
 CPU_PART = re.compile(r"\b(\d{4,5}(?:[uhpgkty]|hx|hq|hk|qm|g\d|u\d)\w?|\d{4,5}x3d|n\d{2,4}|e[357]|1[0-4]th|[6-9]th)\b|\bi[3579] (\d{4,5})\b")
 NEED_CODE = {"asus", "hp", "dell", "lenovo", "acer", "msi", "toshiba", "fujitsu", "gigabyte", "lg", "philips", "bosch", "makita", "panasonic"}
@@ -962,6 +993,8 @@ def match(a: Identity, b: Identity) -> tuple[str, float]:
         return "different", 0.0
     if a.broken != b.broken:
         return "different", 0.05              # stricat ≠ funcțional
+    if b.choices and not a.choices:
+        return "similar", 0.4                 # un preț pentru mai multe capacități: „de la”, nu prețul acesteia
     if bool(a.accessory) != bool(b.accessory):
         return "different", 0.05              # accesoriu ≠ produsul întreg
     if a.accessory and a.accessory != b.accessory:
@@ -1058,9 +1091,13 @@ def _code_match(a: Identity, b: Identity, unsure: float) -> tuple[str, float]:
         ta, tb = set(a.tokens), set(b.tokens)
         if ca != cb or len(ta & tb) / max(1, len(ta | tb)) < 0.5:
             return "different", 0.1
+    if a.brand == "pc" and a.maker and b.maker and a.maker != b.maker:
+        return "different", 0.1
     if ca and cb:
         if ca == cb:
             return "exact", unsure or 0.95
+        if a.brand == "pc":
+            return "different", 0.1           # același procesor cu altă placă video e alt calculator
         sa, sb = {c for c in ca if STRONG.match(c)}, {c for c in cb if STRONG.match(c)}
         if sa & sb:
             return "exact", unsure or 0.9     # același cod de producător (BRI973), alte numere diferă

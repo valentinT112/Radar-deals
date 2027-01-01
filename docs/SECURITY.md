@@ -9,4 +9,7 @@
 - **Validare:** prețurile, URL-urile și titlurile sunt validate la normalizare. Comenzile numerice sunt parsate defensiv.
 - **Acces la site-uri:** robots.txt verificat la fiecare URL, ritm lent, User-Agent declarat.
   - Fără proxy-uri, fără browser „stealth”, fără ocolirea CAPTCHA/Cloudflare, fără conturi automatizate.
-- **Datele vânzătorilor:** nu se colectează nume sau telefoane.
+- **Datele vânzătorilor:** nu se colectează nume sau telefoane. Pentru vânzătorii marcați de tine ca falși se păstrează doar un cod din care contul nu se poate afla.
+- **Titlurile reale din benchmark** stau criptate în `tests/data/benchmark.bin`; se deschid doar cu tokenul botului.
+- **Workflow-uri:** fiecare are scris ce drepturi are; doar `scan.yml` și `restore.yml` pot scrie în depozit.
+- **Teste:** `tests/test_security.py` verifică toate regulile de mai sus: comenzi de la străini, jurnalul public, secrete în fișiere, drepturile workflow-urilor, text periculos în tabloul de bord.

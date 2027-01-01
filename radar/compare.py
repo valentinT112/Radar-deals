@@ -16,8 +16,10 @@ FRESH = 3 * 86400          # o ofertă nevăzută de 3 zile poate fi deja vându
 SEALED = re.compile(r"\b(sigilat\w*|nedesfacut\w*|in tipla|cu eticheta|neactivat\w*)\b")
 RENEW_DESC = re.compile(r"\b(?:produs\w*|telefon\w*|laptop\w*|consol\w*|aparat\w*|stare|este|e)\s+(?:este\s+|e\s+)?(?:resigilat\w*|reconditionat\w*|refurbished)\b")
 RENEW = re.compile(r"\b(resigilat\w*|reconditionat\w*|refurbished|renewed|open box|desigilat\w*|reambalat\w*)\b")
-USED = re.compile(r"\b(folosit\w*|second|utilizat\w*|uzat\w*|ca nou|ca noua|impecabil\w*|sh)\b")
+USED = re.compile(r"\b(folosit\w*|second|utilizat\w*|uzat\w*|(?:ca (?:si )?|aproape )nou[a]?|impecabil\w*|sh)\b")
 NEW = re.compile(r"\b(nou|noua|noi|nout)\b")
+# „+ husă nouă”, „2 cauciucuri de rezervă noi”: accesoriul e nou, nu produsul
+NEW_EXTRA = re.compile(r"\b(?:husa|huse|folie|folii|cauciuc\w*|anvelop\w*|bateri\w*|acumulator\w*|incarcator\w*|curea|curele|casti|manet\w*|controller\w*|display\w*|ecran\w*|cablu\w*|geanta|roti|filtr\w*|perii|placute|frane|lant|lama|lame|disc\w*|tastatura|mouse|cutie)(?: (?:de|din|pt|pentru|rezerva|spate|fata|schimb|original\w*)){0,3} (?:nou|noua|noi)\b")
 
 
 def state_of(title: str, declared: str = "") -> str:
@@ -35,7 +37,7 @@ def state_of(title: str, declared: str = "") -> str:
         return "folosit"
     if d.startswith("nou") or d == "new":
         return "nou"
-    return "nou" if NEW.search(t) else ""
+    return "nou" if NEW.search(NEW_EXTRA.sub(" ", t)) else ""
 
 
 def market(me, rows, *, now=None, fresh=FRESH) -> dict:

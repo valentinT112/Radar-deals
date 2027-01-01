@@ -1,6 +1,6 @@
 # Radar Deal-uri: ghid de pornire
 
-Scannerul verifică singur, la fiecare 20 de minute, căutările tale de pe OLX și Autovit. Pe Telegram îți trimite **doar** anunțurile noi care sunt mult sub prețul obișnuit (implicit, cu 25% sub mediana căutării).
+Botul citește singur OLX, Autovit, licitații și magazine, la fiecare 20 de minute. Pe Telegram îți trimite doar ce merită: produse recunoscute sigur, sub prețul la care se vând aici, cu câștigul socotit după toate costurile.
 
 Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să stea pornit.
 
@@ -12,85 +12,82 @@ Merge gratuit, în cloud, cu GitHub Actions. Calculatorul tău nu trebuie să st
 2. Caută **@BotFather** și scrie `/newbot`.
 3. Alege un nume (de exemplu „Radar Deal-uri”) și un username care să se termine în `bot`.
 4. BotFather îți dă un **token**, de forma `123456:ABC...`. Păstrează-l secret.
-5. Deschide botul tău nou și scrie-i orice, de exemplu „salut”.
-6. Deschide în browser adresa de mai jos, cu tokenul tău în loc de `TOKEN`:
-   `https://api.telegram.org/botTOKEN/getUpdates`
-   În textul care apare, caută `"chat":{"id":` și notează numărul de după el. Acela e **chat id**-ul tău.
+5. Deschide botul tău nou și apasă **Start**. Primul care îi scrie, cât e nou, devine proprietarul lui.
 
 ## Pasul 2: GitHub (10 minute)
 
-1. Fă-ți cont pe **github.com** și creează un repository nou (butonul **New**).
-   - Dacă îl faci **Private**, ai 2.000 de minute gratuite pe lună. Ajung pentru o scanare pe oră (o rulare consumă cam 2 minute).
-   - Dacă îl faci **Public**, minutele sunt nelimitate, dar căutările tale se văd. Tokenurile rămân secrete oricum.
+1. Fă-ți cont pe **github.com** și creează un repository nou (butonul **New**), **Public**: acolo minutele sunt nelimitate, iar botul merge non-stop. Anunțurile, banii și căutările tale rămân criptate.
 2. Încarcă toate fișierele din arhivă (**Add file → Upload files**), inclusiv folderul `.github`.
    Dacă folderul `.github` nu se încarcă (fiind ascuns), creează fișierul manual: **Add file → Create new file**, cu numele `.github/workflows/scan.yml`, și lipește în el conținutul fișierului `scan.yml`.
 3. Mergi la **Settings → Secrets and variables → Actions → New repository secret** și adaugă:
    - `TELEGRAM_TOKEN`: tokenul de la BotFather;
-   - `TELEGRAM_CHAT_ID` (opțional): numărul de la pasul 1.6. Dacă îl lași gol, scannerul îl află singur, cu condiția să fi apăsat Start în bot.
+   - `TELEGRAM_CHAT_ID` (opțional): numărul chatului tău. Dacă îl lași gol, botul îl află singur după ce ai apăsat Start.
 4. Mergi la **Actions**, activează workflow-urile dacă ți se cere, apoi intră pe **Radar Deal-uri → Run workflow**.
 
-Prima rulare doar **învață prețurile** și nu trimite nimic. De la a doua rulare primești alerte pentru anunțurile noi care sunt chilipiruri.
+Primele zile botul **învață prețurile**, deci alertele cresc treptat.
 
-## Pasul 3: controlul din Telegram
+## Ce primești
 
-Nu trebuie să cauți nimic. **Pilotul automat** verifică singur, pe rând, 67 de produse care se revând ușor (telefoane, console, laptopuri, foto, scule, electrocasnice de valoare, anvelope, 12 modele de mașini, biciclete, trotinete, ATV-uri, moto, monede, ceasuri, artă și anticariat), **în toată România**. Primești doar **super deal-uri** (cel puțin 30% sub piață și 200 lei profit posibil), iar seara pe la 20:00 un **TOP 10** al zilei.
+| Clasă | Ce înseamnă |
+|---|---|
+| 🟢 A, excelentă | produs sigur, cel puțin 8 anunțuri identice, câștig de minimum 200 lei și 30% |
+| 🟢 B, bună | trece toate pragurile, cu cel puțin 5 anunțuri identice |
+| 🟡 C, de verificat | merită, dar lipsește ceva; alerta îți spune exact ce |
+| 🔧 De reparat | produs stricat care se poate vinde cu câștig după reparație |
 
-Comenzile se scriu în chatul cu botul:
+Sub fiecare alertă ai butoane: 👍 bun, 👎 fals, ⭐ salvez, 🛒 cumpărat, 🙈 ignor. Din ele botul învață și îți **propune** schimbări; nimic nu se schimbă fără acordul tău.
+
+## Comenzile cele mai folosite
 
 | Comandă | Ce face |
 |---|---|
-| `/ajutor` | arată toate comenzile |
-| `/lista` | ce caută acum |
-| `/cauta bicicleta cube max 3000` | adaugă o căutare a ta (prețul maxim e opțional) |
-| `/sterge 2` | șterge căutarea nr. 2 |
-| `/prag 30` | alertă doar la 30%+ sub piață |
-| `/zona pitesti 50` sau `/zona tara` | zona de căutare |
-| `/pilot off` sau `/pilot on` | oprește sau pornește căutările automate |
-| `/pauza` sau `/porneste` | oprește sau pornește alertele |
-| `/top` | top 10 oferte de azi |
-| `/status` | ultima scanare |
+| `/ajutor` | toate comenzile |
+| `/top` | cele mai bune 10 oferte de azi |
+| `/dashboard` | tabloul complet, un fișier care se deschide în browser |
+| `/cauta bicicleta cube max 3000` | adaugă o căutare a ta |
+| `/setari` | pragurile: profit, randament, scor, încredere, transport |
+| `/pret iphone 13 128gb` | la cât se cere acum |
+| `/import LINK` | analizează un anunț găsit de tine |
+| `/aduc 300 eur germania iphone 14 128gb` | cât te costă adus de acolo |
+| `/cumparat 2500 iPhone 15 Pro`, `/vandut 1 3100` | jurnalul tău de bani |
+| `/capital 5000`, `/simulare 5000` | bani liberi, bani blocați, ce ar fi adus |
+| `/oportunitati`, `/propuneri` | idei cu dovezi; schimbări pe care le aprobi |
+| `/pauza`, `/porneste` | oprește sau pornește alertele |
 
-Comenzile se aplică la următoarea scanare, în cel mult 20 de minute. Lista pilotului automat se poate schimba în `config.yaml`, la `autopilot`.
+## Opțional: verificarea descrierii cu AI
 
-## Opțional: verdict AI pe fiecare alertă
+E oprită. O pornești cu secretul `ANTHROPIC_API_KEY` și `enabled: true` la `ai:` în `config.yaml`. AI-ul citește descrierea și semnalează problemele, cu citat din anunț. Nu vede și nu dă prețuri, și poate doar să coboare o ofertă. Detalii: [docs/AI_ENGINE.md](docs/AI_ENGINE.md).
 
-Adaugă secretul `ANTHROPIC_API_KEY` (cheie de pe console.anthropic.com, plătită separat, câțiva bani pe alertă) și pune `enabled: true` la `ai:` în `config.yaml`. Fiecare alertă vine apoi cu prețul estimat de revânzare, un scor și verdictul, iar anunțurile slabe sunt filtrate.
-
-## Varianta pe calculator (în loc de GitHub)
+## Pe calculator, în loc de GitHub
 
 ```
 pip install -r requirements.txt
-set TELEGRAM_TOKEN=...        (pe Mac/Linux: export TELEGRAM_TOKEN=...)
-set TELEGRAM_CHAT_ID=...
+set TELEGRAM_TOKEN=...        (pe Mac sau Linux: export TELEGRAM_TOKEN=...)
 python scanner.py --test      (verifică dacă vine mesajul pe Telegram)
-python scanner.py --loop 15   (scanează la fiecare 15 minute)
+python scanner.py --loop 20   (scanează la fiecare 20 de minute)
 ```
+
+Pe un server al tău: [deploy/README.md](deploy/README.md).
 
 ## Dacă nu merge
 
-- **„0 anunțuri citite”**: site-ul și-a schimbat pagina. Rulează cu variabila `RADAR_DEBUG=1`, trimite-mi fișierul `debug_*.html` care apare și îl adaptez.
-- **Nu vine nimic pe Telegram**: rulează `python scanner.py --test` și verifică tokenul și chat id-ul.
+- **Nu vine nimic pe Telegram:** scrie `/status`. Dacă nu răspunde, uită-te la GitHub → Actions → „Radar Deal-uri”.
+- **Vin prea puține:** `/setari` arată pragurile. Dacă le cobori, vin mai multe, dar cu câștig mai mic.
+- **O sursă tace:** botul îți scrie singur, o dată pe zi, ce nu mai poate citi. `/surse` arată starea fiecăreia.
+- **Memoria s-a stricat:** botul ia singur copia cea mai nouă. Manual: Actions → „Restaurează memoria”.
+
+## Cum socotește prețul
+
+- Compară doar produse identice: același model, aceeași variantă, aceeași capacitate, aceeași stare.
+- Scoate prețurile extreme și ia mediana. Sunt prețuri **cerute**, nu vânzări, deci scade 10% la revânzare.
+- Scade drumul, recondiționarea, bateria de schimbat și o rezervă de risc de 5%.
+- Citește anunțul chiar înainte de trimitere. Ce e stricat, blocat, vândut sau cere bani în avans nu pleacă.
 
 ## Reguli de bun-simț
 
-- Scannerul respectă `robots.txt` al fiecărui site, face o singură cerere pe căutare, cu pauze între ele, și e **doar pentru uz personal**.
-- Nu republica și nu revinde datele colectate: condițiile OLX interzic redistribuirea lor.
-- Facebook Marketplace nu e inclus, pentru că regulile Facebook interzic scanarea automată.
+- Botul respectă `robots.txt` și termenii site-urilor, citește rar, cu pauze, și nu trece de CAPTCHA sau de conturi.
+- Anunțurile OLX și Autovit rămân la tine: nu le republica și nu le vinde.
+- Facebook, Vinted, Publi24, Lajumate, Okazii, Kleinanzeigen, mobile.de și eLicitații ANAF nu se citesc automat: regulile lor nu permit. Un anunț de acolo îl poți analiza cu `/import 2500 iPhone 14 Pro`.
+- Dacă vinzi des ca să câștigi, legea cere PFA sau firmă. Detalii: [docs/ARBITRAGE.md](docs/ARBITRAGE.md).
 
-## Cum calculează prețul corect
-
-- Compară doar produse de același fel: un iPhone 15 Pro Max doar cu alte Pro Max, un MacBook Air M2 doar cu alte Air M2, o mașină doar cu altele din același an.
-- Scoate din calcul prețurile extreme (accesorii, prețuri puse din greșeală).
-- Ignoră anunțurile promovate, cele cu piese sau defecte și pe cele de peste 85% sub piață, care de obicei sunt țepe.
-- Ține minte prețurile văzute, așa că după câteva zile estimarea devine mai precisă.
-
-## Surse
-
-| Sursă | Ce aduce | Stare |
-|---|---|---|
-| OLX | anunțuri second-hand, comparate cu prețul pieței | automat |
-| Autovit | mașini, comparate pe an | automat |
-| licitatii-insolventa.ro (UNPIR) | bunuri din insolvență: auto, IT, utilaje, stocuri | automat, anunțuri noi |
-| Magazine (eMAG, Altex etc.) | prin feed-uri oficiale de afiliat 2Performant | după aprobarea contului de afiliat |
-| eBay (API oficial gratuit) | import și arbitraj | opțional, cu cont de developer |
-| eLicitații ANAF, Vinted, Facebook, Publi24, Lajumate, Okazii, Kleinanzeigen, mobile.de | — | nu se scanează: regulile lor interzic sau blochează accesul automat |
+Sursele citite sunt în [docs/SOURCE_CAPABILITIES.md](docs/SOURCE_CAPABILITIES.md).

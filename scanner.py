@@ -2654,6 +2654,7 @@ def product_step(st, n=12):
         t0 = time.time()
         k = catalog.update(DBX)
         DBX.cache_put("catalog_zi", today())
+        safe("Diferențe pe zone", opportunity.regions, DBX, None, 0)     # o dată pe zi, ca /oportunitati și tabloul să răspundă imediat
         log(f"Catalog: {k} produse cu preț notat azi ({time.time() - t0:.0f} s).")
     done = gone = 0
     for i, x in enumerate(survey.pick(DBX, n)):

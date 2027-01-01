@@ -9,7 +9,10 @@ REJECT – nu trece pragurile sau are un motiv sigur de respingere.
 Pragurile de bani (profit, ROI, încredere) rămân cele din configurare; aici nu se schimbă nimic din ele."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+
+from .identify import CONSOLES, PHONES
 
 WEIGHTS = {"profit": 20, "roi": 15, "identitate": 15, "pret": 15, "cerere": 10, "viteza": 5, "produs": 5, "vanzator": 5, "logistica": 5, "comparabile": 5}
 NAMES = {"profit": "profit net", "roi": "randament", "identitate": "produs identificat", "pret": "încredere în preț", "cerere": "cerere", "viteza": "viteza de vânzare", "produs": "starea produsului",
@@ -66,6 +69,8 @@ def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, selle
     parts = points(an, demand=demand, speed=speed, seller_risk=seller.get("risk", 0.0))
     d = Deal("B", round(sum(p for p, _ in parts.values())), parts)
     gaps, assumed = list(an.gaps), dict(an.assumed or {})
+    # un telefon sigilat se vinde într-o zi la 85% din preț; la 40% sub piață e aproape mereu țeapă
+    cheap = min(t["b"]["sub_piata_max"], 35 if idt.brand in PHONES | CONSOLES else 50) if est.basis == "nou" and idt.condition == "nou" and not vehicle else t["b"]["sub_piata_max"]
     d.why, d.risks = reasons(an, speed, trend, vehicle), risks(an, page, clash, gaps, seller, trend)
     money = [m for m in an.score.motive_respins if m.startswith("profit net sub" if flex else ("profit net sub", "ROI sub"))]
     if flex and pr.roi < 25:
@@ -79,10 +84,10 @@ def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, selle
     # ce o coboară la C
     c = [f"nu știm {g}" for g in gaps] + [w for w, on in [
         (f"doar {est.used} {'vehicule comparabile' if vehicle else 'produse identice'}", est.used < t["b"]["comparabile"]), ("prețul de piață e nesigur", low), ("nu am putut citi anunțul", page is False),
-        ("numele produsului nu e complet", not vehicle and an.certainty < t["b"]["identitate"]), (f"cu {below:.0f}% sub piață, neobișnuit de ieftin", below > t["b"]["sub_piata_max"]),
-        ("comparat și cu produse în altă stare", est.basis == "mixt"), ("anunțurile comparate nu spun toate ce configurație au", not vehicle and est.sure < t["b"]["comparabile"] <= est.used), (fake[1], fake[0] == 1), ("în descriere sunt lucruri de lămurit", bool(warn)), (f"stă nevândut de {round(age or 0)} zile la prețul ăsta: vezi de ce", age is not None and age >= STALE and below >= 30), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5), (f"scor sub {score_min:.0f}", d.score < score_min)] if on] + list(clash)
+        ("numele produsului nu e complet", not vehicle and an.certainty < t["b"]["identitate"]), (f"cu {below:.0f}% sub piață, neobișnuit de ieftin" + (" pentru unul nou" if cheap < t["b"]["sub_piata_max"] else ""), below > cheap),
+        ("comparat și cu produse în altă stare", est.basis == "mixt"), ("se vinde fără manetă sau telecomandă", any(re.match("manet|controller|telecomand", m) for m in idt.missing)), ("anunțurile comparate nu spun toate ce configurație au", not vehicle and est.sure < t["b"]["comparabile"] <= est.used), (fake[1], fake[0] == 1), ("în descriere sunt lucruri de lămurit", bool(warn)), (f"stă nevândut de {round(age or 0)} zile la prețul ăsta: vezi de ce", age is not None and age >= STALE and below >= 30), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5), (f"scor sub {score_min:.0f}", d.score < score_min)] if on] + list(clash)
     # mai multe semne grele deodată: nu merită drumul
-    bad = [x for x, on in [("neobișnuit de ieftin", below > t["b"]["sub_piata_max"]), ("dovezi puține", est.used < t["b"]["comparabile"] or est.confidence < 0.4), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5),
+    bad = [x for x, on in [("neobișnuit de ieftin", below > cheap), ("dovezi puține", est.used < t["b"]["comparabile"] or est.confidence < 0.4), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5),
                            ("produs nesigur", not vehicle and an.certainty < 0.6), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
     if len(bad) >= 2:
         d.grade, d.need = "D", bad

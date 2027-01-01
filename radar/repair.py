@@ -7,12 +7,12 @@ from . import adcheck
 from .models import norm_text
 
 FIXABLE = {"nu funcționează", "pentru piese", "ecran spart", "ecran defect"}
-TITLE = re.compile(adcheck.NEG + r"\b(defect\w*|de reparat|(?:pentru|ptr|pt) (?:piese|reparat\w*|reparatii)|nu (?:porneste|merge|functioneaza|incarca|se aprinde)|spart[aei]?|crapat[aei]?|avariat[aei]?|cu probleme|motor (?:gripat|blocat|batut))\b")
+TITLE = re.compile(adcheck.NEG + r"\b(defect\w*|de (?:reparat|inlocuit|schimbat)|(?:pentru|ptr|pt) (?:piese|reparat\w*|reparatii)|nu (?:porneste|merge|functioneaza|incarca|se aprinde)|spart[aei]?|crapat[aei]?|avariat[aei]?|cu probleme|motor (?:gripat|blocat|batut))\b")
 # reclame de service, dezmembrări, piese la bucată, cereri de cumpărare
 NOT_AD = re.compile(r"\b(reparam|service (?:trotinet\w*|scuter\w*|auto|gsm|rapid|complet|autorizat|specializat)|orice (?:marca|model|tip)|va oferim|oferim|vindem|cumpar|cumparam|dezmembr\w*|preturi avantajoase|comercializ\w*|"
                     r"la comanda|inchiriez|la bucata|se vand separat|magazin\w*)\b")
 TITLE_NOT = re.compile(r"\b(reparatii|reparatie|service|vanzari|baterii|acumulatori|set|lot|piese|placa|incarcator|motoras|carcasa|display|telecomanda|controller|cutie|jante|roata|roti)\b(?! sau repar)")
-FINE = re.compile(r"\b(functioneaza (?:perfect|impecabil|ireprosabil|foarte bine)|fara (?:nici ?un |niciun )?defect\w*|niciun defect|stare perfecta|impecabil\w* fara)\b")
+FINE = re.compile(r"\b((?<!in rest )(?<!rest )functioneaza (?:perfect|impecabil|ireprosabil|foarte bine)(?! in rest)|fara (?:nici ?un |niciun )?defect\w*|niciun defect|stare perfecta|impecabil\w* fara)\b")
 RISKY = [(n, re.compile(rx)) for n, rx in [("placă de bază", r"\bplaca (?:de baza|logica|electronica)|\bplaca \w* ?ars"), ("apă", r"\b(inecat\w*|inundat\w*|contact cu apa|cazut\w* in apa|oxidat\w*)\b"),
                                            ("motor", r"\bmotor\w* (?:e |este )?(?:gripat|batut|blocat|crapat)\b"), ("cadru sau șasiu", r"\b(cadru|sasiu)\w* (?:e |este )?(?:rupt|crapat|indoit|fisurat)\w*\b"), ("lipsesc piese", r"\blipse\w+\b")]]
 NO_PAPERS = re.compile(r"\b(fara acte|nu are acte|fara talon)\b")

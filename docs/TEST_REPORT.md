@@ -2,43 +2,97 @@
 
 Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu e dovedit încă e scris ca atare.
 
+## Precizie, recall și alerte false, separat
+
+| Ce s-a măsurat | Precizie | Recall | Greșite din ce a spus | Date noi? |
+|---|---|---|---|---|
+| Identificarea, prima măsurare (setul 6, 299 de titluri) | 80,6% | 75,1% | 19,4% | da |
+| Identificarea, după reparații (120 de titluri ținute deoparte) | 93,3% (42 din 45) | 93,2% | 6,7% | da, dar puține |
+| Potrivirea a două anunțuri (440 de perechi) | 100% (48 din 48) | 96% | 0% | nu, set de lucru |
+| Oferte sigure, după citirea anunțului (26) | 88% (23 din 26) | nemăsurat aici | 12% | nu, set de lucru |
+| Oferte sigure etichetate la audit (56, din care 27 bune) | 100% (17 din 17) | 63%; 78% cu cele „de verificat” | 0% | nu, set de lucru |
+
+**Ținta de 90% la alertele sigure nu e dovedită.** Pe date complet noi au fost prea puține oferte A și B. Se măsoară pe alertele reale de după publicare.
+
 ## Teste automate
 
-`python -m pytest -q tests`: **892 trecute** (539 înainte de versiunea 2.0; niciunul scos sau oprit). Rulează la fiecare modificare, în `tests.yml`.
-Toate folosesc titluri inventate: anunțurile reale ale altor oameni nu se pun în depozitul public.
+`python -m pytest -q tests`: **1049 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
+
+| Categorie | Teste |
+|---|---|
+| Unitare (reguli mici, izolate) | 81 |
+| Integrare (tot drumul, de la anunț la mesaj) | 262 |
+| Regresie (greșeli vechi, să nu revină) | 173 |
+| Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 124 |
+| Identificare și potrivire | 248 |
+| Preț de piață | 33 |
+| Profit, capital, import | 86 |
+| AI fără prețuri și dovezi inventate | 15 |
+| Securitate | 5 |
+| Viteză | 2 |
+| Recuperare după erori | 20 |
+
+Benchmarkul cu titluri reale rulează separat, în `benchmark.yml`. Setul e criptat, iar jurnalul public arată doar procentele.
 
 ## Identificarea produsului, pe titluri reale
 
 Fiecare set a fost etichetat de mână **înainte** de măsurare. După ce am văzut greșelile, setul devine set de lucru și nu mai dovedește nimic nou.
 
-| Set (titluri nemaivăzute) | Motorul vechi: corecte din ce spune / din tot | Motorul nou, la prima măsurare |
-|---|---|---|
-| 3 | 37,9% / 23,9% | 80,2% / 53,9% |
-| 4 (254 de titluri) | 45,5% / 28,7% | 70,7% / 52,4% strict; 91,3% / 58,7% ca „același produs” |
+| Set, la prima măsurare | Titluri | Același produs: precizie / recall | Strict: precizie / recall |
+|---|---|---|---|
+| 3, motorul vechi | 315 | – | 37,9% / 23,9% |
+| 4, motorul vechi | 254 | – | 45,5% / 28,7% |
+| 3 | 315 | – | 80,2% / 53,9% |
+| 4 | 254 | 91,3% / 58,7% | 70,7% / 52,4% |
+| 5 | 294 | 80,9% / 71,7% | 59,1% / 56,6% |
+| 6 | 299 | 80,6% / 75,1% | 59,7% / 60,1% |
+| Ținute deoparte din setul 6, după reparații | 120 | 93,3% / 93,2% | 84,4% / 86,4% |
 
-„Strict” înseamnă că fiecare detaliu din etichetă trebuie să apară; „același produs” înseamnă că un om ar spune că e produsul corect.
-Ținta de 90% e atinsă doar pe a doua măsură. Recall-ul rămâne mic: multe titluri reale nu spun modelul.
+- „Același produs”: un om ar spune că e produsul corect. „Strict”: fiecare detaliu din etichetă trebuie să apară.
+- Seturile 5 și 6 sunt luate la întâmplare din toate categoriile, deci sunt mai grele: multe obiecte rare.
+- Greșeli care puteau duce la comparația cu alt produs: 6 din 115 (setul 5) și 9 din 124 (setul 6). Restul erau detalii lipsă.
+- Ca seturi de lucru, azi: precizie între 89,6% și 96,8%, recall între 73,4% și 98,3%.
 
-## Potrivirea a două anunțuri (440 de perechi etichetate)
+## 12 zile de anunțuri reale (20–31 decembrie, 56.715 anunțuri OLX, fără mașini și moto)
 
-| | Precizie | Recall |
-|---|---|---|
-| Înainte | 84,4% | 54% |
-| Acum | 100% (48 din 48) | 96% |
+| Pas | Anunțuri |
+|---|---|
+| Produs recunoscut | 34.759 (61%) |
+| Cu cel puțin 5 anunțuri identice | 24.788 (44%) |
+| Destul de ieftine cât să fie judecate | 4.986 |
+| Clasa B (sigure, înainte de citirea paginii) | ~19 pe zi |
+| Clasa C (de verificat) | ~13 pe zi |
 
-Setul a fost folosit și la reparații, deci e o verificare că nu stricăm ceva, nu o dovadă pe date noi.
+Motorul vechi trimisese 363 din aceleași anunțuri (30 pe zi), cu ~77% bune.
 
-## Alertele
+**Sunt chiar chilipiruri?** Am deschis din nou paginile, la 0–12 zile după publicare:
 
-- Înainte de 2.0: 77% bune, după verificarea pe 7 zile.
-- 56 de oferte reale din clasele A/B, citite una câte una: 27 bune înainte de reparații. După reparații, pe aceleași oferte: 18 trimise, toate 18 bune, 9 bune pierdute.
-- Pe date noi am avut doar 2 oferte A/B, ambele bune. **Ținta de 90% nu e dovedită**; se măsoară pe alertele reale de după publicare.
+| Grup | Dispărute |
+|---|---|
+| Clasa B | 166 din 222 (75%) |
+| Randament 15–25%, câștig de cel puțin 250 lei (regulă oprită) | 30 din 44 (68%) |
+| Clasa C | 73 din 153 (48%) |
+| Anunțuri la prețul pieței, cu aceeași vechime | 69 din 222 (31%) |
+
+Un anunț dispărut înseamnă „vândut sau retras”, nu o vânzare dovedită. Diferența de 75% față de 31% arată însă că prețul era într-adevăr bun.
+
+**Variante incompatibile:** am citit cele 229 de oferte B una câte una. Două erau comparate cu altă variantă (un PC cu altă placă video și un Garmin Instinct 2 Solar). Ambele sunt reparate, iar pe același set au rămas 0.
+
+**Ce greșeli mai erau:** anunț de cumpărare, anunț deja vândut, „aproape nouă” comparată cu nou, ecran cu dungă, accesoriu citit drept consolă, preț momeală (în descriere scrie alt preț). Toate au acum teste.
 
 ## Bani
 
-Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital și flux de bani: toate cazurile din teste dau rezultatul calculat de mână (`tests/test_engines.py`, `tests/test_capital.py`, `tests/test_learning.py`).
+Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import și flux de bani: toate cazurile din teste dau rezultatul calculat de mână (`test_engines`, `test_capital`, `test_learning`, `test_landed`).
 
-## Repetiție cu baza reală
+## Viteză
 
-1 ianuarie 2027, pe GitHub Actions: două scanări complete cu baza de anunțuri reală, fără trimitere și fără salvare.
-0 erori, 15,5 și 9,7 minute, maximum 688 MB de memorie.
+- 2.000 de titluri citite în ~1 s, 200.000 de potriviri în ~0,3 s, un anunț judecat în ~0,03 s. Testele pică dacă durează de câteva ori mai mult.
+- Repetiție cu baza reală, pe GitHub Actions: două scanări complete, 0 erori, 15,5 și 9,7 minute, maximum 691 MB de memorie.
+
+## Ce nu e dovedit
+
+- Precizia de 90% la alertele sigure, pe date noi.
+- Verificarea cu AI: testată doar cu răspunsuri pregătite, nu cu o cheie reală.
+- Instalarea pe un server: scriptul nu a rulat pe unul real.
+- Viteza de vânzare, tendința și oportunitățile: au nevoie de câteva zile sau săptămâni de date.
