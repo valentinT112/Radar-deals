@@ -16,7 +16,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1049 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1100 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
@@ -26,7 +26,7 @@ Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folose
 | Regresie (greșeli vechi, să nu revină) | 173 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 124 |
 | Identificare și potrivire | 248 |
-| Preț de piață | 33 |
+| Preț de piață | 84 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |
@@ -80,6 +80,33 @@ Un anunț dispărut înseamnă „vândut sau retras”, nu o vânzare dovedită
 **Variante incompatibile:** am citit cele 229 de oferte B una câte una. Două erau comparate cu altă variantă (un PC cu altă placă video și un Garmin Instinct 2 Solar). Ambele sunt reparate, iar pe același set au rămas 0.
 
 **Ce greșeli mai erau:** anunț de cumpărare, anunț deja vândut, „aproape nouă” comparată cu nou, ecran cu dungă, accesoriu citit drept consolă, preț momeală (în descriere scrie alt preț). Toate au acum teste.
+
+## Mașini
+
+Măsurat la 1 ianuarie pe tabelul de 38.627 de mașini, pe 3.136 de etichete de preț de pe Autovit și pe 647 de anunțuri din ultimele zile, deschise din nou.
+
+| | Înainte | Acum |
+|---|---|---|
+| Mașini care pot fi judecate | 62% | 67% |
+| Din cele noi, din ultimele 5,6 zile | 52% | 58% |
+| Eroarea medie a prețului | 13,6% | 11,0% |
+| Potrivirea cu eticheta Autovit „sub medie” (1 = perfectă, 0,5 = la întâmplare) | 0,79 | 0,84 |
+| Cu cel puțin 30% sub preț, dispărute în 5 zile | 7 din 31 | 11 din 57 |
+| La prețul pieței, dispărute în 5 zile | 17 din 338 | 12 din 245 |
+
+**Ce înseamnă:** o mașină mult sub preț dispare de ~4 ori mai des decât una la prețul pieței, dar cele mai multe rămân. Acolo prețul mic are de obicei un motiv, așa că semnul e mai slab decât la telefoane.
+
+**Drumul complet**, încercat fără trimitere pe cele 58 de mașini care treceau pragurile la prima vedere:
+
+| Ce s-a întâmplat | Câte |
+|---|---|
+| Dispăruseră deja | 8 |
+| Oprite la citirea anunțului (leasing de preluat, bătaie la motor, avariate, rezervate, alt kilometraj) | 8 |
+| Nu mai erau ieftine față de mașini cu aceeași cutie și caroserie | 9 |
+| Rămân „de verificat” | 28 |
+| Sigure | 5 |
+
+Avertismentele din descriere apăreau la 23% din mașini, aproape toate false (schimb de ulei făcut, „acceptăm schimb”, scuze pentru greșeli de scriere). Acum apar la 8%.
 
 ## Bani
 

@@ -53,6 +53,7 @@ Ce oprește alerta la citirea anunțului (`radar/adcheck.py`): stricat, blocat, 
 Semnele de risc la vânzător se iau de pe pagina anunțului (vechimea contului, multe anunțuri noi pe un cont nou). Nu salvăm nume sau telefoane.
 
 Mașinile, motocicletele și ATV-urile au regulile lor de comparare și au rămas pe scorul vechi (`radar/scoring.py`, prag 70).
+O mașină e sigură doar după a doua verificare, cu aceeași cutie (vezi [PRICING_ENGINE.md](PRICING_ENGINE.md)). Ce n-a bifat vânzătorul în fișa Autovit („fără accident”, „carte service”) apare la riscuri.
 
 ## Praguri
 

@@ -1,6 +1,6 @@
 # Radar Deals 2.0 – raport de implementare
 
-1 ianuarie 2027. Publicat pe `main` în cinci pași („Radar 2.0, pasul 1–5”). Înainte de 2.0 rula versiunea `2380268`.
+1 ianuarie 2027. Publicat pe `main` în șase pași („Radar 2.0, pasul 1–6”). Înainte de 2.0 rula versiunea `2380268`.
 
 ## Pe scurt
 
@@ -73,6 +73,7 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 |---|---|---|
 | Identificare, catalog, detalii din descriere | `radar/titles.py`, `identify.py`, `brands.py`, `details.py`, `catalog.py`, `names.py` | `test_product_intel`, `test_matching_sets`, `test_wide` |
 | Preț, viteză de vânzare, copii suspecte | `radar/analyze.py`, `compare.py`, `survey.py`, `fakes.py` | `test_price_intel`, `test_marketprice` |
+| Mașini | `radar/vehicle.py`, `wide.py`, `carcheck.py` | `test_car_market`, `test_vehicle`, `test_wide`, `test_carcheck` |
 | Scor și clase | `radar/deals.py`, `scoring.py`, `adcheck.py` | `test_deals`, `test_alert_quality` |
 | Învățare și AI | `radar/learning.py`, `ai.py` | `test_learning`, `test_ai` |
 | Surse noi | `radar/anabi.py`, `public_feeds.py` | `test_contracts`, `test_anabi` |
@@ -98,6 +99,14 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 - **Soluția:** doar produse identice, în aceeași stare. Cinci prețuri separate: cerut, probabil de tranzacție, de revânzare, minim acceptabil, maxim de cumpărare. Mediană, percentile, valorile aberante scoase. Viteza de vânzare se află revăzând anunțurile și numărând câte au dispărut.
 - **Riscuri:** un anunț dispărut nu e sigur vândut. De aceea scrie „vândut sau retras”.
 - **Verificat:** formulele refăcute de mână în teste. Nu există date publice cu prețuri de vânzare efectivă pe OLX, deci prețul de tranzacție e estimat.
+
+**Mașinile**, unde mi-ai spus că vin prea puține:
+
+- **Problema:** o mașină se compara doar cu altele din același an și cu rulaj apropiat. Aproape jumătate din cele noi rămâneau nejudecate.
+- **Soluția:** prețul fiecărei mașini comparate se aduce la anul și kilometrii celei judecate. Apoi, chiar înainte de trimitere, se citește fișa și se caută pe Autovit mașini cu aceeași cutie, caroserie și rulaj apropiat.
+- **Rezultat:** cam de două ori mai multe mașini trec de prima vedere (~10 pe zi), iar eroarea prețului scade de la 13,6% la 11%. După a doua verificare rămân cam 5 de verificat și una sigură pe zi.
+- **Exemplu de greșeală oprită:** un BMW 320d break din 2019 părea cu 48% sub piață, față de toate Seria 3 la fel de puternice. Față de alte break-uri automate era cu 21% sub, deci nu mai pleacă drept ofertă sigură.
+- **Cât de sigur e semnul:** în 5 zile au dispărut 19% din mașinile cu 30% sub preț, față de 5% din celelalte. La telefoane diferența e mult mai mare, deci la mașini verifică mereu de ce e ieftină.
 
 ### Faza 5 – scor, clase, învățare, AI
 
@@ -199,7 +208,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1049` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1100` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
@@ -208,7 +217,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 | Regresie | 173 |
 | Contractul surselor | 124 |
 | Identificare și potrivire | 248 |
-| Preț de piață | 33 |
+| Preț de piață | 84 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |

@@ -22,6 +22,17 @@
 
 Un anunț dispărut înseamnă **„vândut sau retras”**, nu o tranzacție confirmată. Nicio sursă legală nu ne dă vânzări încheiate.
 
+## Mașini (`radar/vehicle.py`)
+
+1. Se compară doar aceeași versiune: model, combustibil, putere ±12%, motor ±10%, cutie, tracțiune, versiune sportivă, volan. Cel mult doi ani mai vechi, niciuna mai nouă (poate fi altă generație).
+2. Prețul fiecăreia se aduce la anul și kilometrii mașinii judecate: 6–10% pe an și 9–23% la 100.000 km, după vârstă. Coeficienții sunt măsurați pe 34.583 de mașini (`SLOPES`). Alerta arată și prețul cerut, și cel adus.
+3. Intră cele mai apropiate 20. Sub 4, mașina așteaptă până apar destule.
+4. **A doua verificare**, chiar înainte de trimitere (`car_second_look`): se citește fișa și se caută pe Autovit mașini cu aceeași cutie, aceeași caroserie și rulaj apropiat. Dacă față de ele nu mai e ieftină, alerta nu pleacă. Sub 5 rămâne „de verificat”.
+5. Dacă Autovit îi trece prețul „în medie” sau „peste medie”, nu poate fi ofertă sigură.
+6. „230 km” la o mașină din 2021 înseamnă 230.000. Un preț scris „+ TVA” se socotește cu TVA.
+
+Motocicletele și ATV-urile au comparația lor (`radar/moto.py`).
+
 ## Curățare și încredere
 
 - Outlieri: regula IQR 1,5×, apoi 10% din capete dacă sunt peste 10 valori.

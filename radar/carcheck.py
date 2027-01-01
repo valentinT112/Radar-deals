@@ -24,7 +24,58 @@ NOT_RUN = re.compile(r"\b(la|limita|pana|peste|dupa|inainte|ultimii|ultimele|acu
 NOHEAT = re.compile(NO + r"\b(?:nu da caldura|nu face frig|nu raceste|se incalzeste motorul|garnitur\w* de chiul\w* (?:arsa|de schimbat))\b")
 ENGLAND = re.compile(r"\b(?:din|import|adus\w*) (?:recent )?(?:din )?(?:anglia|marea britanie|uk)\b")
 LOAN = re.compile(r"\b(?:rate|leasing|avans)\b")
+# La mașini, trei sferturi din „avertismente” erau întreținere făcută, schimburi propuse, dotări de siguranță sau scuze pentru greșeli de scriere (770 de anunțuri, 1.01.2027)
+NOT = re.compile(r"\b(?:niciodata|nici cel mai mic|neavand|fara|nici ?o|nici ?un|niciun|nu a fost|nu (?:a avut|are|exista|prezinta))\b.{0,30}\b(?:defect\w*|problem\w*|martor\w*|erori?|eroare|accident\w*|daun\w*)"
+                 r"|\b(?:excluse toate|acoperite de garantie|fara garantie de|raport daune|istoric de mentenanta|recunosc ca am o problema cu)\b")
+NEED = re.compile(r"\b(?:necesita|trebuie|de schimbat|are nevoie|aprins\w*|defect\w*|fisur\w*|spart\w*|crapat\w*|prezinta (?:o )?eroare)\b")
+FINE = re.compile(r"\b(?:eroare|erori|erorii|greseli)\b(?!.*\b(?:motor|bord|martor|parcare)\b)|\b(?:omisiuni|inexactitat\w*|raspunderea|birou\w* de credit|presafe|assist|urgenta 112)\b|\b(?:caz de|caz de sesizare|evitarea? (?:unui )?|anticipare) ?accident"
+                  r"|\b(?:la|nu|fac|accept\w*(?: si)?|cu|sau|face?|variante|o|imi|ca|pentru|urmatorul|finantare) schimb\b|\bschimb (?:auto\w*|cu|manual|diferenta|pret|pe|pentru|bt)\b|\bschimb\w* (?:de |la )?(?:ulei\w*|filtr\w*)|\bprimim (?:masina|auto)"
+                  r"|\b(?:placute\w*|discuri\w*|filtr\w*|ulei\w*|distributi\w*|bateri\w*|telescoape\w*|pern\w*|fulie|grupuri\w*|becuri\w*|ambreiaj\w*|anvelope\w*)\b.{0,60}\b(?:schimbat\w*|inlocuit\w*|noi|nou\w?)\b"
+                  r"|\b(?:nici ?o|niciun|nici un) (?:problem\w*|accident\w*|dauna)|\bnu a (?:pus|fost implicat\w*)|\b0 daune\b|\bcheltuieli de facut|\binvestitii de facut in\b|\bcurs\w* de schimb")
+MINOR = re.compile(r"\b(?:estetic\w*|uzur\w*|varst\w*|zgariet\w*|zgariat\w*|julitur\w*|ciobitur\w*)\b")
 FLAGS = {"leasing_concession": "leasing de preluat", "monthly_payment": "leasing de preluat", "damaged": "avariată", "rhd": "volan pe dreapta"}
+
+
+TICKS = {"original_owner": "primul proprietar", "no_accident": "fără accident", "service_record": "carte service"}
+
+
+def _advert(html: str) -> dict:
+    m = NEXT.search(html or "")
+    try:
+        return json.loads(m[1])["props"]["pageProps"]["advert"] or {}
+    except (TypeError, KeyError, ValueError, AttributeError):
+        return {}
+
+
+def info(html: str) -> dict:
+    """Ce spune fișa Autovit și lista nu: cutia, caroseria, tracțiunea, cine vinde și ce a bifat. La mașinile mult sub piață „fără accident”
+    e bifat la 25%, față de 50% la celelalte (436 de fișe, 1.01.2027), deci ce lipsește e o întrebare de pus."""
+    ad = _advert(html)
+    if not ad:
+        return {}
+    d, p = {x.get("key"): str(x.get("value") or "") for x in ad.get("details") or []}, ad.get("parametersDict") or {}
+
+    def val(k):
+        v = str(next((x.get("value") for x in (p.get(k) or {}).get("values") or [] if isinstance(x, dict)), "") or "")
+        return v if re.fullmatch(r"[a-z0-9-]{2,24}", v) else ""
+    yes = [n for k, n in TICKS.items() if norm_text(d.get(k, "")) == "da"]
+    return {"gear": {"automatic": "automata", "manual": "manuala"}.get(val("gearbox"), ""), "body": val("body_type"), "awd": d.get("transmission", "").startswith("4x4"),
+            "yes": yes, "no": [n for n in TICKS.values() if n not in yes], "seller": {"PRIVATE": "particular", "PROFESSIONAL": "dealer"}.get((ad.get("seller") or {}).get("type"), "")}
+
+
+NET = re.compile(r"(\d[\d .]{2,8}\d)\s*(?:€|euro?\b)?\s*(?:\+|plus)\s*tva\b", re.I)
+
+
+def without_vat(desc: str, eur: float):
+    """True dacă prețul anunțului e cel scris înainte de „+ TVA”, False dacă îl include deja, None dacă nu se poate ști."""
+    if not adcheck.PLUS_TVA.search(desc or ""):
+        return False
+    if not eur:
+        return None
+    seen = [int(re.sub(r"\D", "", m[1])) for m in NET.finditer(desc)]
+    if any(abs(n * 1.21 - eur) <= 0.03 * eur for n in seen):
+        return False
+    return True if any(abs(n - eur) <= 0.02 * eur for n in seen) else None
 
 
 def parse_autovit(html: str) -> dict:
@@ -63,7 +114,7 @@ def other_frame(title: str, desc: str) -> bool:
     return bool(m and own and m[1] != own[1])
 
 
-def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: float = 0) -> tuple[str, list]:
+def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: float = 0, rate: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente). La mașini, „oglinda nu funcționează” e un avertisment, nu o anulare."""
     if flag:
         return flag, []
@@ -82,7 +133,12 @@ def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: floa
     warn = [m[0] for m in (LIGHT.search(t), NOHEAT.search(t)) if m]
     if ENGLAND.search(t):
         warn.append("adusă din Anglia: întreabă pe ce parte e volanul")
-    if adcheck.PLUS_TVA.search(desc or ""):
+    if without_vat(desc, price / (rate or 5.1)) is not False:
         warn.insert(0, "prețul pare fără TVA: adaugă 21%")
-    warn += [w for w in adcheck.soft(desc) if not LOAN.search(w)]       # „avans 0, rate” e reclamă la credit, nu o problemă
+    warn += [w for w in adcheck.soft(desc) if not LOAN.search(w) and not NOT.search(w) and (NEED.search(w) or not FINE.search(w))]       # „avans 0, rate” e reclamă la credit, nu o problemă
     return "", warn[:3]
+
+
+def serious(warn) -> list:
+    """Avertismentele care schimbă calculul; zgârieturile și uzura de vârstă nu coboară o mașină veche."""
+    return [w for w in warn if not MINOR.search(w)]

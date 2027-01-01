@@ -56,7 +56,8 @@ flowchart LR
 6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
 7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră așteaptă cel mult 6 ore.
 8. La final: catalogul zilei, 12 anunțuri verificate pentru viteza de vânzare, propuneri, rapoarte, salvare criptată.
-9. **Între scanări**, la ~10 minute după citirea categoriilor: încă o trecere prin prima pagină a fiecăreia. Ofertele A și B pleacă atunci, nu după încă 10 minute.
+9. La mașini, înainte de trimitere, o a doua comparație: doar mașini de pe Autovit cu aceeași cutie, caroserie și rulaj apropiat.
+10. **Între scanări**, la ~10 minute după citirea categoriilor: încă o trecere prin prima pagină a fiecăreia. Ofertele A și B pleacă atunci, nu după încă 10 minute.
 
 ## Ce nu există (încă)
 

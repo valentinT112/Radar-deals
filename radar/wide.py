@@ -45,6 +45,22 @@ def family(make, model) -> str:
     return f"{make}/{m}"
 
 
+# Autovit ține separat modelele pe care noi le comparăm împreună, iar adresa „/mercedes-benz/e/” nu o știe: întoarce toate mașinile mărcii (1.01.2027)
+ALSO = {"audi/a1": ("a1-sportback",), "audi/a3": ("a3-sportback", "a3-limuzina"), "audi/a4": ("a4-avant", "a4-allroad"), "audi/a5": ("a5-sportback", "a5-limuzina"), "audi/a6": ("a6-avant", "a6-allroad"),
+        "audi/q3": ("q3-sportback",), "audi/q5": ("q5-sportback",)}
+
+
+def autovit_url(mk: str, since: int) -> str:
+    """Adresa căutării unui model pe Autovit, din anul dat; se completează cu filtre „&search[…]”."""
+    make, model = mk.split("/", 1)
+    if make not in ("mercedes-benz", "volvo") and mk not in ALSO:
+        return f"https://www.autovit.ro/autoturisme/{mk}/de-la-{since}?"
+    if make == "volvo":
+        model = re.sub(r"^([vsc])-(\d0)$", r"\1\2", model)
+    models = (model, *ALSO.get(mk, ()))
+    return f"https://www.autovit.ro/autoturisme/{make}/de-la-{since}?" + "&".join(f"search%5Bfilter_enum_model%5D%5B{i}%5D={m}" for i, m in enumerate(models)) + "&"
+
+
 def label(mk: str) -> str:
     return " ".join(w.upper() if len(w) <= 3 and not w.isdigit() else w.capitalize() for w in mk.replace("/", " ").replace("-", " ").split())
 
@@ -74,14 +90,26 @@ def save(db, ads, now=None) -> int:
     return n
 
 
+def _rows(cur) -> list:
+    """Rândurile salvate; cutia lipsă se ia din titlu, iar „230 km” devine 230.000 (mașinile salvate înainte de aceste reguli)."""
+    return [ready(r) for r in cur]
+
+
+def ready(r) -> dict:
+    r = dict(r)
+    r["gear"] = r["gear"] or vehicle.gear(r["title"])
+    r["km"] = vehicle.real_km(r["km"], r["year"])
+    return r
+
+
 def pool(db, mk, year, days=30, now=None, back=1) -> list:
     cut = int(now or time.time()) - days * 86400
-    return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE mk=? AND year BETWEEN ? AND ? AND ts>=?", (mk, year - back, year, cut))]
+    return _rows(db.c.execute("SELECT * FROM cars WHERE mk=? AND year BETWEEN ? AND ? AND ts>=?", (mk, year - back, year, cut)))
 
 
 def waiting(db, hours=168, now=None, limit=12000) -> list:
     """Mașini nejudecate încă, din ultimele 7 zile: cu timpul se adună destule la fel ca să le putem compara."""
-    return [dict(r) for r in db.c.execute("SELECT * FROM cars WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit))]
+    return _rows(db.c.execute("SELECT * FROM cars WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit)))
 
 
 def cheap_first(db, ads) -> list:
