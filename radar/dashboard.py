@@ -9,7 +9,7 @@ import statistics
 import time
 from pathlib import Path
 
-from . import ai, capital, catalog, learning, opportunity, reports, survey, topics
+from . import ai, capital, catalog, discover, lab, learning, opportunity, reports, resale, survey, topics
 from .scoring import merge
 from .sources import ICON, REGISTRY, TEMPORARILY_UNAVAILABLE
 
@@ -23,12 +23,20 @@ topic = lambda search, title: topics.TOPICS.get(topics.of(search or "", title or
 
 def _deals(db, now, days=14, limit=400) -> list:
     out = []
-    for r in db.c.execute("""SELECT a.ts, a.search, a.price, a.median, a.conservative, a.profit_net, a.roi, a.confidence, a.n_comparables, a.grade, a.score2, a.alerted, a.reasons, a.evidence, l.title, l.url, l.source, l.location,
+    for r in db.c.execute("""SELECT a.ts, a.search, a.price, a.median, a.conservative, a.profit_net, a.roi, a.confidence, a.n_comparables, a.grade, a.score2, a.alerted, a.reasons, a.evidence, a.extra, l.title, l.url, l.source, l.location,
             (SELECT c.active FROM alert_checks c WHERE c.listing_id=a.listing_id ORDER BY c.ts DESC LIMIT 1) alive, MAX(a.id)
             FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.ts>? AND a.grade IN ('A','B','C','D') GROUP BY a.listing_id ORDER BY a.ts DESC LIMIT ?""", (now - days * DAY, limit)):
         out.append({"ts": r["ts"], "t": r["title"] or "", "u": r["url"], "s": SITE.get(r["source"], r["source"] or "—"), "y": LAND.get(r["source"], "România"), "c": topic(r["search"], r["title"]), "l": (r["location"] or "").split(",")[0], "p": r["price"], "m": r["median"], "r": r["conservative"], "n": r["profit_net"],
-                    "o": r["roi"], "f": r["confidence"], "q": r["n_comparables"], "g": r["grade"], "k": r["score2"], "a": r["alerted"], "v": r["alive"], "x": json.loads(r["reasons"] or "[]")[:6], "e": [[round(e["price"]), e.get("url", "")] for e in json.loads(r["evidence"] or "[]")[:5]]})
+                    "o": r["roi"], "f": r["confidence"], "q": r["n_comparables"], "g": r["grade"], "k": r["score2"], "a": r["alerted"], "v": r["alive"], "x": json.loads(r["reasons"] or "[]")[:6], "e": [[round(e["price"]), e.get("url", "")] for e in json.loads(r["evidence"] or "[]")[:5]], **_outlook(r["extra"])})
     return out
+
+
+def _outlook(extra) -> dict:
+    """Predicția și riscurile unei oferte: {w: câștig dacă merge rău, b: dacă merge bine, d: [zile], h: [șansă în 30 de zile], k2: risc maxim, z: riscurile}."""
+    x = json.loads(extra or "{}")
+    f, s = x.get("f") or {}, x.get("s") or {}
+    return {"w": f.get("rau"), "b": f.get("bun"), "d": f.get("zile"), "h": f.get("sansa"), "ch": f.get("ieftine"), "km": f.get("km"), "rl": max([v[0] or 0 for v in s.values()], default=None) if s else None,
+            "z": [[k, v[0], "; ".join(v[1])] for k, v in s.items()]}
 
 
 def _daily(db, now, days=21) -> dict:
@@ -55,13 +63,34 @@ def _products(db, now, limit=250) -> list:
     hist, out = {}, []
     if not last:
         return []
+    flow = {r[0]: r[1] for r in db.c.execute("SELECT fp, fresh FROM product_flow")}
     for r in db.c.execute("SELECT fp, state, med FROM product_prices WHERE day>=? ORDER BY day", (last - 30,)):
         hist.setdefault((r["fp"], r["state"]), []).append(r["med"])
     for r in db.c.execute("SELECT p.fp, p.state, p.n, p.p25, p.med, x.base FROM product_prices p LEFT JOIN products x ON x.fp=p.fp WHERE p.day>=? GROUP BY p.fp, p.state HAVING p.day=MAX(p.day) ORDER BY p.n DESC LIMIT ?", (last - 2, limit)):
         sp = survey.speed(db, r["fp"], now=now)
         out.append({"t": opportunity.pretty(r["fp"]), "s": r["state"], "m": r["med"], "q": r["p25"], "n": r["n"], "h": hist.get((r["fp"], r["state"]), [])[-30:], "d": catalog.trend(db, r["fp"], r["state"], now=now),
-                    "z": sp.get("days") if sp.get("level") == "produs" else None})
+                    "z": sp.get("days") if sp.get("level") == "produs" else None, "f": resale.quick_price(r["med"]) if r["med"] else None, "w": flow.get(r["fp"])})
     return out
+
+
+def _lab(db, now) -> list:
+    """Strategiile, pe hârtie și pe istoric, cu verdictul scris."""
+    out = []
+    for mode, name in (("hartie", "Pe hârtie"), ("istoric", "Pe istoric")):
+        rows = lab.results(db, mode, now=now)
+        base = next((x for x in rows if x["key"] == "acum"), {})
+        out += [{"m": name, "t": x["name"], "w": x["why"], "n": x["n"], "d": x["done"], "p": x.get("win"), "g": x.get("net"), "b": x.get("bad"), "r": round(x["month"] / base["month"], 1) if x.get("month") and base.get("month") else None, "v": lab.verdict(x, base)} for x in rows if x["n"]]
+    return out
+
+
+def _europe(db, now, days=30) -> list:
+    return [{"t": r["title"], "u": r["url"], "p": r["price"], "m": r["median"], "n": r["profit_net"], "g": r["grade"]} for r in db.c.execute(
+        "SELECT l.title, l.url, a.price, a.median, a.profit_net, a.grade, MAX(a.id) FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.search='Europa' AND a.ts>? GROUP BY a.listing_id ORDER BY a.profit_net DESC LIMIT 20", (now - days * DAY,))]
+
+
+def _finds(db) -> dict:
+    return {"sum": discover.summary(db), "rows": [{"t": r["domain"], "k": r["kind"], "y": discover.COUNTRY.get(r["country"], r["country"]), "s": r["status"], "p": r["score"], "o": r["origin"], "d": r["decision"]} for r in db.c.execute(
+        "SELECT * FROM source_finds WHERE checked>0 ORDER BY score DESC, domain LIMIT 40")]}
 
 
 def _sources(health, now) -> list:
@@ -117,7 +146,9 @@ def collect(db, health: dict, st=None, cfg=None, now=None, demo=False) -> dict:
         "saved": [{"t": w.get("t", ""), "u": w.get("u", ""), "p": w.get("p"), "n": w.get("now"), "r": w.get("r"), "g": bool(w.get("gone"))} for w in reversed(st.get("watchlist") or [])],
         "money": money, "stock": [{"t": x["ce"], "p": x["cumparat"], "c": capital.costs(x), "z": max(0, round((now - x["t_cumparat"]) / DAY)), "e": x.get("estimat")} for x in items if capital.gain(x) is None], "flow": safe("flux", lambda: capital.cash_flow(items, 12), []),
         "sim": safe("simulare", lambda: capital.table(capital.from_db(db, now=now)), {"n": 0, "days": 0, "rows": []}),
-        "ideas": safe("idei", lambda: opportunity.report(db, now=now, limit=8), []), "classes": safe("clase", lambda: [{"g": g, **x} for g, x in sorted(reports.by_class(db, 30, now).items()) if g in "ABCD"], []),
+        "ideas": safe("idei", lambda: opportunity.report(db, now=now, limit=12), []), "lab": safe("laborator", lambda: _lab(db, now), []), "finds": safe("surse noi", lambda: _finds(db), {"sum": "", "rows": []}),
+        "arb": {"zone": safe("zone", lambda: opportunity.regions(db, now)[:15], []), "rep": safe("reparații", lambda: opportunity.repairs(db, now)[:15], []), "ue": safe("europa", lambda: _europe(db, now), [])},
+        "pl": {k: safe("profit pe " + k, lambda k=k: capital.breakdown(items, k), []) for k in ("categorie", "sursa", "tara")}, "acc": safe("estimări", lambda: capital.accuracy(items), {}), "classes": safe("clase", lambda: [{"g": g, **x} for g, x in sorted(reports.by_class(db, 30, now).items()) if g in "ABCD"], []),
         "proposals": safe("propuneri", lambda: [{"t": r["text"], "b": r["basis"]} for r in learning.pending(db)], []), "decisions": safe("hotărâri", lambda: [learning.line(r) for r in learning.history(db, 12)], []),
         "ai": {"on": ai.enabled(cfg), **safe("ai", lambda: ai.summary(db, 30, now), {})}, "sources": safe("sănătate", lambda: _sources(health or {}, now), []), "system": safe("sistem", lambda: _system(db, now), {"last": None, "n24": 0, "err24": 0, "runs": []}), "settings": safe("setări", lambda: _settings(cfg, st), []), "errors": err}
 

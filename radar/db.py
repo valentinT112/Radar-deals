@@ -86,7 +86,7 @@ class DB:
         if "facts" not in {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}:
             self.c.execute("ALTER TABLE listings ADD COLUMN facts TEXT")
         have = {r[1] for r in self.c.execute("PRAGMA table_info(deal_analyses)")}
-        for col, kind in (("grade", "TEXT"), ("score2", "INTEGER"), ("fp", "TEXT")):
+        for col, kind in (("grade", "TEXT"), ("score2", "INTEGER"), ("fp", "TEXT"), ("extra", "TEXT")):
             if col not in have:
                 self.c.execute(f"ALTER TABLE deal_analyses ADD COLUMN {col} {kind}")
         if "costs" not in {r[1] for r in self.c.execute("PRAGMA table_info(purchases)")}:
@@ -398,21 +398,21 @@ class DB:
     def save_analysis(self, listing_id, search, category, price, est, pr, sc, scoring_version, now=None, reasons=None, deal=None, fp="") -> int:
         cur = self.c.execute(
             """INSERT INTO deal_analyses(listing_id, ts, search, category, price, median, conservative, upper, n_comparables,
-               confidence, evidence_type, profit_net, roi, score, scoring_version, passed, reasons, evidence, assumptions, grade, score2, fp)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               confidence, evidence_type, profit_net, roi, score, scoring_version, passed, reasons, evidence, assumptions, grade, score2, fp, extra)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (listing_id, int(now or time.time()), search, category, price, est.median, est.conservative, est.upper, est.used,
              est.confidence, est.evidence_type, pr.profit_net if pr else None, pr.roi if pr else None,
              sc.total if sc else None, scoring_version, int(bool(sc and sc.trece)),
              json.dumps(reasons if reasons is not None else (sc.motive_respins if sc else []), ensure_ascii=False), json.dumps(est.evidence, ensure_ascii=False),
-             json.dumps(pr.ipoteze if pr else {}, ensure_ascii=False), deal.grade if deal else None, deal.score if deal else None, fp or None))
+             json.dumps(pr.ipoteze if pr else {}, ensure_ascii=False), deal.grade if deal else None, deal.score if deal else None, fp or None, json.dumps(deal.extra, ensure_ascii=False) if deal and deal.extra else None))
         return cur.lastrowid
 
     def regrade(self, analysis_id, price, an, deal, fp=""):
         """Calculul final, făcut după ce anunțul a fost citit, înlocuiește estimarea de la prima vedere. deal: None la „sub piață”, care nu are clasă."""
         if analysis_id:
-            self.c.execute("""UPDATE deal_analyses SET price=?, median=?, conservative=?, upper=?, n_comparables=?, confidence=?, profit_net=?, roi=?, grade=?, score2=?, fp=?, reasons=?, evidence=? WHERE id=?""",
+            self.c.execute("""UPDATE deal_analyses SET price=?, median=?, conservative=?, upper=?, n_comparables=?, confidence=?, profit_net=?, roi=?, grade=?, score2=?, fp=?, reasons=?, evidence=?, extra=? WHERE id=?""",
                            (price, an.estimate.median, an.estimate.conservative, an.estimate.upper, an.estimate.used, an.estimate.confidence, an.profit.profit_net, an.profit.roi, deal and deal.grade, deal and deal.score, fp or None,
-                            json.dumps(deal.need if deal and deal.grade not in ("A", "B") else [], ensure_ascii=False), json.dumps(an.estimate.evidence, ensure_ascii=False), analysis_id))
+                            json.dumps(deal.need if deal and deal.grade not in ("A", "B") else [], ensure_ascii=False), json.dumps(an.estimate.evidence, ensure_ascii=False), json.dumps(deal.extra, ensure_ascii=False) if deal and deal.extra else None, analysis_id))
 
     def feedback(self, analysis_id, listing_id, action, reason="", now=None):
         self.c.execute("INSERT INTO deal_feedback VALUES(?,?,?,?,?)",

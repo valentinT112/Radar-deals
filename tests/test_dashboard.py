@@ -9,8 +9,8 @@ from radar.db import DB
 from tests.test_bot_pipeline import CFG, bot  # noqa: F401
 
 NOW = int(time.time())
-SECTIONS = ["ansamblu", "oferte", "piata", "licitatii", "preturi", "salvate", "portofoliu", "profit", "idei", "surse", "sistem", "setari"]
-FILTERS = ["Categorie", "Sursă", "Țară", "Disponibilitate", "Risc", "Profit minim", "Randament minim", "Scor minim", "Preț maxim"]
+SECTIONS = ["ansamblu", "oferte", "piata", "licitatii", "preturi", "arbitraj", "laborator", "salvate", "portofoliu", "profit", "idei", "surse", "sistem", "setari"]
+FILTERS = ["Categorie", "Sursă", "Țară", "Disponibilitate", "Risc", "Profit minim", "Randament minim", "Scor minim", "Capital, cel mult", "Se vinde în cel mult"]
 
 
 def data(html):
@@ -50,6 +50,19 @@ def test_deals_have_what_the_filters_need():
     a = d["https://olx.ro/1"]
     assert (a["g"], a["v"], a["y"], a["s"], a["c"], a["l"], a["n"], a["o"], a["k"]) == ("B", 0, "România", "OLX", "Telefoane și ceasuri", "Pitesti", 200, 20, 70)
     assert d["https://mydealz.de/4"]["y"] == "Germania" and d["https://olx.ro/2"]["x"] == ["neobișnuit de ieftin"] and d["https://olx.ro/2"]["a"] == 0
+
+
+def test_deals_show_scenarios_time_and_the_five_risks():
+    db = DB()
+    deal(db, 1)
+    deal(db, 2)
+    extra = {"s": {"produs": [1, ["nu scrie capacitatea"]], "vânzător": [None, []], "tranzacție": [0, []], "drum": [2, ["predă doar personal, la ~351 km"]], "piață": [0, []]},
+             "f": {"bun": 420, "rau": -60, "zile": [5.1, 9.4], "sansa": [55, 80], "ieftine": 1, "km": 351, "curier": False}}
+    db.c.execute("UPDATE deal_analyses SET extra=? WHERE listing_id='x1'", (json.dumps(extra),))
+    d = {x["u"]: x for x in dashboard.collect(db, {}, now=NOW)["deals"]}
+    a, old = d["https://olx.ro/1"], d["https://olx.ro/2"]
+    assert (a["b"], a["w"], a["d"], a["h"], a["rl"], a["km"]) == (420, -60, [5.1, 9.4], [55, 80], 2, 351) and ["drum", 2, "predă doar personal, la ~351 km"] in a["z"]
+    assert old["b"] is None and old["rl"] is None and old["z"] == []                      # ofertele dinainte de 3.0 rămân vizibile, doar fără predicție
 
 
 def test_money_sections_use_only_what_was_noted(bot):

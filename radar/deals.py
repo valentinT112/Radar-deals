@@ -33,10 +33,16 @@ class Deal:
     risks: list = field(default_factory=list)        # ce poate merge prost
     need: list = field(default_factory=list)         # de ce nu e în clasa de mai sus
     sides: dict = field(default_factory=dict)        # riscul pe cinci părți: {parte: (0–2 sau None când nu știm, [motive])}
+    outlook: dict = field(default_factory=dict)      # predicția de revânzare, pe scurt (resale.pack)
 
     @property
     def label(self) -> str:
         return f"{GRADES[self.grade][0]} {GRADES[self.grade][1]} · clasa {self.grade}"
+
+    @property
+    def extra(self) -> dict:
+        """Ce se păstrează în bază pentru tabloul de bord: riscurile și predicția. La cele respinse, nimic."""
+        return {} if self.grade == "REJECT" else {"s": {k: [lvl, why[:3]] for k, (lvl, why) in self.sides.items()}, "f": self.outlook}
 
     @property
     def sendable(self) -> bool:

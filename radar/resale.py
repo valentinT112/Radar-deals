@@ -202,6 +202,15 @@ def forecast(an, db=None, topic="", trend=None, canal="olx", channels=None, now=
                      Scenario("pesimist", low, w.profit_net, w.roi, d_low)], chance(30, r_real, p["x"]) if p else None, cheaper, len(est.asked), flow(db, fp), p.get("level", ""), p.get("n", 0), trend, stay, topic)
 
 
+def pack(f: Forecast | None, km=None, ships=None) -> dict:
+    """Predicția, cât încape într-un rând din bază: câștigul bun și rău, zilele, șansa, concurența, drumul."""
+    if not f:
+        return {}
+    days = f.scenarios[1].days or ((f.stay, f.stay) if f.stay else None)
+    return {"bun": round(f.scenarios[0].net), "rau": round(f.worst.net), "zile": [round(d, 1) if d < 400 else None for d in days] if days else None, "sansa": [round(100 * x) for x in f.month] if f.month else None,
+            "ieftine": f.cheaper, "km": km, "curier": ships}
+
+
 def text(f: Forecast, fmt) -> list:
     """Două rânduri pentru alertă: cât de ușor se vinde și cât poți câștiga sau pierde."""
     a, b, c = f.scenarios

@@ -3626,6 +3626,7 @@ def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand=
                            road=(x.get("km_to") if x.get("km_to") is not None else geo.distance_km(lst.location), x.get("ships")), cfg=cfg.get("defaults", {}).get("clase"), vehicle=vehicle,
                            score_min=0 if vehicle else rscoring.merge(cfg.get("scor"))["praguri"]["scor_min"], fake=fake, age=price_age(lst, ad), flex=flex)
     an.forecast = resale.forecast(an, DBX, topic, tr, pcfg.get("canal", "olx"), pcfg.get("canale"))
+    an.deal.outlook = resale.pack(an.forecast, x.get("km_to") if x.get("km_to") is not None else geo.distance_km(lst.location), x.get("ships"))
     if an.forecast and an.forecast.rivals == "mare":
         rdeals.note(an.deal, [f"{an.forecast.cheaper} anunțuri la fel, mai ieftine decât ai vinde tu"], "piață")
     return an.deal
