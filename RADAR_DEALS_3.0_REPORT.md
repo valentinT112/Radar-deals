@@ -10,7 +10,7 @@
 - **Recunoașterea a crescut pe titluri nevăzute:** precizie 87,8% (era 80,6% la 2.0), recall 89,7% (era 75,1%). Ținta de 90% la precizie nu e atinsă.
 - **Ofertele alese dispar de trei ori mai des decât anunțurile obișnuite:** 75% în 3–7 zile, față de 23%. Nu dovedește că s-au vândut, dar arată că nu le vede bine doar botul.
 - **Am găsit de ce se pierdeau oferte:** un anunț se judeca o singură dată, la prima vedere, când în memorie erau prea puține la fel. În memoria de azi erau 27 de vehicule și cel puțin 12 produse încă active și bune, netrimise niciodată. Acum se compară din nou, vehiculele la opt ore, produsele o dată pe zi.
-- **Ce nu a ieșit:** magazinele second-hand găsite automat nu au prețuri bune de revânzare, iar arbitrajul cu Europa tot nu dă profit. Scriu asta ca să nu le mai căutăm degeaba.
+- **Ce nu a ieșit:** magazinele second-hand găsite automat nu au prețuri bune de revânzare, arbitrajul cu Europa tot nu dă profit, iar între orașele din țară prețurile diferă cu 0–3%, mai puțin decât transportul. Scriu asta ca să nu le mai căutăm degeaba.
 
 ## Fazele
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | 1. Audit | 11 greșeli găsite în cod, toate reparate | drumul era greșit la 22% din mașini și 43% din motociclete |
 | 2. Product Intelligence | nume lipite, coduri de bare, familii noi, trei runde de greșeli reale | 87,8% / 89,7% pe 218 titluri nevăzute; zero perechi greșite din 48 |
-| 3. Market Price | șapte prețuri, istoricul refăcut, tendințe doar peste zgomot | din 85 de „mișcări” de preț au rămas 2 reale |
+| 3. Market Price | șapte prețuri, istoricul refăcut, tendințe doar peste zgomot, garanția scoasă din preț la telefoane (+10% la cele de la amanet) | din 85 de „mișcări” de preț au rămas 2 reale |
 | 4. Resale Predictor | șansă, zile, concurență, trei scenarii cu câștig net | vezi mai sus; calibrarea se reface zilnic pe verificări noi |
 | 5. Marketplace Discovery | caută singur surse, citește termenii în 8 limbi, compară prețurile cu OLX, propune | 97 de site-uri verificate: 16 se pot citi, 0 cu câștig acum |
 | 6. Arbitraj | România → UE, costul timpului, diferențe între orașe cu linkuri | 840 de oferte europene, 0 profitabile în ambele sensuri |

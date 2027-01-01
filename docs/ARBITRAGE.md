@@ -52,3 +52,15 @@ Asta nu e consultanță fiscală; întreabă un contabil înainte să crești.
 - **Costul timpului:** `/aduc` și `/trimit` socotesc 1% pe lună pentru banii blocați, pe durata măsurată a categoriei. Depozitarea e zero cât ții marfa acasă.
 - **Între orașe** (`opportunity.regional`): unde se cere mai puțin, unde se cere mai mult, câți km sunt până acolo și linkurile celor mai ieftine.
 
+## Între orașe din România (măsurat la 1 ianuarie 2027)
+
+Pe 10.707 anunțuri cu produse folosite, comparate fiecare cu prețul obișnuit al aceluiași produs în toată țara:
+
+| Zona | Față de restul țării |
+|---|---|
+| București și Ilfov, Argeș, Constanța, Brașov, Ploiești, Arad, Sibiu, Suceava | 0% |
+| Oradea, Timiș, Cluj | +2–3% |
+| Târgu Mureș | +6% (±2) |
+| Iași, Galați, Buzău, Râmnicu Vâlcea, Bacău | −2–3% |
+
+**Concluzia:** pe OLX prețul e național. Diferențele sunt mai mici decât transportul, deci nu există un arbitraj între orașe ca regulă, doar anunțuri ieftine, oriunde ar fi ele. De aceea `/oportunitati` cere acum dovezi mult mai tari înainte să propună un oraș. Pentru Argeș, prețul pieței folosit de bot e cel bun: 0% (±1,6).
