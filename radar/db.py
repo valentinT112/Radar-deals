@@ -269,15 +269,24 @@ class DB:
                         "state": r["condition"] or "", "seen": r["last_seen"], "facts": r["facts"] or ""})
         return out
 
-    def to_look_again(self, skip_searches=(), fresh_h=30, every_h=48, min_price=150, limit=400, now=None):
-        """Anunțuri OLX încă văzute recent, nealertate, neevaluate în ultimele `every_h` ore; întâi cele niciodată reevaluate."""
+    def to_look_again(self, skip_searches=(), fresh_h=30, every_h=48, min_price=150, limit=400, now=None, older=0, part=(0, 1)):
+        """Anunțuri OLX văzute în ultimele `fresh_h` ore, nealertate, neevaluate în ultimele `every_h` ore; întâi cele niciodată reevaluate.
+        older: doar cele nevăzute de atâtea ore (poate mai sunt active, nu știm); part: (a câta felie, din câte)."""
         now = int(now or time.time())
         marks = ",".join("?" * len(skip_searches))
         return [dict(r) for r in self.c.execute(
             f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state, l.facts FROM listings l LEFT JOIN looks k ON k.id=l.id
-                WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
+                WHERE l.source='olx.ro' AND l.last_seen>=? AND l.last_seen<=? AND COALESCE(l.active, 1)=1 AND l.rowid % ? = ? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
                 {f'AND l.search NOT IN ({marks})' if skip_searches else ''} {PRODUCTS} AND COALESCE(l.condition,'')<>'defect' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
-            (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
+            (now - fresh_h * 3600, now - older * 3600 if older else now + 3600, part[1], part[0], min_price, now - every_h * 3600, *skip_searches, limit))]
+
+    def vanished(self, url):
+        """Anunțul nu mai există: nu-l mai judecăm și nu-i mai deschidem pagina."""
+        self.c.execute("UPDATE listings SET active=0 WHERE url=?", (url,))
+
+    def set_aside(self, listing_id, days=21, now=None):
+        """Oprit după citirea anunțului (ecran ars, blocat, altă variantă): nu-l recitim la fiecare două zile. Un preț mai mic sau o schimbare de reguli îl aduc înapoi."""
+        self.looked([listing_id], int(now or time.time()) + days * 86400)
 
     def almost(self, n=5, days=7, every_h=20, most=0.15, now=None, skip=()) -> list:
         """Anunțuri bune, dar cu puțin prea scumpe: dacă vânzătorul mai lasă cel mult `most` din preț, trec pragurile. Cele mai apropiate de prag întâi.

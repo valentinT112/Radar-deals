@@ -81,7 +81,7 @@ from radar import unpir
 from radar import variant
 from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
-from radar.models import minutes_since, normalize, polish
+from radar.models import ago, minutes_since, normalize, polish
 from radar.sources import Health, by_host
 from radar import quality as rquality
 
@@ -2883,13 +2883,12 @@ def listing_state(url):
         r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "ro-RO,ro;q=0.9"}, timeout=30)
     except requests.RequestException:
         return None
-    if r.status_code in (404, 410):
+    site = site_of(url)
+    if r.status_code in (404, 410) or r.status_code == 200 and site and not AD_LINK[site].search(r.url):
+        DBX and DBX.vanished(url)
         return 0
     if r.status_code != 200:
         return None
-    site = site_of(url)
-    if site and not AD_LINK[site].search(r.url):
-        return 0
     # OLX pune oferta în JSON-LD; Autovit ține anunțul în __NEXT_DATA__. Până la 3.0, orice mașină activă de pe Autovit ieșea „nu știm”
     if not (re.search(r'"@type"\s*:\s*"(?:Offer|AggregateOffer)"', r.text) or site == "autovit.ro" and carcheck.parse_autovit(r.text)):
         return None
@@ -3175,10 +3174,10 @@ def segment(cfg, mk, year, fuel_, hp, budget):
     return True
 
 
-def turn(st, key) -> int:
+def turn(st, key, parts=0) -> int:
     """A câta felie din memorie vine la rând: la 24 de felii, fiecare vehicul se judecă din nou cam o dată la opt ore."""
     box = st.setdefault("felii", {})
-    box[key] = (box.get(key, -1) + 1) % wide.PARTS
+    box[key] = (box.get(key, -1) + 1) % (parts or wide.PARTS)
     return box[key]
 
 
@@ -3887,18 +3886,26 @@ def follow_step(cfg, st, n=5) -> int:
         price = page_price(x["url"], r.text) if r.status_code == 200 and not gone else None
         if gone or price:
             DBX.c.execute("INSERT OR REPLACE INTO follow VALUES(?,?,?)", (x["id"], int(time.time()), int(gone)))
+        if gone:
+            DBX.vanished(x["url"])
         fell += price_fell(x["url"], price)
     if rows:
         log(f"Aproape de prag: {len(rows)} anunțuri recitite, {fell} cu preț scăzut.")
     return fell
 
 
+OLD_PARTS = 72                               # anunțurile mai vechi de o zi: cam o trecere pe zi prin toate
+
+
 def second_look(cfg, st, limit=2000):
-    """Anunțuri deja văzute, pe care nu le puteam evalua la prima vedere: le reluăm cu istoricul de acum, fără cereri în plus către OLX."""
+    """Anunțuri deja văzute, pe care nu le puteam evalua la prima vedere: le reluăm cu istoricul de acum, fără cereri în plus către OLX.
+    Întâi cele văzute în ultimele 30 de ore, apoi o felie din cele mai vechi. Măsurat pe 1 ianuarie 2027: din 261 de anunțuri vechi care treceau pragurile abia acum,
+    trei sferturi dispăruseră, dar 12 din primele 140 erau încă active și bune."""
     if not DBX or st["settings"].get("pauza"):
         return []
     auto = {(x.get("name") or x.get("q")): x for x in cfg.get("autopilot", [])}
-    out, rows = [], DBX.to_look_again(vehicle_searches(cfg), limit=limit)
+    out, skip = [], vehicle_searches(cfg)
+    rows = DBX.to_look_again(skip, limit=limit) + DBX.to_look_again(skip, fresh_h=14 * 24, every_h=20, older=30, part=(turn(st, "produse", OLD_PARTS), OLD_PARTS), limit=limit)
     for x in rows:
         pulse(st)
         s = auto.get(x["search"], {})
@@ -3919,9 +3926,8 @@ def second_look(cfg, st, limit=2000):
         if tier is None:
             continue
         aid = DBX.save_analysis(lst.id, x["search"], x["search"], lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"], deal=d, fp=idt.fingerprint)
-        h = max(1, round((time.time() - x["first_seen"]) / 3600))
         old = DBX.c.execute("SELECT MAX(s.price) FROM listing_snapshots s JOIN follow f ON f.id=s.listing_id WHERE s.listing_id=?", (x["id"],)).fetchone()[0] or 0
-        note = f"📉 Îl urmăream: vânzătorul a lăsat prețul de la {fmt(old)} la {fmt(x['price'])} lei." if old > 1.01 * x["price"] else f"🔁 Anunț mai vechi (văzut acum {h} h), evaluat acum cu mai multe date."
+        note = f"📉 Îl urmăream: vânzătorul a lăsat prețul de la {fmt(old)} la {fmt(x['price'])} lei." if old > 1.01 * x["price"] else f"🔁 Anunț mai vechi (văzut prima dată {ago(max(60, round((time.time() - x['first_seen']) / 60)))}), evaluat acum cu mai multe date."
         out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=note))
     DBX.looked([x["id"] for x in rows])
     return sorted(out, key=lambda q: -q[0])[:60]                # câte pleacă hotărăște limita pe oră; restul așteaptă la rând
@@ -3967,6 +3973,7 @@ def check_before_send(meta):
     except requests.RequestException:
         return True, "ℹ️ Nu am putut deschide anunțul ca să-i citesc descrierea."
     if r.status_code in (404, 410) or (r.status_code == 200 and not AD_LINK[site_of(url)].search(r.url)):
+        DBX and DBX.vanished(url)
         return False, "scos"
     if r.status_code != 200:
         return True, "ℹ️ Nu am putut deschide anunțul ca să-i citesc descrierea."
@@ -4045,6 +4052,8 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
             ok, extra, text, meta = final_deal(st, cfg, meta, text, extra)
         if not ok:
             ctx["dropped"][extra] += 1
+            if DBX and extra != "scos" and not meta.get("v") == "reparat":
+                DBX.set_aside(meta["l"])
             continue
         if meta.get("note") and meta["note"] not in text:       # calculul s-a refăcut după citire; de unde vine oferta rămâne scris
             text = meta["note"] + "\n\n" + text

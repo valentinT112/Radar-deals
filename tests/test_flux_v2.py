@@ -329,3 +329,39 @@ def test_an_alerted_offer_that_gets_cheaper_is_mentioned_once(bot, monkeypatch):
     db.feedback(1, lst.id, "false", "fals")
     scanner.check_alerted(st)
     assert len(said) == 1                                                               # marcată ca falsă: nu mai spunem nimic
+
+
+def test_older_ads_are_judged_again_once_there_is_something_to_compare(bot, monkeypatch):
+    """Un anunț de acum trei zile, respins fiindcă atunci nu aveam cu ce-l compara. Înainte ieșea din memorie după 30 de ore."""
+    st, ads, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    monkeypatch.setattr(scanner, "OLD_PARTS", 1)
+    put = lambda k, price, days: db.upsert_listing(normalize({"url": f"https://www.olx.ro/d/oferta/v-IDv{k}.html", "title": "iPhone 14 128GB" + " alb" * (k % 2), "price": price, "location": "", "state": "folosit"}, "Telefoane"), now=now - int(days * 86400))
+    put(0, 800, 3)
+    assert scanner.second_look(CFG, st) == []
+    db.c.execute("UPDATE looks SET ts=ts-90000")
+    for k, p in enumerate((1650, 1680, 1700, 1700, 1710, 1720, 1730, 1740, 1750, 1760), 1):
+        put(k, p, 1)
+    out = scanner.second_look(CFG, st)
+    assert [x[3]["p"] for x in out] == [800] and "🔁 Anunț mai vechi (văzut prima dată acum 3 zile)" in out[0][2]
+    lid, url = out[0][3]["l"], out[0][3]["u"]
+    db.c.execute("UPDATE looks SET ts=ts-400000")
+    assert len(scanner.second_look(CFG, st)) == 1                                       # netrimis încă: se întoarce
+    db.set_aside(lid)
+    assert scanner.second_look(CFG, st) == []                                           # oprit la citire („ecran ars”): nu-i mai deschidem pagina
+    assert scanner.price_fell(url, 700) and len(scanner.second_look(CFG, st)) == 1      # cu un preț mai mic, da
+    db.c.execute("DELETE FROM looks")
+    db.vanished(url)
+    assert scanner.second_look(CFG, st) == []                                           # a dispărut
+
+
+def test_a_stopped_offer_is_set_aside_and_a_gone_one_forgotten(bot, monkeypatch):
+    st, ads, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    a, b = almost(db, "a", 1100, now), almost(db, "b", 1100, now)
+    why = {a.url: "ecran ars", b.url: "scos"}
+    monkeypatch.setattr(scanner, "check_before_send", lambda m: (False, why[m["u"]]))
+    ctx = {"per": {}, "sent": 0, "near": {}, "dropped": scanner.Counter(), "keys": set()}
+    scanner.dispatch(st, CFG, [(900, "Telefoane", "t", {"n": "Telefoane", "l": x.id, "t": x.title + x.id, "p": 1100, "u": x.url, "v": "", "g": "B", "a": 1}) for x in (a, b)], ctx, final=True)
+    assert ctx["dropped"] == {"ecran ars": 1, "scos": 1}
+    assert db.c.execute("SELECT ts FROM looks WHERE id=?", (a.id,)).fetchone()[0] > now + 20 * 86400 and not db.c.execute("SELECT 1 FROM looks WHERE id=?", (b.id,)).fetchone()
