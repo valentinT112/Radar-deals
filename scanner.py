@@ -1467,7 +1467,7 @@ def compar_text(cfg, q):
 
 
 def pret_text(st, cfg, q):
-    q = clean_query(q)
+    q = clean_query(catalog.by_ean(DBX, q) if DBX and catalog.by_ean(DBX, q) else q)
     if len(q) < 3:
         return "Scrie produsul, de ex: /pret bormasina bosch gsr 18v"
     med, n = estimate_price(st, cfg, q)
@@ -1569,6 +1569,8 @@ def palet_text(st, cfg, text):
                 "Sau atașează fișierul (CSV/TXT) cu legenda „/palet 5200”. Verific primele 40 de produse.")
     rows, unknown, total = [], [], 0
     for q, qty, orig in items[:40]:
+        if DBX and (named := catalog.by_ean(DBX, orig)):       # listele de lot au adesea doar coduri de bare
+            q, orig = clean_query(named), f"{named[:60]} ({orig[:20]})"
         med, n = estimate_price(st, cfg, q)
         if med:
             rows.append((med * qty, qty, orig, med))

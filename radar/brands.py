@@ -47,6 +47,14 @@ LINES = {
 LINES["razer"] = set("deathadder blackshark huntsman viper basilisk kraken barracuda naga orochi cynosa ornata seiren blackwidow kishi wolverine leviathan nommo hammerhead kiyo tartarus iskur enki cobra blade".split())
 LINES["orbea"] = set("laufey occam alma onna rise wild oiz rallon orca avant terra gain kemen diem carpe urrun keram denna".split())
 LINES["cube"] = set("reaction stereo nuroad agree attain nulane litening aim analog attention acid access kathmandu touring ams two15 one44 aerium numove supreme elly".split())
+# biciclete cunoscute după nume, fără număr; versiunea (Sport, Comp, Expert) și anul rămân de lămurit dacă nu scriu
+BY_NAME = {"specialized": "rockhopper stumpjumper epic chisel tarmac roubaix allez diverge sirrus levo vado como kenevo enduro status aethos crux hardrock demo camber venge", "trek": "marlin roscoe fuel slash procaliber domane emonda madone checkpoint supercaliber xcaliber rail powerfly verve",
+           "scott": "spark scale aspect genius addict foil speedster contessa patron strike ransom", "canyon": "neuron spectral aeroad endurace ultimate grail grizl torque strive lux exceed roadlite precede sender", "giant": "trance reign talon anthem defy tcr propel revolt contend escape fathom stance",
+           "merida": "reacto scultura silex expresso matts ninety", "cannondale": "synapse supersix topstone trail scalpel habit moterra quick superv jekyll bad", "ghost": "kato lector riot nirvana", "ktm": "macina scarp chicago lycan"}
+for _b, _w in BY_NAME.items():
+    LINES[_b] = LINES.get(_b, set()) | set(_w.split())
+LINES["logitech"] = {"superlight"}
+TRIMS = {"sport", "comp", "expert", "pro", "elite", "sworks", "limited", "ltd", "base", "carbon", "race", "sl", "slx", "exc", "team", "advanced", "evo", "fsr", "alloy", "ex"}
 LINE_WORDS = {"quest", "ring", "ender", "era", "studio", "solo", "play", "move", "roam", "pace", "vantage", "mantis", "wolf"}
 WORDS_OF = {}
 for _w, _b in MORE.items():

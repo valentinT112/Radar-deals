@@ -55,7 +55,7 @@ NOISE = [re.compile(rx) for rx in (
     r"\bgarant\w*\s*(?:pana\s)?(?:in|la|din)?\s*20\d\d\b",
     r"\b(?:1\s*an|\d{1,3}\s*(?:ani|luni|luna|zile|saptamani|ore|minute|min))\b",
     r"\b(?:ian(?:uarie)?|feb(?:ruarie)?|mar(?:tie)?|apr(?:ilie)?|mai|iun(?:ie)?|iul(?:ie)?|aug(?:ust)?|sept?(?:embrie)?|oct(?:ombrie)?|noi(?:embrie)?|nov|dec(?:embrie)?)\.?\s*20\d\d\b",
-    r"\b(?:bater\w*|acumulator\w*|bat|bh|sanatat\w*(?: a)?(?: bater\w*)?|viata bater\w*|battery(?: health)?|capacitate)\s*[:\-=]?\s*(?:de\s|la\s|cu\s|health\s|peste\s)*\d{2,3}\s*%",
+    r"\b(?:bater\w*|acumulator\w*|bat|bh|sanatat\w*(?: a)?(?: bater\w*)?|viata bater\w*|battery(?: health)?|capacitate)\.?(?:\s*original\w*)?\s*[:\-=]?\s*(?:de\s|la\s|cu\s|health\s|peste\s)*\d{2,3}\s*%",
     r"\b(?:bater\w*\s)?\d{2,3}\s*la\s*suta\b(?:\sbater\w*)?", r"\b\d{2,3}\s*%\s*(?:bater\w*|acumulator\w*|sanatat\w*|battery|bat\b)?(?:\s*bater\w*)?",
     r"\b\d{1,5}\s*(?:cicluri|cilcluri|ciclu|cycles|incarcari|incarcare|cadre|shutter|declansari)\b(?:\s*(?:de\s)?(?:incarcare|bater\w*))?",
     r"\b(?:doar|numai|cu)?\s*\d{1,3}(?:[.,]\d{3})*\s*(?:km|kilometri)\b",
@@ -81,6 +81,7 @@ SPECS = [re.compile(rx) for rx in (
     r"\b\d\s?/\s?\d\s?(?:inch\w*|\")?(?=\s|$)", r"\b\d{1,3}\s?-\s?\d{1,3}\s?(?:kg|cm|ani|luni|persoane)\b", r"\b(?:amd\s)?expo\b|\b(?:intel\s)?xmp\b", r"\bli\s?-?\s?ion\b", r"\s-\s?[a-z]\d?\s?-\s*$",
     r"\b(?:qualcomm\s)?snapdragon\b(?:\s?\d{1,3}\+?(?!\s?(?:gb|tb)))?(?:\s(?:elite|extreme|plus|gen\s?\d|s))*", r"\b(?:mediatek\s)?(?:dimensity|helio|exynos)\s?[a-z]?\d{2,4}\b", r"\btensor\s?g\d\b", r"\b\d{2,4}\s?(?:de\s)?(?:zone|niti)\b",
     r"\bnon-?stop\b", r"\btop\s?\d+\b", r"\b3\s?-?d\b", r"\bsds\s?-?\s?(?:max|plus|quick)?\b", r"\b\d{1,3}(?:[.,]\d+)?\s?j\b", r"\b(?:clasa|clasa energetica)\s?[a-g]\b\+*", r"\bnr\.?\s?\d\b", r"\beuro\s?[3-6]\+?(?!\d)", r"\bblu-?ray\b", r"\bgta\s?(?:vi|v|iv|[456])\b", r"\b(?:fc|fifa|ea fc)\s?'?2\d\b",
+    r"\b\d{2,3}\s?x\s?\d{2,3}(?:\s?x\s?\d{2,3})?\s?(?:cm|mm)\b", r"\b2[679]er\b", r"\b\d{1,3}\s?cai\b", r"\b\d{3,4}\s?wat[ti]i?\b",
     r"\bgoogle\s?(?:tv|play|assistant|asistent|cast)\b", r"\bblack friday\b", r"\bwake? ?up\b", r"\b\d+\s?-?\s?core\b", r"\b\d+\s?(?:nuclee|threads|fire)\b")]
 
 INCH = re.compile(r"\b(\d{1,2}(?:[.,]\d{1,2})?)\s?(?:\"|''|-?\s?inch\w*\b|-?\s?inci\w*\b|-?\s?toli\b|-?\s?tol\b)")
@@ -102,7 +103,7 @@ SMALL_G = re.compile(r"\b(16|32|64|128|256|512)\s?g\b")
 WORD_MEM = re.compile(r"\b(?:memorie|memoria|stocare|mem\.?|rom|capacitate|storage)\s*(?:interna|de|:|-|=|\s)*\s*(16|32|64|128|256|512|1024|1|2)\s?(gb|tb|g|t)?\b(?!\s?(?:mp|mah|%))")
 
 # ---------- 5. forme lipite sau prescurtate ----------
-TYPOS = {"classic": "clasic cassic clasik classik", "watch": "wach wacth whatch wath", "samsung": "samsumg samsug samung samsun samsungs sasmung sansung samsong", "kingston": "kingstone kinston", "logitech": "loghitech logitec", "acer": "accer", "wacom": "wacome vacom", "aqirys": "aqiris akirys", "technics": "tehnics thechnics technichs", "iphone": "iph ipfone ihone iphoone iphine iphon ihpone iphne iphonne aifon ipone iphome iphoe iohone", "asus": "assus asuss", "laptop": "laprop leptop lapop laptob", "nintendo": "nitendo nintedo nintindo ninetendo",
+TYPOS = {"classic": "clasic cassic clasik classik", "series": "seris seres seriess", "watch": "wach wacth whatch wath", "samsung": "samsumg samsug samung samsun samsungs sasmung sansung samsong", "kingston": "kingstone kinston", "logitech": "loghitech logitec", "acer": "accer", "wacom": "wacome vacom", "aqirys": "aqiris akirys", "technics": "tehnics thechnics technichs", "iphone": "iiphone iph ipfone ihone iphoone iphine iphon ihpone iphne iphonne aifon ipone iphome iphoe iohone", "asus": "assus asuss", "laptop": "laprop leptop lapop laptob", "nintendo": "nitendo nintedo nintindo ninetendo",
          "macbook": "mackbook macbok macboock", "huawei": "huawey huwawei huawai hwawei", "xiaomi": "xiomi xaomi xiami xiaomy", "google": "gogole goole", "dyson": "dayson dysson daison", "bosch": "boch bosh bosch", "makita": "makitta maikta",
          "milwaukee": "millwaukee milwakkee milwauke milwuakee milwauke milwaukke", "cannondale": "canondale", "specialized": "speciallized specilized spezialized", "playstation": "playstacion plastation pleistation platstation", "xbox": "xboks", "lenovo": "lenvo lenova",
          "motorola": "motorolla", "husqvarna": "husquarna husqwarna husqvarma husvarna", "stihl": "sthil stil still", "karcher": "kercher karher", "delonghi": "delongi dilonghi", "thermomix": "termomix", "ryzen": "rysen rizen ryzan razen", "galaxy": "galaxi galazy"}
@@ -113,6 +114,13 @@ VAR_TAIL = r"pro|promax|max|plus|ultra|mini|lite|fe|neo|se|xl|slim|air|classic|t
 BARE_GPU = (r"^(?=.*\b(?:gaming|legion|rog|tuf|victus|omen|nitro|predator|helios|alienware|aorus|loq|katana|strix|zephyrus)\b)(?!.*\b(?:rtx|gtx|geforce|optiplex|latitude|precision|vostro|thinkcentre|celeron|pentium)\b)"
             r"(.*?)(?<![\d.,-])\b(20[678]0|30[5678]0|40[5678]0|4090|50[5678]0|5090)(?=\s?(?:ti|super)\b|\b)(?!\s?(?:gb|lei|ron|mah|mhz|hz|rpm|x\s?\d))")
 SPLITS = [(re.compile(rx), rep) for rx, rep in (
+    (r"\b(iphone|ipad|playstation|redmi|airpods|macbook|gopro)(?=\d)", r"\1 "), (r"\bgalaxy(?=[saz]\d|note|watch|tab|buds)", "galaxy "),                # „iPhone15Plus”, „GalaxyS23”
+    (r"\b((?:[1-9]0[5-9]0|16[56]0)(?:\s?(?:ti|super|xt|xtx))*)\s+gigabyte\b", r"\1 , gigabyte"),                                              # „RTX 3070 Gigabyte”: producătorul, nu 3.070 GB
+    (r"(?<!hard )\bdisk\b", "disc"), (r"\bipad\s?\(?\s?a\s16\b\)?", "ipad a16"), (r"\b(?:phenix|feniks|fennix)\b", "fenix"),
+    (r"\bfenix\s?([5-9])\s?x\b", r"fenix\1x"), (r"\bfenix\s?e\b", "fenixe"), (r"\binstinct\s?e\b", "instincte"), (r"\bedge\s?explore(?:\s?(2))?\b(?!\s?\d)", lambda m: "edgeexplore" + (m[1] or "1")),
+    (r"\bxperia\s?(1|5|10|pro-?i)\s?(?:(?:mark|mk)\s?)?(ii|iii|iv|v|vi|vii|viii)?\b", lambda m: "xperia" + m[1].replace("-", "") + (f" mark {ROMAN[m[2]]}" if m[2] else "")),
+    (r"\b(samsung|galaxy)\s(?:z\s)?([3-9])\s(flip|fold)\b", r"\1 z \3 \2"), (r"\bult\s?(tower|field)\s?(\d{1,2})\b", r"ult\1\2"), (r"\bdyson\sgen\s?5(?:\s?detect)?\b", "dyson gen5detect"), (r"\b(?:dji\s)?osmo\s?nano\b", "dji osmonano"),
+    (r"\bnespresso(?=\s(?:by\s|de\s?la\s)?de['` ]?\s?longhi\b)", " "),
     (BARE_GPU, r"\1rtx \2"),
     (r"\b(?:mult |mai |net )*(?:mai )?(?:bun\w*|tare|ieftin\w*|puternic\w*) (?:ca|decat) .*$", " "), (r"\b(?:echivalent\w*|similar\w*|alternativa|asemanator\w*) (?:cu|la|pt|pentru) .*$", " "),                     # „mai bun ca un Kukirin G2”
     (r"\btab a ?(7|8|10)[.,]([0-9])\b", r"taba\1x\2"), (r"\btab a ?\(?(10)[.,](1|5)\)?\b", r"taba\1x\2"),       # Tab A 8.0 (2015–2019) ≠ Tab A8 (2021)
@@ -181,6 +189,9 @@ DISK = re.compile(r"\b(?:ssd|hdd|nvme|hard|stocare)\W{0,3}(?:de\s|m2\s)?(\d{1,4}
 val = lambda x: float(x[:-2]) * (1024 if x.endswith("tb") else 1)
 
 
+MODEL_BEFORE = re.compile(r"\b(?:iphone|redmi|xiaomi|note|pixel|honor|oneplus|ipad|magic) $")      # „iPhone 12 / 128 GB”: 12 e modelul, nu memoria RAM
+
+
 def _memory(s: str, out: Title) -> str:
     """Scoate din text memoria și o împarte în RAM și stocare."""
     def ram(m):
@@ -198,14 +209,14 @@ def _memory(s: str, out: Title) -> str:
         return " "
     pc = bool(PC_LIKE.search(s))
     s = re.sub(r"\b(\d{1,2})\s?(?:gb)?\s?\+\s?(\d{1,2})\s?gb?\b(?:\s?ram)?", lambda m: (out.ram.add(f"{int(m[1])}gb"), " ")[1] if int(m[1]) <= 24 and int(m[2]) <= 24 and not pc else m[0], s)      # „6+6 GB”: RAM extins
-    if re.search(r"\b(?:ssd|nvme)\b", s):
+    if re.search(r"\b(?:ssd|nvme)\b", s) and "macbook" not in s:      # la un MacBook, M2 e cipul
         s = re.sub(r"\bm\.?\s?2\b(?:\s?22(?:30|42|80)\b)?", " ", s)
     if pc:
         s = DISK.sub(disk, VRAM.sub(r"\1", s))
     for rx in (RAM_DDR, RAM_LAST, RAM_FIRST):
         s = rx.sub(ram, s)
     if not out.ram:
-        s = PAIR.sub(lambda m: (out.ram.add(f"{int(m[1])}gb"), out.storage.add(_gb(m[2], m[3] or "")), " ")[2] if _pair_ok(m) and (pc or int(m[1]) <= 24) else m[0], s)      # „128/256 GB” la un telefon: două capacități, nu RAM
+        s = PAIR.sub(lambda m: (out.ram.add(f"{int(m[1])}gb"), out.storage.add(_gb(m[2], m[3] or "")), " ")[2] if _pair_ok(m) and (pc or int(m[1]) <= 24) and not MODEL_BEFORE.search(m.string[:m.start()]) else m[0], s)      # „128/256 GB” la un telefon: două capacități, nu RAM
         s = RPAIR.sub(lambda m: (out.storage.add(_gb(m[1], m[2] or "")), out.ram.add(f"{int(m[3])}gb"), " ")[2] if (m[2] or m[1] not in ("1", "2")) else m[0], s)
     found = []
     s = STORE.sub(lambda m: (found.append(_gb(m[1], m[2])), " ")[1], s)
@@ -255,14 +266,14 @@ def _split_plus(s: str) -> tuple[str, str]:
 
 
 def clean(title: str) -> Title:
-    out, s = Title(), fold(title)
+    out, s = Title(), fold(title).replace("_", " ")
     for rx in CODES if "lego" not in s else CODES[:2]:       # la LEGO, numărul din paranteză e chiar setul
         s = rx.sub(" ", s)
     s = SHOP_HEAD.sub("", s)
     s = _amanet(s)
     if (m := TRADE.search(s)) and re.search(r"\d|[a-z]{4}", s[:m.start()]):
         s = s[:m.start()]
-    if b := re.search(r"\b(?:bater\w*|acumulator\w*|bat|bh|sanatat\w*(?: bater\w*)?)\W{0,3}(?:de\s|la\s)?(\d{2,3})\s?%|\b(\d{2,3})\s?%\W{0,2}(?:bater\w*|acumulator\w*|sanatat\w*)", s):
+    if b := re.search(r"\b(?:bater\w*|acumulator\w*|bat|bh|sanatat\w*(?: bater\w*)?)(?: original\w*)?\W{0,3}(?:de\s|la\s)?(\d{2,3})\s?%|\b(\d{2,3})\s?%\W{0,2}(?:bater\w*|acumulator\w*|sanatat\w*)", s):
         out.battery = int(b[1] or b[2])
     s = SE_VERB.sub(" ", s)
     s = re.sub(r"[a-z]+", lambda m: TYPOS.get(m[0], m[0]), s)

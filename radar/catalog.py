@@ -5,6 +5,7 @@
   și după ce anunțurile lui au ieșit din baza de lucru."""
 from __future__ import annotations
 
+import re
 import statistics
 import time
 
@@ -64,6 +65,23 @@ class Index:
             if len(out) >= limit:
                 break
         return out
+
+
+EAN = re.compile(r"(?<!\d)(\d{13}|\d{12}|\d{8})(?!\d)")
+
+
+def valid_ean(code: str) -> bool:
+    """Cifra de control a codului de bare (EAN-8, UPC-12, EAN-13): un număr de telefon nu trece."""
+    d = [int(c) for c in reversed(code)]
+    return len(code) in (8, 12, 13) and (sum(d[1::2]) * 3 + sum(d[2::2]) + d[0]) % 10 == 0
+
+
+def by_ean(db, text: str) -> str:
+    """Numele produsului cu codul de bare din text, din magazinele citite; gol dacă nu e niciun cod sau nu îl știm. Listele de lot au adesea doar coduri."""
+    for m in EAN.finditer(text or ""):
+        if valid_ean(m[1]) and (r := db.c.execute("SELECT title FROM shop_products WHERE ean IN (?, ?) ORDER BY last_day DESC LIMIT 1", (m[1], m[1].lstrip("0"))).fetchone()):
+            return r[0]
+    return ""
 
 
 def day(now=None) -> int:
