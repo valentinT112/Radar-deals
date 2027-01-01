@@ -3118,10 +3118,18 @@ def compare_block(lst, an):
     return compare.block(compare.state_of(lst.title, (lst.extra or {}).get("state", "")) or "folosit", lst.price, mk, fmt, lst.url)
 
 
+def cheaper(ad) -> bool:
+    """Un anunț văzut deja, reapărut în listă cu un preț mai mic: vânzătorul îl „reactualizează” odată cu scăderea. Îl săream, fiindcă linkul era cunoscut."""
+    for table, col in (("cars", "price"), ("motos", "price"), ("listings", "last_price")) if DBX else ():
+        if (r := DBX.c.execute(f"SELECT {col} FROM {table} WHERE url=?", (ad["url"],)).fetchone()) and r[0]:
+            return ad["price"] <= 0.97 * r[0]
+    return False
+
+
 def new_pages(st, name, urls_of, cfg, max_pages, stop=0.25):
-    """Citește de la cele mai noi anunțuri în jos, până dă de unele deja văzute. Întoarce doar anunțurile noi."""
+    """Citește de la cele mai noi anunțuri în jos, până dă de unele deja văzute. Întoarce anunțurile noi și pe cele ieftinite între timp."""
     seen = st.setdefault("wide_seen", {}).setdefault(name, [])
-    known, out = set(seen), []
+    known, out, got = set(seen), [], set()
     for p in range(1, max_pages + 1):
         url = urls_of(p)
         if not allowed_by_robots(url):
@@ -3131,14 +3139,15 @@ def new_pages(st, name, urls_of, cfg, max_pages, stop=0.25):
         except Exception as e:
             log(f"[{name}] nu am putut citi pagina {p}:", type(e).__name__, getattr(getattr(e, "response", None), "status_code", ""))
             break
-        fresh = [a for a in ads if a["url"] not in known and not a.get("promoted")]
+        fresh = [a for a in ads if not a.get("promoted") and a["url"] not in got and (a["url"] not in known or cheaper(a))]
+        got |= {a["url"] for a in fresh}
         known |= {a["url"] for a in ads}
         out += fresh
         time.sleep(random.uniform(1.5, 2.5))
         pulse(st)
         if len(fresh) < stop * max(1, len(ads)):
             break
-    st["wide_seen"][name] = (seen + [a["url"] for a in out])[-1500:]
+    st["wide_seen"][name] = list(dict.fromkeys(seen + [a["url"] for a in out]))[-1500:]
     return out
 
 
@@ -3650,8 +3659,8 @@ def wide_products(cfg, st, dedicated, flush=None):
         return []
     out, later, n = [], [], Counter()
 
-    def judge(ad, idt, lst, name, comps):
-        """Analiza unui anunț; adevărat dacă am avut destule dovezi ca să-l judecăm."""
+    def judge(ad, idt, lst, name, comps, old=None):
+        """Analiza unui anunț; adevărat dacă am avut destule dovezi ca să-l judecăm. old: prețul dinainte, la unul ieftinit."""
         pulse(st)
         an = with_history(lst, idt, comps, ad, cfg, liquidity="medie", category=name)
         if not an.profit or an.estimate.used < 5:
@@ -3662,7 +3671,7 @@ def wide_products(cfg, st, dedicated, flush=None):
         tier = tier_of(an, cfg)
         aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"], reasons=None if tier is not None else (d.need or an.score.motive_respins or ["scor mic"]), deal=d, fp=idt.fingerprint)
         if tier is not None:
-            out.append(alert_item(lst, an, name, aid, cfg, tier=tier))
+            out.append(alert_item(lst, an, name, aid, cfg, tier=tier, old=old))
             n["candidate"] += 1
         return True
 
@@ -3681,19 +3690,21 @@ def wide_products(cfg, st, dedicated, flush=None):
                 continue
             r = DBX.upsert_listing(lst)
             n["identificate"] += 1
-            if r["new"] and not r["dup_of"] and not DBX.already_alerted(lst.id, lst.price) and not judge(ad, idt, lst, name, []) and idt.query:
-                later.append((rough_ratio(ad, idt) or 0.8, ad, idt, lst, name))
+            old = r["old_price"] if r["price_change"] <= -3 else None                  # reapărut cu un preț mai mic: se judecă pe loc, nu peste două zile
+            n["ieftinite"] += bool(old)
+            if (r["new"] and not r["dup_of"] or old) and not DBX.already_alerted(lst.id, lst.price) and not judge(ad, idt, lst, name, [], old) and idt.query:
+                later.append((rough_ratio(ad, idt) or 0.8, ad, idt, lst, name, old))
         if flush:
             out = flush(out)                                 # ofertele bune pleacă imediat, nu la finalul scanării
     # fără destule anunțuri la fel în bază: o căutare pe modelul exact, întâi pentru cele care par ieftine
-    for ratio, ad, idt, lst, name in sorted(later, key=lambda x: x[0]):
+    for ratio, ad, idt, lst, name, old in sorted(later, key=lambda x: x[0]):
         if ratio > 0.95:
             break
         if dedicated["left"] <= 0 and DBX.cache_get("detalii:" + idt.query) is None:
             continue
         n["căutate"] += 1
-        judge(ad, idt, lst, name, same_age(ad, model_comparables(cfg, idt.query, dedicated)))
-    log(f"Categorii OLX: {n['noi']} anunțuri noi, {n['identificate']} identificate precis, {n['judecate']} judecate ({n['căutate']} după o căutare pe model), {n['candidate']} candidate.")
+        judge(ad, idt, lst, name, same_age(ad, model_comparables(cfg, idt.query, dedicated)), old)
+    log(f"Categorii OLX: {n['noi']} anunțuri noi, {n['identificate']} identificate precis, {n['ieftinite']} ieftinite, {n['judecate']} judecate ({n['căutate']} după o căutare pe model), {n['candidate']} candidate.")
     return out
 
 
@@ -3834,13 +3845,13 @@ def pulse(st, every=8):
         _PULSE.update(busy=False, last=time.time())
 
 
-def alert_item(lst, an, name, aid, cfg, *, tier="", note="", shop=""):
+def alert_item(lst, an, name, aid, cfg, *, tier="", note="", shop="", old=None):
     """Mesaj + metadate pentru coada de alerte."""
     d = an.deal
     meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative,
-            "pr": an.profit.profit_net, "v": tier, **({"g": d.grade, "s": d.score, "b": round(an.below_pct), "roi": round(an.profit.roi), "loc": lst.location} if d else {}), **{k: v for k, v in (lst.extra or {}).items() if k in ("born", "acc", "sk")}}
+            "pr": an.profit.profit_net, "v": tier, **({"old": old} if old else {}), **({"g": d.grade, "s": d.score, "b": round(an.below_pct), "roi": round(an.profit.roi), "loc": lst.location} if d else {}), **{k: v for k, v in (lst.extra or {}).items() if k in ("born", "acc", "sk")}}
     rank = (RANK.get(d.grade, 0) + d.score * 100 if d else (0 if tier else 10000) + an.score.total * 100) + an.profit.profit_net / 100
-    return rank, name, item_text(lst, an, name, tier=tier, note=note, shop=shop), meta
+    return rank, name, item_text(lst, an, name, tier=tier, note=note, shop=shop, price_drop=old), meta
 
 
 def item_text(lst, an, name, *, tier="", note="", shop="", price_drop=None) -> str:

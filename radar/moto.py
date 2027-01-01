@@ -211,7 +211,8 @@ def pool_make(db, ad, days=45, now=None) -> list:
 
 
 def waiting(db, hours=336, now=None, limit=8000) -> list:
-    return [dict(r) for r in db.c.execute("SELECT * FROM motos WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit))]
+    now = int(now or time.time())
+    return [dict(r) for r in db.c.execute("SELECT * FROM motos WHERE ev=0 AND (first>=? OR ts>=?) ORDER BY first DESC LIMIT ?", (now - hours * 3600, now - 3600, limit))]
 
 
 def cheap_first(db, ads) -> list:

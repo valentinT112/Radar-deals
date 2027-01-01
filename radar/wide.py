@@ -109,8 +109,9 @@ def pool(db, mk, year, days=30, now=None, back=1) -> list:
 
 
 def waiting(db, hours=168, now=None, limit=12000) -> list:
-    """Mașini nejudecate încă, din ultimele 7 zile: cu timpul se adună destule la fel ca să le putem compara."""
-    return _rows(db.c.execute("SELECT * FROM cars WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit)))
+    """Mașini nejudecate încă, din ultimele 7 zile: cu timpul se adună destule la fel ca să le putem compara. Plus cele mai vechi, văzute chiar acum cu un preț mai mic."""
+    now = int(now or time.time())
+    return _rows(db.c.execute("SELECT * FROM cars WHERE ev=0 AND (first>=? OR ts>=?) ORDER BY first DESC LIMIT ?", (now - hours * 3600, now - 3600, limit)))
 
 
 PARTS = 24

@@ -230,3 +230,38 @@ def test_any_reread_page_brings_back_the_lower_price(web, monkeypatch):
     assert scanner.listing_state(u) == 1 and price() == (30000, 30000, True)            # 0,7% mai jos nu e o scădere
     page["price"] = 27000
     assert scanner.listing_state(u) == 1 and price() == (27000, 27000, False)
+
+
+# ---------- reapărut în listă cu un preț mai mic ----------
+def phone(i, price, title="iPhone 14 128GB", **k):
+    return {"url": f"https://www.olx.ro/d/oferta/t-IDt{i}.html", "title": title + " alb" * (i % 2), "price": price, "location": "Pitesti", "promoted": False, "year": "", "km": "", "state": "folosit", **k}
+
+
+def test_a_known_ad_that_comes_back_cheaper_is_judged_at_once(web):
+    """Vânzătorul „reactualizează” anunțul odată cu scăderea. Îl săream, fiindcă linkul era cunoscut; iar dacă-l judecasem în ultimele 48 de ore, aștepta două zile."""
+    st, pages, _, _ = web
+    db = scanner.DBX
+    pages["telefoane"] = [phone(i, 1700 + 10 * i) for i in range(12)] + [phone(50, 1500)]
+    scanner.wide_products(C, st, {"left": 0})
+    assert scanner.wide_products(C, st, {"left": 0}) == [] and db.c.execute("SELECT COUNT(*) FROM looks").fetchone()[0]
+    pages["telefoane"][-1]["price"] = 1470                                              # 2% nu e o veste
+    assert scanner.wide_products(C, st, {"left": 0}) == []
+    pages["telefoane"][-1]["price"] = 900
+    q = scanner.wide_products(C, st, {"left": 0})
+    assert [x[3]["p"] for x in q] == [900] and q[0][3]["old"] == 1500 and "PREȚ SCĂZUT" in q[0][2] and "(era 1.500 lei)" in q[0][2]
+    assert scanner.wide_products(C, st, {"left": 0}) == []                              # aceeași scădere, o singură dată
+    assert len(st["wide_seen"]["Categorie Telefoane"]) == 13                            # fără dubluri în lista de linkuri văzute
+
+
+def test_an_old_car_that_comes_back_cheaper_does_not_wait_for_its_slice(web):
+    st, pages, _, _ = web
+    db, now = scanner.DBX, int(scanner.time.time())
+    w.save(db, [car(f"c{i}", 38000 + i * 300, site="av") for i in range(9)])
+    w.done(db, [r[0] for r in db.c.execute("SELECT url FROM cars")])
+    w.save(db, [car("bun", 36000)], now=now - 20 * 86400)
+    w.done(db, [car("bun", 1)["url"]])
+    st["felii"] = {"cars": 5}                                                           # felia ei nu e la rând
+    st["wide_seen"] = {"Mașini OLX": [car("bun", 1)["url"]]}
+    pages["olx.ro"] = [car("bun", 24000)]
+    q = scanner.wide_cars(C, st)
+    assert [x[3]["p"] for x in q] == [24000] and "note" not in q[0][3]
