@@ -265,3 +265,34 @@ def test_an_old_car_that_comes_back_cheaper_does_not_wait_for_its_slice(web):
     pages["olx.ro"] = [car("bun", 24000)]
     q = scanner.wide_cars(C, st)
     assert [x[3]["p"] for x in q] == [24000] and "note" not in q[0][3]
+
+
+# ---------- dubă sau microbuz ----------
+@pytest.mark.parametrize("mk, title, says, kind", [
+    ("mercedes-benz/vito", "Mercedes-Benz Vito Tourer Lang PRO", "", "pasageri"), ("mercedes-benz/vito", "Vito Mixto 2.2", "", "marfă"), ("mercedes-benz/vito", "Mercedes Vito 2019", "", ""),
+    ("mercedes-benz/vito", "Mercedes Vito 2019", "Mașina are 8 locuri și aer pe spate", "pasageri"), ("mercedes-benz/vito", "Mercedes Vito 2019", "Dubă cu 3 locuri, folosită la curierat", "marfă"),
+    ("volkswagen/transporter", "Transporter T6 8+1", "3 locuri în față", "pasageri"), ("renault/trafic", "Renault Trafic L2H1", "", "marfă"), ("dacia/dokker", "Dacia Dokker Laureate", "", "pasageri"), ("volkswagen/golf", "VW Golf 7", "", None)])
+def test_van_or_minibus(mk, title, says, kind):
+    assert v.cabin(mk, title, says) == kind
+
+
+def vito(i, price, title="Mercedes-Benz Vito", **k):
+    return car(i, price, mk="mercedes-benz/vito", title=title, hp=136, km=145000, year="2019", site="av", **k)
+
+
+def test_a_van_is_not_priced_as_a_minibus():
+    """Un Vito la care nu scria ce e, la 68.000 de lei, părea cu 44% sub piață: jumătate din cele comparate erau Tourer, cu 50% mai scumpe."""
+    pool = [vito(f"t{i}", 138000 + 1000 * i, "Mercedes-Benz Vito Tourer PRO") for i in range(5)] + [vito(f"d{i}", 82000 + 1000 * i) for i in range(4)] + [vito(f"m{i}", 86000 + 1000 * i, "Mercedes-Benz Vito Mixto") for i in range(2)]
+    top = lambda title, says="": sorted(c["asked"] for c in v.market({**vito("eu", 68000, title), "says": says}, pool))
+    assert top("Mercedes Vito tva inclus") == [82000, 83000, 84000, 85000, 86000, 87000]                 # nu știm ce e: jumătatea mai ieftină
+    assert top("Mercedes Vito tva inclus", "are 9 locuri") == [82000, 83000, 84000, 85000, 138000, 139000, 140000, 141000, 142000]
+    assert top("Mercedes Vito dubă") == [82000, 83000, 86000, 87000]                                      # dubele și cele mai ieftine dintre cele la care nu scrie
+
+
+def test_unknown_kind_of_van_is_never_sure(web):
+    db = scanner.DBX
+    comps = lambda ad: v.market(ad, [vito(f"d{i}", 98000 + 900 * i) for i in range(12)])
+    for title, sure in (("Mercedes Vito", False), ("Mercedes Vito 8 locuri", True)):
+        ad = vito("eu" + str(sure), 62000, title)
+        q = scanner.judge_car(C, ad, comps(ad), more={"page": True})
+        assert q and ("întreabă câte locuri are" in q[2]) == (not sure) and (q[3]["v"] == "") == sure, (title, q[3], q[2][-700:])

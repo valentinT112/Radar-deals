@@ -67,6 +67,8 @@ Zilnic se reface ritmul fiecărei categorii din verificările ultimelor 45 de zi
 2. Prețul fiecăreia se aduce la anul și kilometrii mașinii judecate: 6–10% pe an și 9–23% la 100.000 km, după vârstă. Coeficienții sunt măsurați pe 34.583 de mașini (`SLOPES`). Alerta arată și prețul cerut, și cel adus.
 3. Intră cele mai apropiate 20. Sub 4, mașina așteaptă până apar destule.
    Aceeași mașină pusă și pe OLX, și pe Autovit (același an și rulaj, preț la cel mult 3%) nu e comparabilă cu ea însăși și nu se numără de două ori.
+   **Duba și microbuzul poartă același nume** (Vito, Transporter, Trafic, Caddy, Dokker…), dar un Tourer se cere cu 30–50% mai mult. Tipul se ia din titlu și din descriere („8+1”, „mixt”, „3 locuri”).
+   Microbuzul nu se compară cu dube; duba, doar cu dube și cu jumătatea mai ieftină a celor la care nu scrie. Când nu scrie la ea, se compară cu jumătatea mai ieftină din toate și rămâne „de verificat”: „întreabă câte locuri are”.
 4. **A doua verificare**, chiar înainte de trimitere (`car_second_look`): se citește fișa și se caută pe Autovit mașini cu aceeași cutie, aceeași caroserie și rulaj apropiat. Dacă față de ele nu mai e ieftină, alerta nu pleacă. Sub 5 rămâne „de verificat”.
    Dacă descrierea spune alt motor decât fișa („2.5 TDI” la 1.968 cmc), nu pleacă deloc.
 5. Dacă Autovit îi trece prețul „în medie” sau „peste medie”, nu poate fi ofertă sigură.

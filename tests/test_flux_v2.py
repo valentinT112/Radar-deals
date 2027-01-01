@@ -245,6 +245,21 @@ def test_age_of_an_ad_taken_again_from_memory(bot):
     assert 0.9 < scanner.price_age(lst, ad)["age"] < 1.1                   # preț scăzut ieri: e o ofertă proaspătă
 
 
+def test_the_exchange_rate_is_not_a_price_change(bot):
+    """Motocicletă de 1.700 €, pusă acum 124 de zile: cursul a mutat prețul de la 9.095 la 9.097 lei, iar anunțul trecea drept proaspăt."""
+    db, now = scanner.DBX, int(time.time())
+    lst = normalize(cheap(url="https://www.olx.ro/d/oferta/curs-IDvv3.html", price=9097), "t")
+    db.upsert_listing(lst)
+    db.c.execute("DELETE FROM listing_snapshots WHERE listing_id=?", (lst.id,))
+    for days, p in ((9, 10900), (6, 9080), (2, 9095), (0, 9097)):
+        db.c.execute("INSERT INTO listing_snapshots(listing_id, ts, price) VALUES(?,?,?)", (lst.id, now - days * 86400, p))
+    born = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(now - 124 * 86400))
+    assert 5.9 < scanner.price_age(lst, {"born": born})["age"] < 6.1 and scanner.price_age(lst, {"born": born})["held"]      # ultima ieftinire adevărată, acum șase zile
+    db.c.execute("INSERT INTO listing_snapshots(listing_id, ts, price) VALUES(?,?,?)", (lst.id, now, 9900))
+    up = scanner.price_age(lst, {"born": born})
+    assert 5.9 < up["age"] < 6.1 and not up["held"]                                        # s-a scumpit acum: tot de șase zile nu se vinde, nici mai ieftin
+
+
 def test_an_old_ad_seen_today_does_not_claim_an_old_price(bot):
     """Anunț pus acum 246 de zile, văzut de noi prima dată azi: știm cât de vechi e anunțul, nu de când are prețul ăsta."""
     db, now = scanner.DBX, int(time.time())

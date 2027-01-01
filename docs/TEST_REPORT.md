@@ -18,7 +18,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1592 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1604 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
@@ -27,7 +27,7 @@ Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 
 |---|---|
 | Identificare și potrivire | 397 |
 | Regresie (greșeli găsite în anunțuri reale) | 386 |
-| Integrare (de la anunț la mesaj) | 319 |
+| Integrare (de la anunț la mesaj) | 331 |
 | Preț de piață | 186 |
 | Contractul surselor | 169 |
 | Profit, capital, import | 92 |
@@ -246,6 +246,9 @@ Cele 10 alerte plecate în prima oră și jumătate după publicarea lui 3.0, cu
 | Un iPhone 14 Pro la 800 din 1.990 lei aștepta dimineața, iar locul lui îl lua o ofertă mai slabă, dar mai nouă | noaptea, cele „de verificat” intrate la rând stăteau toate pe loc | cele care așteaptă de sub 2 ore pleacă la primul loc liber |
 | 42 de oferte „de verificat” și „de reparat” așteptau la miezul nopții; una găsită la 20:00 expira la 8, exact când putea pleca | cele 12 ore de așteptare curgeau și noaptea, când nu pleacă nimic | se numără doar orele de zi |
 | Un Canon R7 „cu 47% sub piață” la 4.990 lei; nou, cu garanție, costa 4.500 | dintre cele 12 „oferte” la 676 de aparate foto, 10 comparau un corp cu seturi de două-trei obiective | fără obiectiv scris = doar corpul; cu obiectiv, doar cu aceleași obiective. Rămân 2 din 12 |
+
+| Un Vito „cu 44% sub piață”, cu 20.886 lei câștig estimat | jumătate din comparabile erau Vito Tourer, cu 50% mai scumpe; 51 din 460 de dube și microbuze păreau oferte | tipul contează la comparație; rămân 14, iar câștigul la acel Vito e estimat la 11.791 lei |
+| O motocicletă pusă acum 124 de zile, trecută drept proaspătă | era în euro, iar cursul i-a mutat prețul cu 2 lei; botul a citit asta ca pe o ieftinire | o ieftinire înseamnă cel puțin 2%, iar o scumpire nu face anunțul proaspăt |
 
 Aceleași reguli, pe cele 330 de oferte trimise în ultimele opt zile (248 mai erau de citit):
 

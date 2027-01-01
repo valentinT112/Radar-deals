@@ -138,6 +138,36 @@ def bring(ad: dict, c: dict) -> tuple:
     return c["price"] * math.exp(per_year * dy - per_km * dk + per_hp * dh), math.exp(-abs(dy) / 1.5 - abs(dk) / 0.7 - abs(dh) / 0.1)
 
 
+# modelele care se vând și ca dubă, și ca microbuz, sub același nume
+VANS = re.compile(r"/(?:vito|transporter|trafic|vivaro|transit|sprinter|crafter|master|movano|boxer|jumper|ducato|daily|caddy|berlingo|partner|kangoo|doblo|combo|citan|expert|jumpy|scudo|proace|talento|dokker|nv200|nv300|rifter)\b")
+GOODS = re.compile(r"\b(?:mixt\w*|dub[ai]|furgon\w*|kasten|cargo|autoutilitar\w*|n1|[23] locuri(?! (?:in |pe )?(?:fata|spate|rand))|izoterm\w*|frigorific\w*|platforma|prelata|bena|doka|van)\b")
+PEOPLE = re.compile(r"\b(?:[78] ?\+ ?1|[7-9] (?:locuri|persoane|pers)|tourer|kombi|combi|shuttle|microbuz|minibus|caravelle|multivan|tourneo|m1)\b")
+TRIMS = re.compile(r"\b(?:life|family|laureate|ambiance|stepway|trendline|comfortline|highline)\b")
+SHAPE = re.compile(r"\bl[1-4] ?h[1-3]\b")
+
+
+def cabin(mk: str, title: str, says: str = ""):
+    """„marfă”, „pasageri” sau "" când nu scrie; None la modelele care nu se vând și ca dubă. says: descrierea, dacă a fost citită."""
+    if not VANS.search(mk or ""):
+        return None
+    name, t = norm_text(title), norm_text(f"{title} . {says}")
+    if GOODS.search(t):
+        return "marfă"
+    return "pasageri" if PEOPLE.search(re.sub(r"(?<=\d) (?=1\b)", "+", f"{name} {t}")) or TRIMS.search(name) else "marfă" if SHAPE.search(name) else ""
+
+
+def same_cabin(kind: str, mk: str, comps: list) -> list:
+    """Un Vito Tourer se cere cu 30–50% mai mult decât un Vito dubă, iar câmpurile anunțului nu spun care e. Microbuzul se compară cu microbuze; duba, cu dube și cu jumătatea mai ieftină
+    a celor la care nu scrie; iar când nu scrie la el, cu jumătatea mai ieftină din toate. Măsurat la 1.01.2027: din 460 de dube și microbuze, 59 păreau oferte, de două ori mai des decât celelalte mașini."""
+    kinds = [(c, cabin(mk, c["title"])) for c in comps]
+    if kind == "pasageri":
+        return [c for c, k in kinds if k != "marfă"]
+    sure = [c["url"] for c, k in kinds if k == "marfă"] if kind else []
+    rest = sorted((c for c, k in kinds if not kind or k == ""), key=lambda c: c["price"])
+    keep = {*sure, *(c["url"] for c in rest[:max(4 - len(sure), (len(rest) + 1) // 2)])}
+    return [c for c in comps if c["url"] in keep]
+
+
 def same_car(a: dict, b: dict) -> bool:
     """Același an și rulaj (le-a verificat cine întreabă), pe cele două site-uri, la aproape același preț. Din 1.705 astfel de perechi la kilometraj rotund (1.01.2027),
     1.673 au și aceeași putere: vânzătorul pune anunțul și pe OLX, și pe Autovit. Altfel mașina se compară cu ea însăși."""
@@ -166,4 +196,5 @@ def market(ad: dict, pool, top=20, near=0.15) -> list:
         urls.add(c["url"])
         out.append((close, {"url": c["url"], "title": c["title"], "price": round(price), "asked": c["price"], "match": 0.85, "year": str(cy), "car": label(c)}))
     out.sort(key=lambda x: -x[0])
-    return [c for _, c in out[:top]]
+    best, kind = [c for _, c in out[:top]], cabin(ad.get("mk"), ad["title"], ad.get("says") or "")
+    return best if kind is None else same_cabin(kind, ad["mk"], best)

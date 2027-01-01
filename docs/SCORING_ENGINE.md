@@ -55,6 +55,7 @@ Semnele de risc la vânzător se iau de pe pagina anunțului (vechimea contului,
 Mașinile, motocicletele și ATV-urile au regulile lor de comparare și au rămas pe scorul vechi (`radar/scoring.py`, prag 70).
 O mașină e sigură doar după a doua verificare, cu aceeași cutie (vezi [PRICING_ENGINE.md](PRICING_ENGINE.md)). Ce n-a bifat vânzătorul în fișa Autovit („fără accident”, „carte service”) apare la riscuri.
 
+„Nevândut de N zile” se numără de la publicare sau de la ultima ieftinire de cel puțin 2%. Schimbările mici vin din cursul euro, iar o scumpire nu face anunțul proaspăt.
 Un cont făcut de cel mult 7 zile care vinde cu cel puțin 45% sub piață ajunge direct la clasa D: e semnul clasic de țeapă.
 La fel, cine **cere bani înainte** de la peste 80 km, la cel puțin 40% sub piață. Transportul plătit înainte sau un avans de cel mult 60 de lei e ceva obișnuit și nu schimbă nimic.
 Două semne grele deodată duc tot la clasa D, care nu se trimite: se vând multe copii la produsul ăsta, neobișnuit de ieftin, dovezi puține, vânzător cu risc, produs nesigur, anunț necitit, titlu și descriere care se contrazic sau **nevândut de peste 21 de zile la un preț cu 30% sub piață**.

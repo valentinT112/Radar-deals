@@ -95,7 +95,7 @@ def offers(db, day: int, paces=None) -> list:
         n, low, med = known[fp, state]
         seen = cuts.get(r["id"]) or [r["first_price"]]
         price, t = seen[-1], topics.of("", r["title"])
-        if r["first_seen"] < t0 and price >= max(seen):                       # mai vechi: se întoarce doar în ziua în care s-a ieftinit
+        if r["first_seen"] < t0 and price > 0.98 * max(seen):                 # mai vechi: se întoarce doar în ziua în care s-a ieftinit, nu când s-a mișcat cursul
             continue
         if n < 5 or not 0.25 * med <= price <= med:                          # sub un sfert din preț e aproape mereu altceva
             continue

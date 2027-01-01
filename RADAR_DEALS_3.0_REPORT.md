@@ -43,6 +43,7 @@ Nu erau în niciun document. Toate au teste.
 - **Mesajele lungi își pierdeau sfârșitul**, fără niciun semn.
 - **Un anunț reluat din memorie scăpa de verificarea contului.** Un telefon la jumătate de preț, vândut de pe un cont făcut acum zece zile, ieșea „sigur”. Acum contul se citește de pe pagina anunțului.
 - **O mașină pusă și pe OLX, și pe Autovit se compara cu ea însăși** (5% din mașinile judecate), iar **un aparat foto fără obiectiv se compara cu seturi de trei obiective** (10 din 12 „oferte” la aparate foto erau false).
+- **Dubele se comparau cu microbuze** (un Vito cu un Vito Tourer), iar la anunțurile în euro **cursul trecea drept ieftinire**, deci un anunț vechi de patru luni părea proaspăt.
 - **Prețul adevărat scris în titlu** („17.500 euro”, pus cu 7.000) și **banii ceruți înainte** în alte cuvinte decât cele știute treceau neobservate. La fel, telefoanele la jumătate de preț de pe conturi făcute în aceeași săptămână: 6 din ultimele 248 de oferte trimise.
 - **Două teste cădeau în anumite zile** (duminica sau după o săptămână). Le-am rulat pe patru date viitoare; acum trec oricând.
 

@@ -3312,6 +3312,8 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     """aid: analiza făcută la prima vedere, pe care verificarea de dinainte de trimitere o înlocuiește. more: ce s-a aflat între timp (vezi vehicle_grade)."""
     is_car = not name
     name = name or "Mașini " + wide.label(ad["mk"])
+    if is_car and not doubt and vehicle.cabin(ad["mk"], ad["title"], ad.get("says") or "") == "":
+        sure, doubt = False, "la modelul ăsta se vând și dube, și microbuze, la prețuri foarte diferite: întreabă câte locuri are"
     med = robust_median([c["price"] for c in comps])
     if adcheck.PLUS_TVA.search(ad["title"]):
         ad = {**ad, "price": round(ad["price"] * 1.21)}         # „23.099 € + TVA”: tu plătești și TVA-ul
@@ -3418,7 +3420,7 @@ def car_second_look(cfg, meta, text, extra, page):
         return True, extra, text, meta
     ad, i, rate = wide.ready(r), page.get("info") or {}, DBX_EUR["v"]
     ad["gear"], ad["awd"], ad["price"] = i.get("gear") or ad["gear"], int(bool(ad["awd"] or i.get("awd"))), page.get("car") or ad["price"]
-    ad.update(km_to=whereabouts(page).get("km_to"), acc_days=meta.get("acc"), sk=meta.get("sk"), born=meta.get("born"))
+    ad.update(km_to=whereabouts(page).get("km_to"), acc_days=meta.get("acc"), sk=meta.get("sk"), born=meta.get("born"), says=page["desc"][:1500])
     if vat := carcheck.without_vat(page["desc"], ad["price"] / rate):
         ad["price"] = round(ad["price"] * 1.21)
     if carcheck.other_engine(page["desc"], ad["cc"]):
@@ -3515,6 +3517,8 @@ def vehicle_grade(an, lst, ad, cfg, tier, more=None):
     if more.get("cap"):
         d.need = [more["cap"]] + ([x for x in d.need if not x.startswith(("doar ", "prețul de piață"))] if d.grade == "C" else [])
         d.grade = "C"
+    if d.grade == "C" and more.get("doubt") and more["doubt"] not in d.need:      # „întreabă câte locuri are” rămâne scris și când mai e ceva de lămurit
+        d.need.insert(1 if more.get("cap") else 0, more["doubt"])
     d.why, d.risks = d.why + more.get("why", []), [x for x in d.risks if x != "schimb"]      # „accept variante” nu e un risc la o mașină
     rdeals.note(d, more.get("risks", []))
     return d
@@ -3781,19 +3785,23 @@ def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand=
 
 
 def price_age(lst, ad) -> dict:
-    """{age: de câte zile e pus anunțul sau, dacă i-am văzut prețul schimbându-se, de la ultima schimbare; held: știm că prețul a stat pe loc în tot timpul ăsta}.
-    Un anunț pus acum 246 de zile, văzut de noi prima dată azi, putea costa altceva până ieri: nu spunem că stă de 246 de zile la prețul ăsta."""
+    """{age: de câte zile e pus anunțul sau, dacă l-am văzut ieftinindu-se, de la ultima ieftinire; held: știm că prețul a stat pe loc în tot timpul ăsta}.
+    Un anunț pus acum 246 de zile, văzut de noi prima dată azi, putea costa altceva până ieri: nu spunem că stă de 246 de zile la prețul ăsta.
+    O ieftinire înseamnă cel puțin 2%: la prețurile în euro, cursul mișcă leii în fiecare zi, iar anunțul vechi părea mereu proaspăt. O scumpire nu îl face proaspăt: nu s-a vândut nici mai ieftin."""
     day = lambda ts: (time.time() - ts) / 86400 if ts else None
     born = minutes_since(ad.get("born"))
     born = born / 1440 if born is not None else None
     first = DBX and DBX.c.execute("SELECT first_seen FROM listings WHERE id=?", (lst.id,)).fetchone()
-    snaps = DBX and DBX.c.execute("SELECT MAX(ts), COUNT(*) FROM listing_snapshots WHERE listing_id=?", (lst.id,)).fetchone()
-    seen, change = day(first[0]) if first else None, day(snaps[0]) if snaps and snaps[1] > 1 else None
-    if change is not None:
-        return {"age": change if born is None else min(change, born), "held": True}
+    snaps = DBX.c.execute("SELECT price, ts FROM listing_snapshots WHERE listing_id=? ORDER BY ts", (lst.id,)).fetchall() if DBX else []
+    moves = [(b[1], b[0] / a[0] - 1) for a, b in zip(snaps, snaps[1:]) if a[0]]
+    cut = max((ts for ts, d in moves if d <= -0.02), default=0)
+    still = not any(d >= 0.02 and ts > cut for ts, d in moves)
+    seen = day(first[0]) if first else None
+    if cut:
+        return {"age": day(cut) if born is None else min(day(cut), born), "held": still}
     if born is None:                                             # reluat din memorie: nu mai are data publicării
-        return {"age": seen, "held": True}
-    return {"age": born, "held": seen is not None and born - seen < 1.5}
+        return {"age": seen, "held": still}
+    return {"age": born, "held": still and seen is not None and born - seen < 1.5}
 
 
 def tier_of(an, cfg):
