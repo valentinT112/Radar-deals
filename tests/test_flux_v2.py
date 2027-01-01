@@ -228,3 +228,18 @@ def test_big_gain_at_small_return_goes_all_the_way(bot, page, on):
     if on:
         t, r = got[0]["text"], scanner.DBX.c.execute("SELECT grade, roi, profit_net FROM deal_analyses WHERE alerted=1").fetchone()
         assert "clasa <b>B</b>" in t and "câștig mare în lei, la randament de" in t and r["grade"] == "B" and 15 <= r["roi"] < 25 and r["profit_net"] >= 250
+
+
+def test_age_of_an_ad_taken_again_from_memory(bot):
+    """La un anunț reluat din memorie nu mai știm data publicării; vechimea se ia de când l-am văzut prima dată sau de la ultima schimbare de preț."""
+    db, now = scanner.DBX, int(time.time())
+    ad = cheap(url="https://www.olx.ro/d/oferta/vechi-IDvv1.html")
+    lst = normalize(ad, "t")
+    assert scanner.price_age(lst, ad) is None                              # nevăzut: nu inventăm o vechime
+    db.upsert_listing(lst)
+    db.c.execute("UPDATE listings SET first_seen=? WHERE id=?", (now - 6 * 86400, lst.id))
+    assert 5.9 < scanner.price_age(lst, ad) < 6.1
+    db.c.execute("DELETE FROM listing_snapshots WHERE listing_id=?", (lst.id,))
+    for ts, p in ((now - 6 * 86400, 900), (now - 86400, 500)):
+        db.c.execute("INSERT INTO listing_snapshots(listing_id, ts, price) VALUES(?,?,?)", (lst.id, ts, p))
+    assert 0.9 < scanner.price_age(lst, ad) < 1.1                          # preț scăzut ieri: e o ofertă proaspătă

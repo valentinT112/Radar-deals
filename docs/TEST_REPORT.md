@@ -16,13 +16,13 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1312 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1313 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
-| Integrare (tot drumul, de la anunț la mesaj) | 286 |
+| Integrare (tot drumul, de la anunț la mesaj) | 287 |
 | Regresie (greșeli vechi, să nu revină) | 224 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
 | Identificare și potrivire | 330 |
@@ -203,6 +203,8 @@ Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import ș
 - **Un telefon cu ecranul fisurat** a ajuns „de verificat”, cu defectul scris în alertă de AI. Trebuia oprit.
 
 Reparate, cu teste: discurile și camerele pentru console, „corpul principal” de aspirator, două iPad-uri într-un anunț, fisura spusă cu alte cuvinte. Nou: un anunț cu mult sub piață care stă nevândut de peste trei săptămâni nu mai pleacă deloc. Pe anunțurile din decembrie, reparațiile scot 3 oferte greșite din 407.
+
+**Regula de randament flexibil, verificată în botul pornit** la 13:30 UTC: din anunțurile ultimelor zile, judecate din nou, au plecat trei oferte în plus (două console și un telefon). Toate trei erau încă active și recunoscute corect; la telefon, AI-ul a găsit un defect estetic, trecut în alertă. Una dintre console stătea de 5 zile la același preț, iar alerta nu spunea asta; reparat.
 
 ### Idei măsurate, dar neconstruite
 

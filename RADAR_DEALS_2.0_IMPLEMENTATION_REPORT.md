@@ -214,12 +214,12 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1312` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1313` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
-| Integrare | 286 |
+| Integrare | 287 |
 | Regresie | 224 |
 | Contractul surselor | 125 |
 | Identificare și potrivire | 330 |

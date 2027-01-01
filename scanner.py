@@ -3441,9 +3441,11 @@ def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand=
 
 
 def price_age(lst, ad):
-    """De câte zile are anunțul prețul de acum: de la publicare sau de la ultima schimbare de preț pe care am văzut-o. None dacă nu știm."""
+    """De câte zile are anunțul prețul de acum: de la publicare (sau măcar de când l-am văzut noi) ori de la ultima schimbare de preț. None dacă nu știm."""
     born = minutes_since(ad.get("born"))
     days = [born / 1440] if born is not None else []
+    if DBX and not days and (r := DBX.c.execute("SELECT first_seen FROM listings WHERE id=?", (lst.id,)).fetchone()) and r[0]:
+        days.append((time.time() - r[0]) / 86400)            # un anunț reluat din memorie nu mai are data publicării
     if DBX and (r := DBX.c.execute("SELECT MAX(ts), COUNT(*) FROM listing_snapshots WHERE listing_id=?", (lst.id,)).fetchone()) and r[0] and r[1] > 1:
         days.append((time.time() - r[0]) / 86400)
     return min(days) if days else None
