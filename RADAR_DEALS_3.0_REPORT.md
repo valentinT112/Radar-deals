@@ -18,7 +18,7 @@
 |---|---|---|
 | 1. Audit | 11 greșeli găsite în cod, toate reparate | drumul era greșit la 22% din mașini și 43% din motociclete |
 | 2. Product Intelligence | nume lipite, coduri de bare, familii noi, trei runde de greșeli reale | 87,8% / 89,7% pe 218 titluri nevăzute; zero perechi greșite din 48 |
-| 3. Market Price | șapte prețuri, istoricul refăcut, tendințe doar peste zgomot | din 85 de „mișcări” de preț au rămas 11 reale |
+| 3. Market Price | șapte prețuri, istoricul refăcut, tendințe doar peste zgomot | din 85 de „mișcări” de preț au rămas 2 reale |
 | 4. Resale Predictor | șansă, zile, concurență, trei scenarii cu câștig net | vezi mai sus; calibrarea se reface zilnic pe verificări noi |
 | 5. Marketplace Discovery | caută singur surse, citește termenii în 8 limbi, compară prețurile cu OLX, propune | 97 de site-uri verificate: 16 se pot citi, 0 cu câștig acum |
 | 6. Arbitraj | România → UE, costul timpului, diferențe între orașe cu linkuri | 840 de oferte europene, 0 profitabile în ambele sensuri |

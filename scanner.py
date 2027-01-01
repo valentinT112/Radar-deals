@@ -4148,7 +4148,7 @@ def final_deal(st, cfg, meta, text, extra):
     if ad.get("ships") is False and tier_of(an, cfg) is None:      # cu drumul tău nu mai rămâne câștig; cu un curier, poate: se întreabă vânzătorul
         mine = an.profit
         other = weigh({**ad, "ships": None})
-        if other[2] and tier_of(other[1], cfg) is not None:
+        if other[2] and tier_of(other[1], cfg) is not None and mine.profit_net >= 0:      # dacă drumul mănâncă tot, nu mai e o ofertă
             lst, an, d = other
             lst.extra["ships"] = False
             ask = f"predă doar personal{f', la ~{ad['km_to']} km' if ad.get('km_to') else ''}: cu drumul tău (~{fmt(mine.ipoteze['transport'])} lei) rămân ~{fmt(mine.profit_net)} lei. Întreabă dacă trimite prin curier"

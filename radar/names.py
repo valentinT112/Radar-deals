@@ -36,4 +36,4 @@ def pretty(fp: str) -> str:
     for x in words:
         m = re.fullmatch(r"([a-z]{2,})(\d.*)", x)
         out.append(WORDS[x] if x in WORDS else f"{WORDS.get(m[1], m[1].title())} {m[2]}" if m and m[1] in SPLIT else x.upper() if any(c.isdigit() for c in x) else x.replace("-", " ").title())
-    return " ".join(x for x in out + size if x)
+    return re.sub(r"\b([A-Za-z]{3,}) \1\b", r"\1", " ".join(x for x in out + size if x))          # „delonghi magnifica magnifica-s”

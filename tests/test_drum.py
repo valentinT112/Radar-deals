@@ -84,6 +84,12 @@ def test_hand_over_only_and_far_away_becomes_a_question(tmp_path, monkeypatch):
     assert "predă doar personal, la ~351 km" in text and "Întreabă dacă trimite prin curier" in text and "Lugoj · la ~351 km · predă doar personal" in text
 
 
+def test_a_drive_that_eats_the_whole_gain_is_not_an_offer(tmp_path, monkeypatch):
+    """Pe date reale, o bicicletă de 750 de lei, la 405 km, doar cu predare personală: după drum rămâneau minus 21 de lei."""
+    ok, why, _, _ = market(tmp_path, monkeypatch, usual=1700)
+    assert not ok and "profit net sub" in why
+
+
 def test_hand_over_only_but_close_stays_a_sure_deal(tmp_path, monkeypatch):
     ok, _, text, meta = market(tmp_path, monkeypatch, where="Pitesti", spot=(44.86, 24.87))
     assert ok and meta["g"] in ("A", "B") and "predă doar personal" in text and "Întreabă dacă trimite" not in text

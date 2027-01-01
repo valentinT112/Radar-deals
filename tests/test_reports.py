@@ -256,3 +256,8 @@ def test_errors_never_print_addresses_or_the_token():
     for e in (R.ConnectionError("HTTPSConnectionPool(host='api.telegram.org', port=443): Max retries exceeded with url: /bot123:ABC/sendMessage"), ValueError("nu merge https://feed.ro/?key=SECRET acum"), RuntimeError("Max retries exceeded with url: /bot123:ABC/x")):
         t = scanner.why(e)
         assert "ABC" not in t and "SECRET" not in t and type(e).__name__ in t
+
+
+def test_a_repeated_word_shows_once():
+    from radar.names import pretty
+    assert pretty("delonghi magnifica magnifica-s") == "Delonghi Magnifica S" and pretty("apple 13 128gb") == "iPhone 13 128 GB"
