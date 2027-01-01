@@ -44,3 +44,11 @@ Asta nu e consultanță fiscală; întreabă un contabil înainte să crești.
 | Magazine second-hand din România → OLX | Used Products: 60 de produse, 6 comparate; refurbished.ro: 58, 15 comparate | 0 profitabile |
 | Licitațiile statului → OLX / Autovit | 14 deschise, 2 mașini comparate | pornesc de la 25% și 50% din piață |
 | Licitații UE (Vavato, Troostwijk, Surplex) | sursă activă din decembrie | doar loturi care trec pragurile, cu comision și TVA |
+
+## Din România în Europa și între orașe (3.0)
+
+- `/trimit 1200 300 eur germania iphone 14 128gb`: cumperi aici, vinzi acolo. Scade transportul (20 €, estimare), comisionul platformei (12%, estimare), schimbul valutar, rezerva de retur și banii blocați. Prețul de acolo îl dai tu: nu avem o sursă legală cu prețuri second-hand din alte țări.
+- **Măsurat:** din 840 de oferte europene, 36 s-au putut compara cu piața de aici. În niciun sens nu a ieșit un câștig peste praguri. Singura excepție era o confuzie între două generații de Apple TV.
+- **Costul timpului:** `/aduc` și `/trimit` socotesc 1% pe lună pentru banii blocați, pe durata măsurată a categoriei. Depozitarea e zero cât ții marfa acasă.
+- **Între orașe** (`opportunity.regional`): unde se cere mai puțin, unde se cere mai mult, câți km sunt până acolo și linkurile celor mai ieftine.
+

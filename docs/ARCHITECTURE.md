@@ -20,10 +20,10 @@ flowchart LR
   SRC[(OLX · Autovit · insolvență · UNPIR · ANABI<br/>licitații UE · magazine · RSS UE)] -->|pagini publice, robots.txt| SC
   SC --> ID[identify · titles · brands · details<br/>ce produs e, ce lipsește, contradicții]
   ID --> IX[catalog.py<br/>index în memorie, istoric de preț]
-  IX --> PR[analyze · pricing · fakes<br/>cinci prețuri, comparabile identice]
+  IX --> PR[analyze · pricing · fakes<br/>șapte prețuri, comparabile identice]
   UE[landed · arbitrage<br/>costul adus din altă țară] --> PR
   PR --> DE[deals.py<br/>scor pe componente, clasa A–D sau REJECT]
-  SV[survey.py<br/>cât de repede dispar anunțurile] --> DE
+  SV[survey · resale<br/>cât de repede se vinde, trei scenarii] --> DE
   DE --> PG[pagina anunțului citită<br/>adcheck, ai opțional]
   PG --> TG[Telegram<br/>alerte, comenzi, butoane]
   TG -->|voturi, cumpărări, vânzări| LE[learning.py<br/>propuneri, doar cu ✅]
@@ -37,7 +37,11 @@ flowchart LR
 |---|---|
 | `identify`, `titles`, `brands`, `details`, `names` | produsul exact din titlu și descriere, amprenta și numele de citit |
 | `catalog`, `survey` | index rapid, prețul pe zile, viteza cu care dispar anunțurile |
-| `analyze`, `pricing`, `profit`, `fakes` | comparabile identice, cinci prețuri, costuri, copii |
+| `resale` | predicția de revânzare: șansă, zile, concurență, trei scenarii cu câștig net |
+| `lab` | strategii noi încercate pe istoric și pe hârtie, fără date din viitor |
+| `discover` | caută surse noi, verifică accesul, termenii și prețurile, apoi propune |
+| `geo` | localitățile României cu coordonate și costul real al drumului |
+| `analyze`, `pricing`, `profit`, `fakes` | comparabile identice, șapte prețuri, costuri, copii |
 | `deals`, `scoring` | scorul nou și clasele; scorul vechi a rămas la vehicule |
 | `adcheck`, `carcheck`, `ai` | ce ascunde descrierea; AI opțional, doar cu citate dovedite |
 | `landed`, `arbitrage` | costul real al unui produs din altă țară |
@@ -52,13 +56,13 @@ flowchart LR
 2. O sursă cu 3 erori la rând stă pe pauză (1 h, 2 h… cel mult 24 h); celelalte continuă.
 3. Citire doar unde permite robots.txt, cu pauză între cereri.
 4. Anunț nou, dublură sau preț scăzut (≥5%)? Doar acestea se judecă.
-5. Produs → anunțuri identice → cinci prețuri → profit → scor și clasă.
+5. Produs → anunțuri identice → șapte prețuri → profit, trei scenarii → scor, clasă și cinci riscuri.
 6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
 7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră rămâne la rând: cele sigure cel mult 6 ore, cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc. Cu fiecare oră trec mai în spate.
    Când se schimbă regulile (`RULES` din `scanner.py`), anunțurile netrimise din ultimele 48 de ore se judecă din nou, din memorie.
-8. La final: catalogul zilei, 12 anunțuri verificate pentru viteza de vânzare, propuneri, rapoarte, salvare criptată.
+8. La final: catalogul zilei, 12 anunțuri și câteva vehicule verificate pentru viteza de vânzare, laboratorul, propuneri, rapoarte, salvare criptată.
 9. La mașini, înainte de trimitere, o a doua comparație: doar mașini de pe Autovit cu aceeași cutie, caroserie și rulaj apropiat.
-10. **Între scanări**, la ~10 minute după citirea categoriilor: încă o trecere prin prima pagină a fiecăreia. Ofertele A și B pleacă atunci, nu după încă 10 minute.
+10. **Între scanări**, la ~10 minute după citirea categoriilor: încă o trecere prin prima pagină a fiecăreia. Ofertele A și B pleacă atunci, nu după încă 10 minute. Tot atunci se verifică și un site nou (`discover`).
 
 ## Ce nu există (încă)
 

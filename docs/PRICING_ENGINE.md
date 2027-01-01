@@ -12,17 +12,49 @@
    La o bicicletă fără an se compară cu jumătatea mai ieftină: poate fi din 2012 sau din 2025.
 7. Copiile (`radar/fakes.py`): AirPods, Dyson Airwrap, ceasuri și altele au prețuri separate pentru original și copie. „Probabil copie” nu se trimite.
 
-## Cele cinci prețuri
+## Cele șapte prețuri
 
 | Preț | De unde vine | Tip |
 |---|---|---|
-| Cerut de obicei | mediana anunțurilor identice active | citit |
+| Minim observat | cel mai mic preț cerut, fără valorile aberante (regula IQR, 1,5×) | citit |
+| Median („de obicei”) | mediana anunțurilor identice active | citit |
+| Mediu | media aceluiași grup | citit |
 | La cât se vinde | anunțuri identice dispărute (ultimul preț cerut −5%), altfel mediana −10% | estimare |
 | Revânzare prudentă | media dintre p25 și mediană, −10%; niciodată peste prețul de nou din magazin | estimare |
-| Sub care pierzi | calculat din costuri | calcul |
+| Lichidare rapidă | 80% din mediană, −5% negociere. Sub 80%, un preț și mai mic aproape că nu mai grăbește vânzarea (măsurat) | estimare |
 | Maxim de cumpărare | respectă și ROI-ul minim, și profitul minim | calcul |
 
+Pe lângă ele: pragul sub care pierzi. Comanda `/pret iphone 13 128gb` le arată pe toate, cu viteza de vânzare și tendința.
+
 Un anunț dispărut înseamnă **„vândut sau retras”**, nu o tranzacție confirmată. Nicio sursă legală nu ne dă vânzări încheiate.
+
+## Predicția de revânzare (`radar/resale.py`)
+
+Modelul: `H(t) = 0,0584 · categoria · prețul · t^0,58`, iar șansa ca un anunț să fi dispărut până în ziua t e `1 − e^(−H)`.
+
+**De unde vine.** 1.554 de anunțuri obișnuite, verificate dacă mai sunt active, la 1 ianuarie 2027. Reglat pe 504, verificat pe celelalte 1.050, pe care nu le văzuse:
+
+| Prezis | 10% | 19% | 29% | 42% | 59% | 81% |
+|---|---|---|---|---|---|---|
+| Real | 10% | 15% | 19% | 37% | 53% | 76% |
+
+**Ce am aflat:**
+- **Prețul hotărăște aproape tot.** Cu 5% sub prețul obișnuit, un anunț dispare de ~2,6 ori mai repede decât cu 5% peste. Mai jos de 80% nu mai câștigi aproape nimic în viteză.
+- Consolele merg cel mai repede, apoi telefoanele și laptopurile. Bicicletele, de trei ori mai încet decât telefoanele.
+- Produsele din aceeași categorie diferă puțin între ele (±15%). De aceea 8 verificări la un produs nu mai schimbă aproape nimic; înainte, botul le credea prea mult.
+- **Vehiculele stau luni.** Din 407, doar 16% dispăruseră după ~8 zile, și cele ieftine, și cele scumpe. Jumătate sunt încă la vânzare după ~2–3 luni. Ce stă în spatele dispariției nu putem spune, deci la ele nu scriem o șansă.
+
+**Șansa e mereu un interval.** Sus: toate cele dispărute s-au vândut. Jos: scădem ritmul în care dispar și anunțurile cu 5–50% peste piață, care de obicei se retrag.
+
+**Trei scenarii**, cu aceleași costuri ca în alertă:
+
+| Scenariu | Prețul | Rezerva de risc |
+|---|---|---|
+| bun | sfertul de sus al prețurilor cerute, −10% | fără |
+| normal | revânzarea prudentă: chiar câștigul din alertă | 5% |
+| rău | lichidare rapidă; dacă piața scade, mai puțin | 10% |
+
+Zilnic se reface ritmul fiecărei categorii din verificările ultimelor 45 de zile, iar `calibration` compară ce a prezis cu ce s-a întâmplat.
 
 ## Mașini (`radar/vehicle.py`)
 
@@ -56,10 +88,11 @@ Cu cel puțin 20% sub piață, dar cu marjă mică sau nesigură. Nu pleacă dac
 
 ## Viteza și cererea (`radar/survey.py`)
 
-La fiecare scanare se verifică 12 anunțuri obișnuite, la preț normal. Din câte au dispărut și după cât timp iese „jumătate din anunțuri dispar în ~N zile”,
-pe produs (minimum 8 verificări), apoi pe marcă sau categorie (minimum 25). Fără destule verificări nu afișăm nimic.
+La fiecare scanare se verifică 12 anunțuri, din care trei sferturi la preț normal și un sfert mai scumpe (până la dublu), plus câteva vehicule.
+Cele scumpe arată cât de des se retrage un anunț fără să se vândă. Sub 25 de verificări pe categorie nu afișăm nimic.
 
 ## Istoric
 
-`product_prices` notează zilnic p25, mediana și p75 pentru fiecare produs cu cel puțin 3 anunțuri. Tendința apare după 4 zile notate și cel puțin 7 zile distanță.
+`product_prices` notează zilnic p25, mediana și p75 pentru fiecare produs cu cel puțin 3 anunțuri. Tendința apare după 4 zile notate și cel puțin 7 zile distanță, și doar dacă mișcarea e mai mare decât împrăștierea prețurilor: la 7 anunțuri, mediana sare ușor cu 30% fără ca piața să se fi mișcat. Pe datele reale, din 85 de „mișcări” au rămas 11. Laptopurile nu au tendință: prețul lor ține de configurație.
+Istoricul dintre 24 și 31 decembrie a fost refăcut din anunțurile păstrate.
 LLM-ul nu stabilește niciodată prețuri.

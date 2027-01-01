@@ -7,6 +7,20 @@ Fără CAPTCHA, conturi sau ocolirea vreunui blocaj. „Nu am găsit” înseamn
 
 Se adaugă la cele 110 magazine și 70 de site-uri de licitații testate în decembrie (vezi [SOURCE_INTEGRATIONS.md](SOURCE_INTEGRATIONS.md)).
 
+## Căutătorul automat (3.0, `radar/discover.py`)
+
+De la 3.0 botul caută singur: un site nou între două scanări, cel mult 10 cereri pe el.
+
+1. **De unde află:** magazinele care își scriu site-ul în titlurile de pe OLX, programele 2Performant la care nu ești înscris și lista din `radar/surse.txt`.
+2. **Ce verifică:** robots.txt, termenii (în română, engleză, germană, franceză, italiană, spaniolă, polonă, olandeză), sitemap, RSS, API, prețul pe pagină, codul de bare.
+3. **Ce compară:** la magazinele din România, până la 12 produse cu prețul cerut pe OLX. Un magazin mai scump decât OLX nu se propune.
+4. **Ce face cu rezultatul:** îl propune cel mult o dată la trei zile, cu butoane. Fără ✅ nu citește nimic. `/surse_noi` arată tot.
+
+Se oprește la 401/403/429, la verificări anti-robot și la prima interdicție din termeni.
+
+**Prima rulare reală (1 ianuarie 2027):** 97 de site-uri în două minute. 16 se pot citi, 60 cer un cititor scris special, 12 refuză roboții, 6 nu răspund, 2 interzic și 1 cere acord scris.
+Din titlurile OLX au ieșit 14 magazine, din care 6 se pot citi. Am citit 326 de produse de la ele: 70 s-au putut compara, **niciunul nu aduce câștig**. Doar globalcash.ro (amanet) are prețuri sub OLX, 8 din 9, dar cu marjă prea mică.
+
 ## Ce am învățat
 
 1. **Licitațiile statului român (ANABI) sunt cea mai bună sursă nouă.** La test erau 14 licitații deschise, 7 între 300 și 150.000 de lei. Cele 2 mașini cu piață cunoscută porneau de la 25% și 50% din prețul cerut pe OLX și Autovit. Atenție: unele nu au acte sau au kilometrii dați înapoi; botul arată ce a găsit inspecția.

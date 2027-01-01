@@ -16,7 +16,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1410 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1472 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
@@ -24,11 +24,11 @@ Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 
 | Categorie | Teste |
 |---|---|
 | Identificare și potrivire | 380 |
-| Regresie (greșeli găsite în anunțuri reale) | 327 |
-| Integrare (de la anunț la mesaj) | 290 |
-| Contractul surselor | 155 |
-| Preț de piață | 153 |
-| Profit, capital, import | 62 |
+| Regresie (greșeli găsite în anunțuri reale) | 328 |
+| Integrare (de la anunț la mesaj) | 293 |
+| Preț de piață | 176 |
+| Contractul surselor | 169 |
+| Profit, capital, import | 83 |
 | Recuperare după erori | 20 |
 | AI | 15 |
 | Securitate | 6 |

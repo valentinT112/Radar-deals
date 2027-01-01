@@ -6,7 +6,10 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 - clasa (🟢 A/B, 🟡 C) și scorul; produsul; sursa și linkul;
 - prețul, la cât se revinde prudent, profitul net, ROI;
 - încrederea și câte produse identice au fost comparate;
-- de ce e o oportunitate și ce poate merge prost;
+- de ce e o oportunitate;
+- ⏳ cât de ușor se vinde: șansa în 30 de zile, câți vând mai ieftin;
+- 🎲 câștigul dacă merge bine, normal și dacă stă;
+- ⚠️ riscul pe cinci părți: produs, vânzător, tranzacție, drum, piață;
 - la clasa C: ce ai de lămurit cu vânzătorul.
 
 **Butoane:**
@@ -27,9 +30,10 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 | /salvate, /watchlist | ofertele salvate |
 | /pauza, /pause · /porneste, /resume | oprești sau pornești alertele |
 | /setari, /settings | pragurile alertelor |
-| /dashboard | tabloul de bord, trimis ca fișier: 12 secțiuni, filtre, grafice; se deschide în browser, fără internet |
+| /dashboard | tabloul de bord, trimis ca fișier: 14 secțiuni, 11 filtre, grafice; se deschide în browser, fără internet |
 | /import | analiză manuală |
-| /pret, /palet | calculatorul de prețuri și paleți |
+| /pret PRODUS | cele șapte prețuri, în câte zile pleacă și tendința |
+| /palet | calculatorul de paleți; merge și cu coduri de bare |
 | /cauta, /lista, /sterge | căutările tale |
 | /prag, /zona, /pilot | reducere minimă, zonă, pilot automat |
 | /cumparat, /vandut N PREȚ [COMISION], /profit | jurnalul de profit, cu câștigul net |
@@ -37,6 +41,11 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 | /stoc, /capital [SUMA] | ce ai nevândut; bani liberi, investiți, câștigați |
 | /simulare [SUMA] | ce ar fi adus alertele trecute cu 1.000, 5.000, 10.000 lei (estimare) |
 | /aduc 300 eur germania iphone 14 128gb | cât te costă până la tine din altă țară și la cât s-ar vinde aici |
+| /trimit 1200 300 eur germania iphone 14 | invers: cumperi aici, vinzi acolo, cu toate costurile |
+| /alege 5000 | pe ce oferte de acum să pui banii; /alege 5000 1000/250/10 3000/600/60 compară ce scrii tu |
+| /bilant | câștigul real pe categorii, surse și țări; estimat față de realizat |
+| /laborator | strategii noi încercate pe hârtie |
+| /surse_noi | site-urile găsite și verificate singur, cu ✅ și ❌ |
 | /evolutie PRODUS | cum s-a mișcat prețul, zi cu zi |
 | /subevaluate, /oportunitati | ce apare des sub piață; idei noi, cu dovezi |
 | /propuneri, /decizii [anuleaza N] | ce propune botul și ce ai hotărât |

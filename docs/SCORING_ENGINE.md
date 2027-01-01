@@ -81,3 +81,17 @@ Botul **propune**, tu hotărăști cu ✅ sau ❌. Nicio regulă de bani nu se s
 | Respinse | cel puțin 10 pe săptămână, doar pentru ROI 15–25%, cu profit ≥250 lei și 8 anunțuri identice | regula de randament flexibil (aprobată; nu se mai propune) |
 
 `/propuneri` arată ce așteaptă, `/decizii` istoricul, `/decizii anuleaza N` întoarce o schimbare. O propunere refuzată nu revine 14 zile.
+
+## Cele cinci riscuri (3.0)
+
+O ofertă ieftină nu e o tranzacție sigură. Fiecare parte are nivelul ei (mic, mediu, mare) și motivul scris:
+
+| Parte | Ce o ridică |
+|---|---|
+| Produs | lipsuri din titlu, titlu și descriere care se contrazic, baterie sub 80%, posibilă copie, semne de uzură, anunț necitit |
+| Vânzător | cont nou, cont marcat de tine ca fals. Dacă nu se vede vechimea contului scrie **„necunoscut”**, nu „mic” |
+| Tranzacție | mult sub piață (poate fi țeapă), nevândut de multe zile la un preț bun |
+| Drum | predă doar personal, peste 150 km, drumul mănâncă din câștig |
+| Piață | puține anunțuri la fel, prețuri împrăștiate, preț în scădere, se vinde încet, multe anunțuri mai ieftine |
+
+Ce găsește AI-ul sau pagina anunțului se adaugă la partea ei. Riscurile nu schimbă pragurile; clasele rămân ca înainte.
