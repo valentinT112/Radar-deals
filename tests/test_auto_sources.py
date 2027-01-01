@@ -251,13 +251,13 @@ RSS = {"gadget": "<rss><channel>" + item("TOP 10: Oferte eMAG din 22.12.26", "ht
        "fly4free": item("Cheap flights from Bucharest to Rome from €20", "https://f/1") + item("Cheap flights from Prague to Dubai", "https://f/2"),
        "gamerpower": item("Graveyard Keeper (Epic Games) Giveaway", "https://p/1") + item("Let My Family In Playtest (Steam) Key Giveaway", "https://p/2"),
        "mydealz": item("126° - Căști Sony", "https://m/1", '<pepper:merchant name="Amazon" price="49,99€"/>') + item("Sneaker", "https://m/2", '<pepper:merchant name="Müller" price="5€"/>'),
-       "dealabs": "<html>eroare</html>"}
+       "dealabs": "<html>eroare</html>", "preisjaeger": "", "pepper_pl": "", "chollometro": "", "pepper_nl": ""}
 
 
 def test_rss_filters_dedupes_and_survives_errors(bot, monkeypatch):  # noqa: F811
     st, _, sent = bot
     by = {f["url"]: f["id"] for f in public_feeds.FEEDS}
-    assert len(by) == 5
+    assert len(by) == 9 and sum(not f.get("quiet") for f in public_feeds.FEEDS) == 5      # cele 4 noi (1.01.2027) sunt doar comparate, nu apar în rezumat
 
     def fetch(u):
         if by[u] == "dealabs":

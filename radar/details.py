@@ -4,6 +4,9 @@
 anunțurile cu care comparăm își știu configurația. Descrierea întreagă și datele vânzătorului nu se păstrează."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import re
 import time
 
@@ -130,8 +133,16 @@ def account_days(user: dict | None, now=None):
     return None
 
 
-def seller_risk(days, below=0.0) -> dict:
-    """Un cont făcut ieri care vinde la jumătate de preț e semnul clasic de țeapă."""
+def seller_key(user_id) -> str:
+    """Un semn scurt pentru contul care vinde, din care nu se poate afla contul (HMAC cu tokenul botului). Folosit doar ca să recunoaștem un vânzător marcat de tine ca fals."""
+    token = os.environ.get("TELEGRAM_TOKEN", "")
+    return hmac.new(token.encode(), str(user_id).encode(), hashlib.sha256).hexdigest()[:12] if user_id and token else ""
+
+
+def seller_risk(days, below=0.0, bad=0) -> dict:
+    """Un cont făcut ieri care vinde la jumătate de preț e semnul clasic de țeapă. bad: de câte ori ai marcat tu contul ca fals."""
+    if bad:
+        return {"risk": 0.9 if bad >= 2 else 0.6, "why": [f"ai marcat deja {'un anunț' if bad == 1 else f'{bad} anunțuri'} de la același vânzător ca fals"]}
     if days is None:
         return {"risk": 0.0, "why": []}
     if days < 30:

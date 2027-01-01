@@ -1085,9 +1085,9 @@ GPU_SIZES = {"1060", "3050", "3060", "3080", "4060", "5060", "960", "580", "570"
 TOOLS = {"bosch", "makita", "dewalt", "milwaukee", "hilti", "metabo", "festool", "einhell", "ryobi", "hikoki"}
 
 
-def vehicle(title: str) -> bool:
-    """Mașină sau motocicletă întreagă: fără an și km, prețul nu se poate compara doar după titlu."""
-    a = identify(title)
+def vehicle(title: str, idt=None) -> bool:
+    """Mașină sau motocicletă întreagă: fără an și km, prețul nu se poate compara doar după titlu. idt: identitatea, dacă o avem deja."""
+    a = idt or identify(title)
     if re.search(r"\b(?:atv|quad|utv|motocicl\w*|moped|motoret\w*|scuter(?! electric))\b", norm_text(title)) and not re.search(r"\b(?:copii|electric\w*|jucari\w*|telecomand\w*)\b", norm_text(title)):
         return not a.accessory
     return not a.accessory and (a.brand in CAR_BRANDS | MOTO_BRANDS or a.brand in ("honda", "yamaha", "ktm") and bool(MOTO_WORD.search(norm_text(title))))

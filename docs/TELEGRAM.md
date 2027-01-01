@@ -27,7 +27,7 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 | /salvate, /watchlist | ofertele salvate |
 | /pauza, /pause · /porneste, /resume | oprești sau pornești alertele |
 | /setari, /settings | pragurile alertelor |
-| /dashboard | raportul HTML, trimis ca fișier |
+| /dashboard | tabloul de bord, trimis ca fișier: 12 secțiuni, filtre, grafice; se deschide în browser, fără internet |
 | /import | analiză manuală |
 | /pret, /palet | calculatorul de prețuri și paleți |
 | /cauta, /lista, /sterge | căutările tale |
@@ -36,9 +36,16 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 | /cost N LEI ce, /pierdut N | cheltuieli pe produs; produs pierdut sau de aruncat |
 | /stoc, /capital [SUMA] | ce ai nevândut; bani liberi, investiți, câștigați |
 | /simulare [SUMA] | ce ar fi adus alertele trecute cu 1.000, 5.000, 10.000 lei (estimare) |
+| /aduc 300 eur germania iphone 14 128gb | cât te costă până la tine din altă țară și la cât s-ar vinde aici |
+| /evolutie PRODUS | cum s-a mișcat prețul, zi cu zi |
+| /subevaluate, /oportunitati | ce apare des sub piață; idei noi, cu dovezi |
 | /propuneri, /decizii [anuleaza N] | ce propune botul și ce ai hotărât |
 | /feed | adaugi un feed 2Performant |
 | /status | ultima scanare |
+
+**Mesaje programate:** dimineața (ce s-a găsit peste noapte), seara (cele mai bune 3, cu vot), duminica după 18 raportul săptămânii: alerte pe clase, precizie, bani, ce a învățat botul, oportunități noi.
+
+**Produse salvate (⭐):** verificate de două ori pe zi; primești un mesaj când prețul scade cu cel puțin 3% (minimum 30 de lei). `/salvate` arată și care nu mai sunt active.
 
 **Licitații UE:** alertă 🇪🇺 cu oferta curentă, ora de închidere, costul total estimat (comision + TVA + transport), revânzarea pe OLX și oferta maximă recomandată.
 

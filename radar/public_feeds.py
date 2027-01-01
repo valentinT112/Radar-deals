@@ -16,8 +16,13 @@ FEEDS = [
      "need": rf"\b({RO})\b|error fare|many european cities|from europe"},
     {"id": "gamerpower", "name": "GamerPower – jocuri gratuite", "url": "https://www.gamerpower.com/rss/giveaways", "icon": "🎮",
      "need": r"\((steam|epic games|gog|ubisoft|xbox|ps4|ps5)[^)]*\)", "skip": r"playtest|beta|dlc|\bpack\b|\bkey giveaway"},
-    {"id": "mydealz", "name": "mydealz – Germania (doar Amazon)", "url": "https://www.mydealz.de/rss/hot", "icon": "🇩🇪", "merchant": AMAZON},
-    {"id": "dealabs", "name": "Dealabs – Franța (doar Amazon)", "url": "https://www.dealabs.com/rss/hot", "icon": "🇫🇷", "merchant": AMAZON},
+    {"id": "mydealz", "name": "mydealz – Germania (doar Amazon)", "url": "https://www.mydealz.de/rss/hot", "icon": "🇩🇪", "merchant": AMAZON, "land": "DE"},
+    {"id": "dealabs", "name": "Dealabs – Franța (doar Amazon)", "url": "https://www.dealabs.com/rss/hot", "icon": "🇫🇷", "merchant": AMAZON, "land": "FR"},
+    # „quiet”: nu apar în rezumatul zilnic; sunt doar comparate cu piața din România (radar/arbitrage.py)
+    {"id": "preisjaeger", "name": "Preisjäger – Austria", "url": "https://www.preisjaeger.at/rss/hot", "icon": "🇦🇹", "merchant": AMAZON, "land": "AT", "quiet": True},
+    {"id": "pepper_pl", "name": "Pepper – Polonia", "url": "https://www.pepper.pl/rss/hot", "icon": "🇵🇱", "merchant": AMAZON, "land": "PL", "quiet": True},
+    {"id": "chollometro", "name": "Chollometro – Spania", "url": "https://www.chollometro.com/rss/hot", "icon": "🇪🇸", "merchant": AMAZON, "land": "ES", "quiet": True},
+    {"id": "pepper_nl", "name": "Pepper – Olanda", "url": "https://nl.pepper.com/rss/hot", "icon": "🇳🇱", "merchant": AMAZON, "land": "NL", "quiet": True},
 ]
 
 
@@ -73,9 +78,11 @@ def collect(state, fetch, allowed, health, log=print, every_s=3600, now=None):
                 continue
             seen.add(it["link"])
             order.append(it["link"])
-            if keep(f, it):
+            if not f.get("quiet") and keep(f, it):
                 items.append({**it, "src": f["id"], "ts": int(now)})
                 n += 1
+            if f.get("land") and it["price"]:                # toate magazinele, pentru comparația cu piața de aici
+                state["eu"] = [*state.get("eu", []), {**it, "src": f["id"], "ts": int(now)}][-400:]
     state["seen"] = order[-2000:]
     state["items"] = [i for i in items if now - i["ts"] < 2 * 86400][-200:]
     return n
@@ -84,7 +91,7 @@ def collect(state, fetch, allowed, health, log=print, every_s=3600, now=None):
 def digest(state, per_source=3, only_new=True):
     """Mesaj HTML pentru Telegram: titlul e linkul, ca mesajul să rămână scurt."""
     parts = []
-    for f in FEEDS:
+    for f in (x for x in FEEDS if not x.get("quiet")):
         its = [i for i in reversed(state.get("items", [])) if i["src"] == f["id"] and not (only_new and i.get("sent"))][:per_source]
         if its:
             parts.append(f"{f['icon']} <b>{escape(f['name'])}</b>\n" + "\n".join(

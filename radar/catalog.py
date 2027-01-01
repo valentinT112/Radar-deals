@@ -76,7 +76,7 @@ def update(db, now=None, fresh_days=3) -> int:
     for r in db.c.execute("SELECT title, last_price, condition, facts FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=100", (int(now) - fresh_days * 86400,)):
         idt = ident.identify(full(r["title"] or "", r["facts"]))
         fp = "" if idt.broken or idt.high_risk else idt.fingerprint
-        if not fp:
+        if not fp or ident.vehicle(r["title"] or "", idt):              # o mașină fără an și km nu e „același produs”
             continue
         state = compare.state_of(r["title"], r["condition"] or "") or "folosit"
         if state == "defect":

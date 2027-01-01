@@ -107,6 +107,8 @@ def normalize(raw: dict, search: str = "") -> Listing | None:
         l.extra["bat"] = int(raw["bat"])                     # sănătatea bateriei, din descriere
     if raw.get("acc_days") is not None:
         l.extra["acc"] = raw["acc_days"]                     # vechimea contului care vinde, în zile
+    if raw.get("sk"):
+        l.extra["sk"] = str(raw["sk"])[:12]                  # semnul vânzătorului, fără nume (details.seller_key)
     l.source = source_of(url)
     l.id = listing_id(url)
     # amprentă pentru același produs repostat cu alt link (titlu + preț rotunjit + oraș)

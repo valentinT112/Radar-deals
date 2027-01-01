@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from . import identify as ident
+from . import identify as ident, names
 from . import compare, deals, details, pricing, profit, scoring
 
 
@@ -236,7 +236,7 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
              + (f" în aceeași stare ({est.basis})" if est.basis in compare.STATES else " (nou/resigilat comparat și cu folosite, deci prudent)" if est.basis == "mixt" else "")
              + (" · ⚠️ ESTIMARE NESIGURĂ" if est.low_confidence else ""),
              f"🚗 Mașina: {car}" if car else
-             f"🔎 Produs: {me.label()} · stare: {(compare.state_of(listing.title, (listing.extra or {}).get('state', '')) or 'neprecizată') if not me.broken else 'defect'}"
+             f"🔎 Produs: {names.pretty(me.fingerprint) or me.label()} · stare: {(compare.state_of(listing.title, (listing.extra or {}).get('state', '')) or 'neprecizată') if not me.broken else 'defect'}"
              + (f" · are: {', '.join(me.accessories)}" if me.accessories else "")
              + (f" · lipsă: {', '.join(me.missing)}" if me.missing else "")]
     if listing.location:

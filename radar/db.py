@@ -73,12 +73,14 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
-        from . import archive, catalog, imob, learning, moto, survey, wide
+        from . import ai, archive, catalog, imob, learning, moto, survey, wide
         self.index = None                                     # construit la prima căutare de produse identice
         self.c.executescript(archive.SCHEMA)
         self.c.executescript(catalog.SCHEMA)
         self.c.executescript(survey.SCHEMA)
         self.c.executescript(learning.SCHEMA)
+        self.c.executescript(ai.SCHEMA)
+        self.c.execute("CREATE TABLE IF NOT EXISTS sellers(k TEXT PRIMARY KEY, bad INTEGER DEFAULT 0, last INTEGER)")
         if "facts" not in {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}:
             self.c.execute("ALTER TABLE listings ADD COLUMN facts TEXT")
         have = {r[1] for r in self.c.execute("PRAGMA table_info(deal_analyses)")}
@@ -325,10 +327,10 @@ class DB:
     def best_alerts(self, hours=24, n=3, now=None):
         """Cele mai bune alerte, câte una pe anunț; cele sigure înaintea celor „de verificat”."""
         cut, out, seen = int(now or time.time()) - hours * 3600, [], set()
-        for r in self.c.execute("""SELECT a.id, a.listing_id, a.search, a.price, a.profit_net, a.score, a.passed, l.title, l.url,
+        for r in self.c.execute("""SELECT a.id, a.listing_id, a.search, a.price, a.profit_net, a.score, a.passed, a.grade, l.title, l.url,
                (SELECT active FROM alert_checks c WHERE c.listing_id=a.listing_id ORDER BY ts DESC LIMIT 1) active_check
                FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.alerted=1 AND a.ts>=?
-               ORDER BY a.passed DESC, a.score DESC, a.profit_net DESC""", (cut,)):
+               ORDER BY CASE a.grade WHEN 'A' THEN 0 WHEN 'B' THEN 1 WHEN 'C' THEN 3 ELSE 2 - a.passed + 1 END, COALESCE(a.score2, a.score) DESC, a.profit_net DESC""", (cut,)):
             if r["listing_id"] not in seen:
                 seen.add(r["listing_id"])
                 out.append(dict(r))
@@ -404,6 +406,15 @@ class DB:
     def feedback(self, analysis_id, listing_id, action, reason="", now=None):
         self.c.execute("INSERT INTO deal_feedback VALUES(?,?,?,?,?)",
                        (analysis_id, listing_id, action, reason, int(now or time.time())))
+
+    def seller_bad(self, k: str) -> int:
+        """De câte ori ai marcat un anunț al acestui vânzător ca fals. `k` e un semn fără nume (details.seller_key)."""
+        r = self.c.execute("SELECT bad FROM sellers WHERE k=?", (k,)).fetchone() if k else None
+        return r["bad"] if r else 0
+
+    def mark_seller(self, k: str, now=None):
+        if k:
+            self.c.execute("INSERT INTO sellers VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET bad=bad+1, last=excluded.last", (k, int(now or time.time())))
 
     def add_purchase(self, listing_id, title, price, est_resale=None, est_profit=None, now=None) -> int:
         return self.c.execute("INSERT INTO purchases(listing_id, title, price, est_resale, est_profit, ts) VALUES(?,?,?,?,?,?)",

@@ -33,6 +33,8 @@ defaults:
     magazine: {Vexio.ro: 103131, Dwyn.ro: 87557, CITGrup.ro: 67678, PCMadd.com: 59438, Karcher.com: 149514, Hotpick.ro: 142963, Alecoair.ro: 96348, MatHaus.ro: 124829, Techstar.ro: 88017, Contakt.ro: 130510, Geekmall.ro: 132216, Dualstore.ro: 127683, ABDComputer.ro: 62479}
   scade: true                   # resigilate eMAG/Altex/evoMAG (scade.ro), 3 pagini pe oră, doar cele sub prețul de pe OLX
   unpir: true                   # licitatii-unpir.ro: licitații online din insolvență, la 2 ore
+  anabi: true                   # anabi.just.ro: bunuri confiscate, vândute de stat la licitație online, la 6 ore
+  europa: true                  # oferte din fluxurile publice din UE, comparate cu piața de aici, cu toate costurile (docs/ARBITRAGE.md)
   site_uri: []                  # site-uri citite direct (sitemap); Lensun a cerut verificare anti-robot, scos la 31.12.2026
   dealster: true                # oferte alese de comunitatea dealster.ro (RSS public), o dată pe oră
   pagini_masini: 5              # pagini de mașini noi pe scanare, OLX și Autovit; se oprește la cele deja văzute

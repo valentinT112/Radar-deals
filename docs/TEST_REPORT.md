@@ -4,7 +4,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **769 trecute** (539 înainte de versiunea 2.0; niciunul scos sau oprit). Rulează la fiecare modificare, în `tests.yml`.
+`python -m pytest -q tests`: **880 trecute** (539 înainte de versiunea 2.0; niciunul scos sau oprit). Rulează la fiecare modificare, în `tests.yml`.
 Toate folosesc titluri inventate: anunțurile reale ale altor oameni nu se pun în depozitul public.
 
 ## Identificarea produsului, pe titluri reale
@@ -36,7 +36,7 @@ Setul a fost folosit și la reparații, deci e o verificare că nu stricăm ceva
 
 ## Bani
 
-Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital și flux de bani: toate cazurile din teste dau rezultatul calculat de mână (`tests/test_engine.py`, `tests/test_capital.py`, `tests/test_learning.py`).
+Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital și flux de bani: toate cazurile din teste dau rezultatul calculat de mână (`tests/test_engines.py`, `tests/test_capital.py`, `tests/test_learning.py`).
 
 ## Repetiție cu baza reală
 

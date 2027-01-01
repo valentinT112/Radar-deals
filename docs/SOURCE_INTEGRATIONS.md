@@ -53,3 +53,9 @@ Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, 
 - Licitații, 70 de site-uri testate: Zoll-Auktion (§ 8) nu permite refolosirea conținutului fără acord; Autobid, OPENLANE, Ayvens Carmarket, eCarsTrade sunt doar pentru comercianți auto. Rămân active: licitatii-insolventa.ro, registrul UNEJ, Vavato/Troostwijk/Surplex.
 - **licitatii-unpir.ro** integrat (`radar/unpir.py`): 7 categorii la 2 ore, doar licitații programate, cu pornirea la cel mult 80% din ce se cere pe OLX/Autovit când piața e cunoscută.
 - Paznic (`watch_sources`): scrie în privat când o sursă tace, cursul e vechi sau memoria nu se salvează. Memoria se taie singură peste 70 MB (GitHub refuză peste 100 MB).
+
+## Adăugate la 1 ianuarie 2027
+
+- **ANABI** (`radar/anabi.py`): prima pagină și 5 categorii la 6 ore, plus pagina fiecărei licitații noi (an, kilometri, TVA, garanție, acte, observațiile inspecției). Mașinile se compară cu OLX/Autovit, întâi cu rulaj apropiat. Doar în privat.
+- **Fluxurile Pepper** din Germania, Franța, Austria, Polonia, Spania, Olanda (`radar/arbitrage.py`): toate ofertele cu preț, evaluate cu prețul ajuns la tine. Austria, Polonia, Spania și Olanda nu apar în rezumatul zilnic.
+- Testate și nefolosite: Used Products, refurbished.ro, afbshop.de (prețuri peste OLX), lapstore.de (doar accesorii în probă), toolnation.nl (429 la citire).

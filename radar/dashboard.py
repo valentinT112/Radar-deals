@@ -1,110 +1,129 @@
-"""Dashboard HTML autonom, generat din baza de date și trimis privat pe Telegram (fără server, fără date publice)."""
+"""Tabloul de bord: un singur fișier HTML, trimis privat pe Telegram. Fără server, fără adrese publice, fără cereri în rețea.
+
+`collect` adună datele (fiecare secțiune separat, ca o eroare să nu le strice pe celelalte), iar `dashboard_template.html` le afișează."""
 from __future__ import annotations
 
-import html
 import json
+import os
+import statistics
 import time
+from pathlib import Path
 
-from .sources import REGISTRY, ICON, TEMPORARILY_UNAVAILABLE
+from . import ai, capital, catalog, learning, opportunity, reports, survey, topics
+from .scoring import merge
+from .sources import ICON, REGISTRY, TEMPORARILY_UNAVAILABLE
 
-CSS = """
-:root{--bg:#0b0d10;--card:#13161b;--line:#222731;--txt:#e8eaed;--mut:#8b93a1;--acc:#7dd3a8;--warn:#f0b35a;--bad:#ef6b6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 -apple-system,Segoe UI,Inter,Roboto,sans-serif}
-.wrap{max-width:1100px;margin:auto;padding:20px}h1{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
-.sub{color:var(--mut);font-size:12px;margin-bottom:18px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:26px 0 10px;font-weight:600}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}.k b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
-.k span{color:var(--mut);font-size:12px}table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}th{color:var(--mut);font-weight:500;font-size:12px}
-tr:last-child td{border-bottom:0}a{color:var(--acc);text-decoration:none}.num{text-align:right}.mut{color:var(--mut)}
-.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#1c2129}.good{color:var(--acc)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-.bars{display:flex;align-items:flex-end;gap:3px;height:90px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
-.bar{flex:1;background:#2a3140;border-radius:3px 3px 0 0;position:relative}.bar i{position:absolute;bottom:0;left:0;right:0;background:var(--acc);border-radius:3px 3px 0 0}
-.scroll{overflow-x:auto}@media(max-width:600px){.wrap{padding:12px}td,th{padding:6px}.hide{display:none}}
-"""
+TEMPLATE = Path(__file__).with_name("dashboard_template.html")
+DAY = 86400
+LAND = {"mydealz.de": "Germania", "dealabs.com": "Franța", "preisjaeger.at": "Austria", "pepper.pl": "Polonia", "chollometro.com": "Spania", "nl.pepper.com": "Olanda", "vavato.com": "UE", "troostwijkauctions.com": "UE", "surplex.com": "UE"}
+SITE = {"olx.ro": "OLX", "autovit.ro": "Autovit"}
+STATUS = {"ACTIVE": "merge", "DISABLED": "oprită", "FEED_AVAILABLE": "pe feed", "API_AVAILABLE": "pe API", "AUTHORIZATION_REQUIRED": "cere acord", "MANUAL_IMPORT": "doar manual", "APPROVAL_REQUIRED": "cere aprobare", "TEMPORARILY_UNAVAILABLE": "pauză"}
+topic = lambda search, title: topics.TOPICS.get(topics.of(search or "", title or ""), ("Altele",))[0].split(" ", 1)[-1]
 
 
-def _f(n, suf=""):
-    if n is None:
-        return "—"
-    return f"{n:,.0f}".replace(",", ".") + suf
+def _deals(db, now, days=14, limit=400) -> list:
+    out = []
+    for r in db.c.execute("""SELECT a.ts, a.search, a.price, a.median, a.conservative, a.profit_net, a.roi, a.confidence, a.n_comparables, a.grade, a.score2, a.alerted, a.reasons, a.evidence, l.title, l.url, l.source, l.location,
+            (SELECT c.active FROM alert_checks c WHERE c.listing_id=a.listing_id ORDER BY c.ts DESC LIMIT 1) alive, MAX(a.id)
+            FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.ts>? AND a.grade IN ('A','B','C','D') GROUP BY a.listing_id ORDER BY a.ts DESC LIMIT ?""", (now - days * DAY, limit)):
+        out.append({"ts": r["ts"], "t": r["title"] or "", "u": r["url"], "s": SITE.get(r["source"], r["source"] or "—"), "y": LAND.get(r["source"], "România"), "c": topic(r["search"], r["title"]), "l": (r["location"] or "").split(",")[0], "p": r["price"], "m": r["median"], "r": r["conservative"], "n": r["profit_net"],
+                    "o": r["roi"], "f": r["confidence"], "q": r["n_comparables"], "g": r["grade"], "k": r["score2"], "a": r["alerted"], "v": r["alive"], "x": json.loads(r["reasons"] or "[]")[:6], "e": [[round(e["price"]), e.get("url", "")] for e in json.loads(r["evidence"] or "[]")[:5]]})
+    return out
 
 
-def render(db, health_state: dict, *, demo=False, now=None) -> str:
-    now = now or time.time()
-    s = db.stats(30)
-    e = html.escape
-    kp = [("Anunțuri procesate (30 z)", _f(s["listings"])), ("Anunțuri noi", _f(s["listings_noi"])),
-          ("Oportunități trimise", _f(s["alerte"])), ("ROI mediu", _f(s["roi_mediu"], "%")),
-          ("Profit potențial estimat", _f(s["profit_potential"], " lei")), ("Profit realizat", _f(s["profit_realizat"], " lei")),
-          ("Precizie (👍 / 👍+👎)", _f(s["precizie"], "%")), ("Cumpărate / vândute", f"{s['cumparate']} / {s['vandute']}")]
-    out = [f"<!doctype html><html lang=ro><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-           f"<title>Radar Deals</title><style>{CSS}</style><div class=wrap>",
-           f"<h1>Radar Deals {'<span class=\"pill warn\">DATE DEMO</span>' if demo else ''}</h1>",
-           f"<div class=sub>Generat {time.strftime('%d.%m.%Y %H:%M', time.gmtime(now + 7200))} · date reale din istoricul botului · ultimele 30 de zile</div>",
-           "<div class=kpis>" + "".join(f"<div class=k><b>{v}</b><span>{k}</span></div>" for k, v in kp) + "</div>"]
-    days = db.daily(30)
-    if days:
-        mx = max(d["analize"] for d in days) or 1
-        out.append("<h2>Activitate zilnică (analize / alerte)</h2><div class=bars>" + "".join(
-            f"<div class=bar style='height:{d['analize'] / mx * 100:.0f}%' title='{d['d']}: {d['analize']} analize, {d['alerte'] or 0} alerte'>"
-            f"<i style='height:{(d['alerte'] or 0) / max(1, d['analize']) * 100:.0f}%'></i></div>" for d in days) + "</div>")
-    out.append("<h2>Surse</h2><div class=scroll><table><tr><th>Sursă</th><th>Statut</th><th class=hide>Acces</th><th class=num>Anunțuri</th><th>Ultima OK</th></tr>")
-    for src in REGISTRY.values():
-        g = health_state.get(src.id, {})
-        st = TEMPORARILY_UNAVAILABLE if g.get("open_until", 0) > now else src.status
-        ago = f"acum {int((now - g['last_ok']) // 60)} min" if g.get("last_ok") else "—"
-        out.append(f"<tr><td>{e(src.name)}</td><td>{ICON.get(st, '')} {st}</td><td class='hide mut'>{e(src.access)}</td>"
-                   f"<td class=num>{_f(g.get('items'))}</td><td>{ago}{' · <span class=bad>' + str(g['consec']) + ' erori</span>' if g.get('consec') else ''}</td></tr>")
-    out.append("</table></div>")
-    cats = db.top_categories()
-    if cats:
-        out.append("<h2>Cele mai bune categorii</h2><table><tr><th>Căutare/categorie</th><th class=num>Alerte</th><th class=num>ROI mediu</th><th class=num>Profit estimat</th></tr>"
-                   + "".join(f"<tr><td>{e(c['category'] or '—')}</td><td class=num>{c['alerte']}</td><td class=num>{_f(c['roi'], '%')}</td>"
-                             f"<td class=num>{_f(c['profit'], ' lei')}</td></tr>" for c in cats) + "</table>")
-    rec = db.recent_alerts(40)
-    fbmap = {"good": "<span class=good>👍</span>", "false": "<span class=bad>👎</span>", "save": "⭐", "bought": "🛒", "ignore": "🙈"}
-    out.append("<h2>Oportunități recente</h2>")
-    if rec:
-        out.append("<div class=scroll><table><tr><th>Produs</th><th class=num>Preț</th><th class='num hide'>Revânzare</th><th class=num>Profit</th>"
-                   "<th class=num>ROI</th><th class=num>Scor</th><th class=hide>Încr.</th><th></th></tr>" + "".join(
-                       f"<tr><td><a href='{e(r['url'] or '#')}'>{e((r['title'] or '')[:70])}</a><div class=mut>{e(r['search'] or '')}"
-                       f" · {time.strftime('%d.%m %H:%M', time.gmtime(r['ts'] + 7200))}</div></td><td class=num>{_f(r['price'])}</td>"
-                       f"<td class='num hide'>{_f(r['conservative'])}</td><td class=num>{_f(r['profit_net'])}</td><td class=num>{_f(r['roi'], '%')}</td>"
-                       f"<td class=num><b>{r['score'] or '—'}</b></td><td class=hide>{round((r['confidence'] or 0) * 100)}% · {r['n_comparables']}</td>"
-                       f"<td>{fbmap.get(r['fb'], '')}</td></tr>" for r in rec) + "</table></div>")
-    else:
-        out.append("<p class=mut>Încă nu sunt oportunități înregistrate în noul istoric.</p>")
-    perf = db.source_performance(30)
-    if perf:
-        out.append("<h2>Performanța pe surse (30 z)</h2><table><tr><th>Sursă</th><th class=num>Analize</th><th class=num>Alerte</th>"
-                   "<th class=num>👍</th><th class=num>👎</th><th class=num>Profit estimat</th></tr>" + "".join(
-                       f"<tr><td>{e(p['source'] or '—')}</td><td class=num>{_f(p['analize'])}</td><td class=num>{_f(p['alerte'])}</td>"
-                       f"<td class=num>{_f(p['bune'])}</td><td class=num>{_f(p['false_'])}</td><td class=num>{_f(p['profit'], ' lei')}</td></tr>"
-                       for p in perf) + "</table>")
-    ch = db.channel_stats(1)
-    out.append("<h2>Canal public (24 h)</h2>" + ("<table><tr><th>Tip</th><th class=num>Publicate</th><th class=num>Eșuate</th></tr>" + "".join(
-        f"<tr><td>{e(c['kind'])}</td><td class=num>{_f(c['ok'])}</td><td class='num{' bad' if c['erori'] else ''}'>{_f(c['erori'])}</td></tr>"
-        for c in ch) + "</table>" if ch else "<p class=mut>Nicio postare în ultimele 24 de ore.</p>"))
-    reasons = db.rejection_reasons(1)
-    out.append("<h2>Respinse în ultimele 24 h, după motiv</h2>")
-    if reasons:
-        tot = sum(n for _, n in reasons) or 1
-        out.append("<table><tr><th>Motiv</th><th class=num>Anunțuri</th></tr>" + "".join(
-            f"<tr><td>{e(r)}</td><td class=num>{_f(n)} <span class=mut>({n * 100 // tot}%)</span></td></tr>" for r, n in reasons) + "</table>")
-        rej = db.recent_rejections(20)
-        out.append("<div class=scroll><table><tr><th>Anunț respins</th><th class=num>Preț</th><th>Motiv</th></tr>" + "".join(
-            f"<tr><td><a href='{e(r['url'] or '#')}'>{e((r['title'] or '')[:60])}</a><div class=mut>{e(r['search'] or '')}</div></td>"
-            f"<td class=num>{_f(r['price'])}</td><td class=mut>{e('; '.join(json.loads(r['reasons'] or '[]'))[:120])}</td></tr>"
-            for r in rej) + "</table></div>")
-    else:
-        out.append("<p class=mut>Niciun anunț respins în ultimele 24 de ore.</p>")
-    out.append("<h2>Performanța recomandărilor</h2><table>"
-               f"<tr><td>Rata de fals pozitive</td><td class=num>{_f(s['fals_pozitive'], '%')}</td></tr>"
-               f"<tr><td>Feedback total</td><td class=num>{sum(s['feedback'].values())}</td></tr>"
-               f"<tr><td>Salvate</td><td class=num>{s['salvate']}</td></tr>"
-               f"<tr><td>Profit estimat vs. realizat (vândute)</td><td class=num>{_f(s['profit_estimat_vandute'], ' lei')} → {_f(s['profit_realizat'], ' lei')}</td></tr>"
-               f"<tr><td>Zile medii până la vânzare</td><td class=num>{s['zile_vanzare'] or '—'}</td></tr></table>")
-    out.append("<div class=sub style='margin-top:20px'>Estimările se bazează pe prețuri cerute în anunțuri active, nu pe vânzări încheiate. "
-               "Profitul realizat vine doar din ce ai notat cu /cumparat și /vandut.</div></div>")
-    return "".join(out)
+def _daily(db, now, days=21) -> dict:
+    rows = {(r["d"], r["g"]): r["n"] for r in db.c.execute("SELECT CAST((ts+7200)/86400 AS INTEGER) d, CASE WHEN grade IN ('A','B') THEN grade WHEN grade='C' THEN 'C' WHEN passed=1 THEN 'B' ELSE 'C' END g, COUNT(DISTINCT listing_id) n FROM deal_analyses WHERE alerted=1 AND ts>? GROUP BY 1, 2", (now - days * DAY,))}
+    if not rows:
+        return {"l": [], "A": [], "B": [], "C": []}
+    span = range(min(d for d, _ in rows), (now + 7200) // DAY + 1)
+    return {"l": [time.strftime("%d.%m", time.gmtime(d * DAY)) for d in span], **{g: [rows.get((d, g), 0) for d in span] for g in "ABC"}}
+
+
+def _categories(db, now, days=14) -> list:
+    g = {}
+    for r in db.c.execute("SELECT l.title, a.search, a.grade, a.profit_net net FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.ts>? AND a.grade IS NOT NULL GROUP BY a.listing_id HAVING a.id=MAX(a.id)", (now - days * DAY,)):
+        x = g.setdefault((topics.of(r["search"] or "", r["title"] or ""), topic(r["search"], r["title"])), {"n": 0, "ab": [], "cc": 0})
+        x["n"] += 1
+        x["cc"] += r["grade"] == "C"
+        if r["grade"] in ("A", "B"):
+            x["ab"].append(r["net"] or 0)
+    return sorted(({"c": name, "n": x["n"], "ab": len(x["ab"]), "cc": x["cc"], "net": statistics.median(x["ab"]) if x["ab"] else None, "z": survey.speed(db, "", "", key, now=now).get("days")} for (key, name), x in g.items()), key=lambda c: (-c["ab"], -c["n"]))
+
+
+def _products(db, now, limit=250) -> list:
+    last = db.c.execute("SELECT MAX(day) FROM product_prices").fetchone()[0]
+    hist, out = {}, []
+    if not last:
+        return []
+    for r in db.c.execute("SELECT fp, state, med FROM product_prices WHERE day>=? ORDER BY day", (last - 30,)):
+        hist.setdefault((r["fp"], r["state"]), []).append(r["med"])
+    for r in db.c.execute("SELECT p.fp, p.state, p.n, p.p25, p.med, x.base FROM product_prices p LEFT JOIN products x ON x.fp=p.fp WHERE p.day>=? GROUP BY p.fp, p.state HAVING p.day=MAX(p.day) ORDER BY p.n DESC LIMIT ?", (last - 2, limit)):
+        sp = survey.speed(db, r["fp"], now=now)
+        out.append({"t": opportunity.pretty(r["fp"]), "s": r["state"], "m": r["med"], "q": r["p25"], "n": r["n"], "h": hist.get((r["fp"], r["state"]), [])[-30:], "d": catalog.trend(db, r["fp"], r["state"], now=now),
+                    "z": sp.get("days") if sp.get("level") == "produs" else None})
+    return out
+
+
+def _sources(health, now) -> list:
+    out = []
+    for s in REGISTRY.values():
+        g = health.get(s.id, {})
+        st = TEMPORARILY_UNAVAILABLE if g.get("open_until", 0) > now else s.status
+        out.append({"n": s.name, "st": f"{ICON.get(st, '')} {STATUS.get(st, st)}".strip(), "ok": g.get("last_ok"), "c": g.get("consec", 0), "a": s.access, "bad": g.get("consec", 0) >= 3 or st == TEMPORARILY_UNAVAILABLE})
+    return out
+
+
+def _system(db, now) -> dict:
+    runs = [dict(r) for r in db.c.execute("SELECT started, finished, listings, new_listings, analyses, alerts, errors FROM scan_runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 40")][::-1]
+    day = [dict(r) for r in db.c.execute("SELECT started, finished, errors FROM scan_runs WHERE started>?", (now - DAY,))]
+    dur = [(r["finished"] - r["started"]) / 60 for r in day if r["finished"]]
+    c = db.c.execute("SELECT v FROM meta WHERE k='copie'").fetchone()
+    c = json.loads(c[0]) if c else {}
+    return {"last": runs[-1]["started"] if runs else None, "n24": len(day), "err24": sum(r["errors"] or 0 for r in day), "med": round(statistics.median(dur), 1) if dur else None, "rows": db.c.execute("SELECT COUNT(*) FROM listings").fetchone()[0], "ver": os.environ.get("GITHUB_SHA", "")[:7],
+            "copie": ("verificată " + time.strftime("%d.%m", time.gmtime(c["ts"] + 7200)) if c.get("ok") else "⚠️ cu probleme") if c else "", "runs": [[time.strftime("%H:%M", time.gmtime(r["started"] + 7200)), round((r["finished"] - r["started"]) / 60, 1), r["listings"], r["new_listings"], r["analyses"], r["alerts"], r["errors"] or 0] for r in runs]}
+
+
+def _settings(cfg, st) -> list:
+    if not cfg:
+        return []
+    th, pr, d, s = merge(cfg.get("scor"))["praguri"], cfg.get("profit") or {}, cfg.get("defaults") or {}, st.get("settings") or {}
+    return [["Profit net minim", f"{th['profit_net_min']:g} lei", "/setari profit 150"], ["Randament minim", f"{th['roi_min']:g}%", "/setari roi 30"], ["Scor minim", f"{th['scor_min']:g}", "/setari scor 65"], ["Încredere minimă", f"{th['incredere_min'] * 100:.0f}%", "/setari incredere 60"],
+            ["Transport când nu știu orașul", f"{pr.get('transport', 50):g} lei", "/setari transport 80"], ["Rezervă de risc", f"{float(pr.get('rezerva_risc_pct', 0.05)) * 100:.0f}%", "/setari risc 5"], ["Scădere din prețurile cerute", f"{float(pr.get('reducere_preturi_cerute', 0.1)) * 100:.0f}%", "se schimbă din /propuneri"],
+            ["Alerte pe oră, cel mult", str(s.get("max_pe_ora", d.get("max_alerte_pe_ora", 20))), "/setari ora 10"], ["Randament flexibil la profit mare", "pornit" if (cfg.get("reguli") or {}).get("roi_flexibil") else "oprit", "se schimbă din /propuneri"], ["Verificarea AI", "pornită" if ai.enabled(cfg) else "oprită", "config.yaml"],
+            ["Zona", f"{s.get('zona') or 'toată țara'}" + (f", {s['raza_km']} km" if s.get("zona") and s.get("raza_km") else ""), "/zona pitesti 50"], ["Alertele", "pe pauză" if s.get("pauza") else "pornite", "/pauza · /porneste"]]
+
+
+def collect(db, health: dict, st=None, cfg=None, now=None, demo=False) -> dict:
+    now, st, cfg = int(now or time.time()), st or {}, cfg or {}
+    err = []
+
+    def safe(name, fn, default):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 – o secțiune stricată nu le ascunde pe celelalte
+            err.append(f"{name}: {type(e).__name__} {str(e)[:80]}")
+            return default
+    s, items = safe("cifre", lambda: db.stats(30), {}), st.get("jurnal") or []
+    money = safe("bani", lambda: capital.summary(items, st.get("settings", {}).get("capital"), now), {})
+    fb = s.get("feedback") or {}
+    return {
+        "now": now, "made": time.strftime("%d.%m.%Y, %H:%M", time.gmtime(now + 7200)), "demo": demo,
+        "kpi": {"alerte": s.get("alerte"), "analize": s.get("analize"), "listings": s.get("listings"), "noi": s.get("listings_noi"), "precizie": s.get("precizie"), "voturi": fb.get("good", 0) + fb.get("false", 0), "lat": safe("întârziere", lambda: reports.delay(st.get("lat"), now), None), "net": money.get("net"), "vandute": money.get("vandute", 0), "stoc": money.get("investit"), "instoc": money.get("in_stoc", 0)},
+        "deals": safe("oferte", lambda: _deals(db, now), []), "daily": safe("zile", lambda: _daily(db, now), {"l": [], "A": [], "B": [], "C": []}), "cats": safe("categorii", lambda: _categories(db, now), []),
+        "perf": safe("surse", lambda: [{"s": SITE.get(p["source"], p["source"] or "—"), "n": p["analize"], "a": p["alerte"] or 0, "up": p["bune"], "down": p["false_"]} for p in db.source_performance(14)], []), "rejected": safe("respinse", lambda: db.rejection_reasons(1), []),
+        "auctions": safe("licitații", lambda: [{"t": x[2], "s": x[1], "p": x[3], "m": x[4], "u": x[5] if len(x) > 5 else ""} for x in reversed(st.get("lic_log") or []) if x[0] > now - 30 * DAY]
+                         + [{"t": r["title"], "s": "Licitații UE", "p": r["price"], "m": r["median"], "u": r["url"]} for r in db.c.execute("SELECT l.title, l.url, a.price, a.median FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.search='Licitații UE' AND a.alerted=1 AND a.median>a.price AND a.ts>? ORDER BY a.ts DESC LIMIT 30", (now - 30 * DAY,))], []),
+        "products": safe("prețuri", lambda: _products(db, now), []), "nproducts": safe("produse", lambda: db.c.execute("SELECT COUNT(*) FROM products").fetchone()[0], 0),
+        "saved": [{"t": w.get("t", ""), "u": w.get("u", ""), "p": w.get("p"), "n": w.get("now"), "r": w.get("r"), "g": bool(w.get("gone"))} for w in reversed(st.get("watchlist") or [])],
+        "money": money, "stock": [{"t": x["ce"], "p": x["cumparat"], "c": capital.costs(x), "z": max(0, round((now - x["t_cumparat"]) / DAY)), "e": x.get("estimat")} for x in items if capital.gain(x) is None], "flow": safe("flux", lambda: capital.cash_flow(items, 12), []),
+        "sim": safe("simulare", lambda: capital.table(capital.from_db(db, now=now)), {"n": 0, "days": 0, "rows": []}),
+        "ideas": safe("idei", lambda: opportunity.report(db, now=now, limit=8), []), "classes": safe("clase", lambda: [{"g": g, **x} for g, x in sorted(reports.by_class(db, 30, now).items()) if g in "ABCD"], []),
+        "proposals": safe("propuneri", lambda: [{"t": r["text"], "b": r["basis"]} for r in learning.pending(db)], []), "decisions": safe("hotărâri", lambda: [learning.line(r) for r in learning.history(db, 12)], []),
+        "ai": {"on": ai.enabled(cfg), **safe("ai", lambda: ai.summary(db, 30, now), {})}, "sources": safe("sănătate", lambda: _sources(health or {}, now), []), "system": safe("sistem", lambda: _system(db, now), {"last": None, "n24": 0, "err24": 0, "runs": []}), "settings": safe("setări", lambda: _settings(cfg, st), []), "errors": err}
+
+
+def render(db, health_state: dict, *, st=None, cfg=None, demo=False, now=None) -> str:
+    """Datele intră ca JSON cu „<” scris \\u003c: un titlu de anunț nu poate închide scriptul sau adăuga HTML."""
+    data = json.dumps(collect(db, health_state, st, cfg, now, demo), ensure_ascii=False, default=str, separators=(",", ":")).replace("<", "\\u003c").replace("\u2028", " ").replace("\u2029", " ")
+    html = TEMPLATE.read_text(encoding="utf-8")
+    return (html.replace("<h1>Radar Deals</h1>", "<h1>Radar Deals · DATE DEMO</h1>") if demo else html).replace("__DATA__", data)

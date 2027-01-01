@@ -5,7 +5,8 @@ estimează prețul de piață cu dovezi, calculează profitul net și ROI-ul det
 trimite doar oportunitățile care trec pragurile tale. Rulează gratuit pe GitHub Actions, 24/7.
 
 - Ghid de pornire pas cu pas: [CITESTE-MA.md](CITESTE-MA.md)
-- Arhitectură: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Surse: [docs/SOURCE_CAPABILITIES.md](docs/SOURCE_CAPABILITIES.md)
+- Arhitectură: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Surse: [docs/SOURCE_CAPABILITIES.md](docs/SOURCE_CAPABILITIES.md) · 122 de surse testate: [docs/MARKETPLACE_DISCOVERY.md](docs/MARKETPLACE_DISCOVERY.md)
+- Preț: [docs/PRICING_ENGINE.md](docs/PRICING_ENGINE.md) · Scor și clase: [docs/SCORING_ENGINE.md](docs/SCORING_ENGINE.md) · Adus din altă țară: [docs/ARBITRAGE.md](docs/ARBITRAGE.md)
 - Rezultatele testelor: [docs/TEST_REPORT.md](docs/TEST_REPORT.md)
 
 ## Rulare locală (Windows PowerShell)

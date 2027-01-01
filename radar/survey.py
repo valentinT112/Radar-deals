@@ -27,7 +27,7 @@ def pick(db, n=12, now=None, rng=random) -> list:
     for r in rows:
         idt = ident.identify(details.full(r["title"] or "", r["facts"]))
         m = med.get(idt.fingerprint)
-        if m and 0.7 * m <= r["last_price"] <= 1.1 * m:
+        if m and not ident.vehicle(r["title"] or "", idt) and 0.7 * m <= r["last_price"] <= 1.1 * m:
             out.append({"id": r["id"], "url": r["url"], "fp": idt.fingerprint, "brand": idt.brand, "topic": topics.of("", r["title"]), "price": r["last_price"], "med": m, "first": r["first_seen"]})
             if len(out) >= n:
                 break

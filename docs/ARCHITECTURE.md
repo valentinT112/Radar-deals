@@ -16,37 +16,48 @@ Când volumul o va cere (mai mulți utilizatori, zeci de surse), pachetul `radar
 
 ```mermaid
 flowchart LR
-  GA[GitHub Actions<br/>scan.yml, daemon 5h40m] --> SC[scanner.py<br/>planificare, colectare, bot]
-  SC -->|pagini publice, robots.txt| SRC[(OLX · Autovit · insolvență · magazine · feed-uri)]
-  SC --> N[radar/models.py<br/>normalizare, id, amprentă]
-  N --> DB[(radar/db.py<br/>SQLite)]
-  SC --> AN[radar/analyze.py]
-  AN --> ID[identify.py<br/>marcă, model, stare, riscuri]
-  AN --> PR[pricing.py<br/>comparabile, outlieri, încredere]
-  AN --> PF[profit.py<br/>cost, comisioane pe canal, ROI]
-  AN --> SCO[scoring.py<br/>Deal Score 0-100]
-  SC --> TG[Telegram<br/>alerte, butoane, comenzi]
-  SC --> DASH[dashboard.py<br/>HTML privat prin /dashboard]
-  DB -->|criptat Fernet| BR[(ramura git „data”)]
-  SC --> HL[sources.py<br/>registru + sănătate + circuit breaker]
+  GA[GitHub Actions<br/>scan.yml, 5h40m, se repornește singur] --> SC[scanner.py<br/>planificare, citire, bot]
+  SRC[(OLX · Autovit · insolvență · UNPIR · ANABI<br/>licitații UE · magazine · RSS UE)] -->|pagini publice, robots.txt| SC
+  SC --> ID[identify · titles · brands · details<br/>ce produs e, ce lipsește, contradicții]
+  ID --> IX[catalog.py<br/>index în memorie, istoric de preț]
+  IX --> PR[analyze · pricing · fakes<br/>cinci prețuri, comparabile identice]
+  UE[landed · arbitrage<br/>costul adus din altă țară] --> PR
+  PR --> DE[deals.py<br/>scor pe componente, clasa A–D sau REJECT]
+  SV[survey.py<br/>cât de repede dispar anunțurile] --> DE
+  DE --> PG[pagina anunțului citită<br/>adcheck, ai opțional]
+  PG --> TG[Telegram<br/>alerte, comenzi, butoane]
+  TG -->|voturi, cumpărări, vânzări| LE[learning.py<br/>propuneri, doar cu ✅]
+  LE --> DE
+  SC --> DB[(SQLite, criptat<br/>ramura „data”, copii și arhive)]
+  DB --> RE[reports · opportunity · capital · dashboard]
+  RE --> TG
 ```
+
+| Modul | Ce face |
+|---|---|
+| `identify`, `titles`, `brands`, `details`, `names` | produsul exact din titlu și descriere, amprenta și numele de citit |
+| `catalog`, `survey` | index rapid, prețul pe zile, viteza cu care dispar anunțurile |
+| `analyze`, `pricing`, `profit`, `fakes` | comparabile identice, cinci prețuri, costuri, copii |
+| `deals`, `scoring` | scorul nou și clasele; scorul vechi a rămas la vehicule |
+| `adcheck`, `carcheck`, `ai` | ce ascunde descrierea; AI opțional, doar cu citate dovedite |
+| `landed`, `arbitrage` | costul real al unui produs din altă țară |
+| `learning`, `capital`, `opportunity`, `reports`, `dashboard` | învățare cu aprobare, bani, idei, rapoarte, tablou |
+| `unpir`, `anabi`, `eu_auctions`, `executari`, `imob`, `moto`, `wide`, `public_feeds`, `twoperformant`, `profitshare`, `crawler` | câte un cititor pentru fiecare sursă |
+| `backup`, `archive`, `guard`, `sources` | copii verificate, arhivă, memorie, sănătatea surselor |
 
 ## Fluxul unei scanări
 
-1. `plan_searches`: căutările tale, plus pilotul automat prin rotație.
-2. Circuit breaker: o sursă cu 3 erori la rând e pusă pe pauză (1h, 2h, 4h… max 24h), iar celelalte continuă.
-3. Colectare: doar pagini permise de robots.txt, la 2–3,5 s între cereri.
-4. Normalizare și validare (`models.normalize`), apoi `upsert_listing`:
-   - anunț nou;
-   - **duplicat** (aceeași amprentă: titlu + preț + oraș, cu alt link);
-   - **scădere de preț** ≥5%, care repune anunțul în analiză.
-5. Analiză: identificare → comparabile potrivite (exact/similar, cele „different” se elimină) → estimare → profit → scor.
-6. Filtre: Deal Score, profit net, ROI, încredere, risc ridicat; plus limitele pe scanare, pe oră și pe produs.
-7. Alerta se trimite o singură dată pentru același preț (`already_alerted`).
-8. Salvare: SQLite și starea, criptate, ca un singur commit suprascris pe ramura `data`.
+1. Căutările tale, plus cele automate, prin rotație; căutările dedicate merg întâi la ce pare mai ieftin.
+2. O sursă cu 3 erori la rând stă pe pauză (1 h, 2 h… cel mult 24 h); celelalte continuă.
+3. Citire doar unde permite robots.txt, cu pauză între cereri.
+4. Anunț nou, dublură sau preț scăzut (≥5%)? Doar acestea se judecă.
+5. Produs → anunțuri identice → cinci prețuri → profit → scor și clasă.
+6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
+7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră așteaptă cel mult 6 ore.
+8. La final: catalogul zilei, 12 anunțuri verificate pentru viteza de vânzare, propuneri, rapoarte, salvare criptată.
 
 ## Ce nu există (încă)
 
-- API HTTP și dashboard live: dashboard-ul e un fișier HTML generat la cerere și trimis privat pe Telegram.
-- Mai mulți utilizatori: botul răspunde doar proprietarului (`TELEGRAM_CHAT_ID`).
+- API HTTP și tablou de bord pe o adresă web: tabloul e un fișier trimis privat, fiindcă are datele tale de bani.
+- Mai mulți utilizatori cu setări proprii: prietenii invitați (cel mult 3) primesc aceleași oferte.
 - Vânzări încheiate: nicio sursă accesibilă legal nu le oferă, deci estimările se bazează pe prețuri cerute.
