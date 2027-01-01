@@ -228,7 +228,8 @@ def battery_cost(listing, me, pcfg) -> float:
 def costs_for(listing, me, est, pcfg) -> profit.Costs:
     """Costuri realiste (audit H5): transport după distanță, recondiționare după stare."""
     from . import geo
-    transport = geo.transport_cost(listing.location, pcfg)
+    x = listing.extra or {}
+    transport = geo.transport_cost(listing.location, pcfg, x.get("km_to"), x.get("ships"))
     recond_pct = {"nou": 0.0, "ca_nou": 0.0, "folosit": 0.03, "necunoscut": 0.05}.get(me.condition, 0.05)
     recond = float(pcfg.get("reparatii", 0)) + recond_pct * (est.conservative or 0) + battery_cost(listing, me, pcfg)
     return profit.Costs(transport=transport, reparatii=round(recond, 2))
@@ -244,9 +245,16 @@ def query_coverage(me: ident.Identity, query: str) -> float:
     if not q:
         return 1.0
     toks = set(me.tokens)
-    joined = "".join(me.tokens)
     hit = sum(1 for t in q if t in toks or (t.isdigit() and any(x.endswith(t) and x[:-len(t)].isalpha() for x in toks)))
     return hit / len(q)
+
+
+def road(listing) -> str:
+    """„ · la ~351 km · predă doar personal”: cât ai de mers și dacă vânzătorul trimite."""
+    from . import geo
+    x = listing.extra or {}
+    km = x.get("km_to") if x.get("km_to") is not None else geo.distance_km(listing.location)
+    return (f" · la ~{km} km" if km is not None and km >= 5 else " · lângă tine" if km is not None else "") + (" · predă doar personal" if x.get("ships") is False else "")
 
 
 def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_drop=None, car="", cars=None, fmt=lambda n: f"{n:,.0f}".replace(",", ".")):
@@ -265,7 +273,7 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
              + (f" · are: {', '.join(me.accessories)}" if me.accessories else "")
              + (f" · lipsă: {', '.join(me.missing)}" if me.missing else "")]
     if listing.location:
-        lines.append(f"📍 {listing.location}")
+        lines.append(f"📍 {listing.location}" + road(listing))
     ip = pr.ipoteze
     lines.append(f"🧾 Costuri incluse: transport {fmt(ip['transport'])} lei, recondiționare {fmt(ip['reparatii'])} lei, "
                  f"rezervă risc {round(ip['rezerva_risc_pct'] * 100)}%, {ip['canal']}. Prețuri cerute, nu vânzări încheiate (−10%).")

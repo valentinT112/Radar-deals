@@ -109,6 +109,10 @@ def normalize(raw: dict, search: str = "") -> Listing | None:
         l.extra["acc"] = raw["acc_days"]                     # vechimea contului care vinde, în zile
     if raw.get("sk"):
         l.extra["sk"] = str(raw["sk"])[:12]                  # semnul vânzătorului, fără nume (details.seller_key)
+    if raw.get("km_to") is not None:
+        l.extra["km_to"] = int(raw["km_to"])                 # kilometrii pe șosea până la vânzător, din harta anunțului
+    if raw.get("ships") is not None:
+        l.extra["ships"] = bool(raw["ships"])                # False: predă doar personal (adcheck.handover)
     l.source = source_of(url)
     l.id = listing_id(url)
     # amprentă pentru același produs repostat cu alt link (titlu + preț rotunjit + oraș)

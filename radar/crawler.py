@@ -3,7 +3,6 @@
 Se prezintă cinstit, respectă robots.txt (și Crawl-delay) și se oprește la 401/403/429 sau la o verificare anti-robot. Nu ocolește nimic."""
 from __future__ import annotations
 
-import gzip
 import ipaddress
 import json
 import re

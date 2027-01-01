@@ -52,6 +52,7 @@ from radar import details
 from radar import survey
 from radar import friends
 from radar import generation
+from radar import geo
 from radar import guard
 from radar import identify as rident
 from radar import imob
@@ -77,7 +78,7 @@ from radar import unpir
 from radar import variant
 from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
-from radar.models import ago, minutes_since, normalize
+from radar.models import minutes_since, normalize
 from radar.sources import Health, by_host
 from radar import quality as rquality
 
@@ -2152,14 +2153,14 @@ def scan_eu_auctions(cfg, st, now=None):
         alerted.pop(k)
     cands = [l for l in reu.ending_soon(lots, es["ore_ramase_max"], now) if l["id"] not in alerted]
     sent = checked = 0
-    memo, why = {}, Counter()
+    memo, no = {}, Counter()
     for l in cands:
         pulse(st)
         if checked >= es["max_verificari_olx"]:
             break
         q = reu.market_query(l["title"])
         if not q:
-            why["fără marcă și model"] += 1
+            no["fără marcă și model"] += 1
             continue   # fără marcă + model nu putem compara corect cu OLX
         if q not in memo:
             checked += 1
@@ -2177,14 +2178,14 @@ def scan_eu_auctions(cfg, st, now=None):
         an = ranalyze.analyze(lst, scomps, liquidity="medie" if qty == 1 else "mica", category="Licitații UE", cfg=ec)
         time.sleep(random.uniform(1.5, 2.5))
         if not an.profit or not an.passed:
-            why.update({m.split("(")[0].strip() for m in ((an.score.motive_respins if an.score else None) or an.blockers or [])})
+            no.update({m.split("(")[0].strip() for m in ((an.score.motive_respins if an.score else None) or an.blockers or [])})
             continue
         try:
             det = reu.parse_lot_delivery(reu.next_data(fetch(l["url"])) or {})
         except Exception:
             det = {"delivery": [], "pickup_only": True}
         if es["doar_livrare_ro"] and "RO" not in det["delivery"]:
-            why["fără livrare în România"] += 1
+            no["fără livrare în România"] += 1
             continue
         hours = max(0, round((l["end"] - now) / 3600, 1))
         maxbid = reu.max_bid_eur(an.profit.pret_maxim_recomandat / eur, es)
@@ -2211,7 +2212,7 @@ def scan_eu_auctions(cfg, st, now=None):
         alerted[l["id"]] = {"end": l["end"], "bid": l["bid_eur"]}
         sent += 1
     log(f"Licitații UE: {len(lots)} loturi, {len(cands)} se închid curând, {checked} verificate pe OLX, {sent} alerte."
-        + (" Respinse: " + ", ".join(f"{k} {v}" for k, v in why.most_common(6)) if why else ""))
+        + (" Respinse: " + ", ".join(f"{k} {v}" for k, v in no.most_common(6)) if no else ""))
     return sent
 
 
@@ -3094,6 +3095,7 @@ def car_second_look(cfg, meta, text, extra, page):
         return True, extra, text, meta
     ad, i, rate = wide.ready(r), page.get("info") or {}, DBX_EUR["v"]
     ad["gear"], ad["awd"], ad["price"] = i.get("gear") or ad["gear"], int(bool(ad["awd"] or i.get("awd"))), page.get("car") or ad["price"]
+    ad["km_to"] = whereabouts(page).get("km_to")
     if vat := carcheck.without_vat(page["desc"], ad["price"] / rate):
         ad["price"] = round(ad["price"] * 1.21)
     warn = [w for w in carcheck.serious(carcheck.judge(page["desc"], ad["title"], ad["price"], "", ad["km"] or 0, rate)[1]) if not (vat and "TVA" in w)]
@@ -3126,7 +3128,7 @@ def moto_second_look(cfg, meta, text, extra, page):
     r = DBX.c.execute("SELECT * FROM motos WHERE url=?", (meta["u"],)).fetchone()
     if not r:
         return True, extra, text, meta
-    ad = {**dict(r), "price": page.get("lei") or r["price"]}
+    ad = {**dict(r), "price": page.get("lei") or r["price"], "km_to": whereabouts(page).get("km_to")}
     comps = moto.market(ad, [x for x in moto.pool_make(DBX, ad) if moto.family(x["mk"], x["title"]) == moto.family(ad["mk"], ad["title"])])
     if len(comps) < 5:
         return True, extra, text, meta
@@ -3639,7 +3641,7 @@ def check_before_send(meta):
         return True, "ℹ️ Nu am putut citi descrierea anunțului: citește-o tu înainte să suni."
     if d["cur"] == "EUR" and d["price"]:
         d = {**d, "price": round(d["price"] * DBX_EUR["v"]), "cur": "RON"}
-    _PAGE[url] = {"desc": d["desc"], "name": d.get("name") or "", "lei": d["price"] if d["cur"] == "RON" and not is_car else None, "car": d["price"] if d["cur"] == "RON" and is_car else None, "info": carcheck.info(r.text) if is_car else {}}
+    _PAGE[url] = {"desc": d["desc"], "name": d.get("name") or "", "lei": d["price"] if d["cur"] == "RON" and not is_car else None, "car": d["price"] if d["cur"] == "RON" and is_car else None, "info": carcheck.info(r.text) if is_car else {}, "pos": d.get("pos")}
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
     if not is_car and d.get("name") and meta.get("v") != "reparat" and title_changed(meta.get("t", ""), d["name"]):
@@ -3755,6 +3757,13 @@ def near_back(st, item):
     box["wait"] = [[*item[:4], item[3].get("at") or int(time.time())]] + box.get("wait", [])
 
 
+def whereabouts(page) -> dict:
+    """Unde e vânzătorul și dacă trimite, după ce anunțul a fost deschis: {km_to, ships}."""
+    page = page or {}
+    km = geo.road_km(*page["pos"]) if page.get("pos") else None
+    return ({"km_to": km} if km is not None else {}) | ({"ships": False} if adcheck.handover(page.get("desc")) == "personal" else {})
+
+
 def final_deal(st, cfg, meta, text, extra):
     """Anunțul tocmai a fost citit: refacem calculul cu prețul, configurația și descrierea de acum. Întoarce (trimitem?, motiv sau avertisment, text, meta)."""
     page, name = _PAGE.pop(meta["u"], None), str(meta.get("n", ""))
@@ -3773,17 +3782,31 @@ def final_deal(st, cfg, meta, text, extra):
     title = (page or {}).get("name") or r["title"]
     price = (page or {}).get("lei") or meta["p"]
     found, clash = details.facts(title, page["desc"], {}) if page else (r["facts"] or "", [])
-    ad = {"title": title, "price": price, "url": meta["u"], "promoted": False, "location": r["location"], "state": r["condition"] or "", "facts": " ".join(dict.fromkeys(f"{r['facts'] or ''} {found}".split())), "clash": clash, "acc_days": meta.get("acc"), "sk": meta.get("sk"), "born": meta.get("born"), "bat": adcheck.battery(page["desc"]) if page else 0}
-    lst = normalize(ad, name)
-    if not lst:
+    ad = {"title": title, "price": price, "url": meta["u"], "promoted": False, "location": r["location"], "state": r["condition"] or "", "facts": " ".join(dict.fromkeys(f"{r['facts'] or ''} {found}".split())), "clash": clash, "acc_days": meta.get("acc"), "sk": meta.get("sk"), "born": meta.get("born"), "bat": adcheck.battery(page["desc"]) if page else 0, **whereabouts(page)}
+    if not (lst := normalize(ad, name)):
         return True, extra, text, meta
     idt = rident.identify(lst.full)
     auto = next((x for x in cfg.get("autopilot", []) if (x.get("name") or x.get("q")) == name), {})
-    an = with_history(lst, idt, same_age(ad, model_comparables(cfg, idt.query, {"left": 0})) if idt.query else [], ad, cfg, liquidity=auto.get("cerere", "medie"), category=name)
+    warn = adcheck.judge(page["desc"], title, price)[1] if page else []
+    comps = same_age(ad, model_comparables(cfg, idt.query, {"left": 0})) if idt.query else []
+
+    def weigh(ad):
+        lst = normalize(ad, name)
+        an = with_history(lst, idt, comps, ad, cfg, liquidity=auto.get("cerere", "medie"), category=name)
+        return lst, an, grade_deal(an, lst, ad, cfg, page=bool(page), warn=warn, demand=auto.get("cerere", "medie"), desc=page["desc"] if page else "") if an.profit else None
+
+    lst, an, d = weigh(ad)
     if not an.profit:
         return False, "după citire: " + (an.blockers or ["fără preț de piață"])[0].split("(")[0].strip(), text, meta
-    warn = adcheck.judge(page["desc"], title, price)[1] if page else []
-    d = grade_deal(an, lst, ad, cfg, page=bool(page), warn=warn, demand=auto.get("cerere", "medie"), desc=page["desc"] if page else "")
+    if ad.get("ships") is False and tier_of(an, cfg) is None:      # cu drumul tău nu mai rămâne câștig; cu un curier, poate: se întreabă vânzătorul
+        mine = an.profit
+        other = weigh({**ad, "ships": None})
+        if other[2] and tier_of(other[1], cfg) is not None:
+            lst, an, d = other
+            lst.extra["ships"] = False
+            ask = f"predă doar personal{f', la ~{ad['km_to']} km' if ad.get('km_to') else ''}: cu drumul tău (~{fmt(mine.ipoteze['transport'])} lei) rămân ~{fmt(mine.profit_net)} lei. Întreabă dacă trimite prin curier"
+            d.grade, d.need = "C", [ask] + (d.need if d.grade == "C" else [])
+            d.risks = d.risks + ["predă doar personal"]
     if page:
         ai.review(DBX, meta["l"], d, idt.label(), title, page["desc"], cfg)       # oprit implicit; poate doar să coboare oferta
     tier = tier_of(an, cfg)
@@ -3892,7 +3915,6 @@ def scan_once(cfg, st):
             # măsurată separat, iar comparabilele vin doar din căutarea dedicată modelului (necapată)
             median, grouped, ymed = float(search["ref"]), False, {}
         dem_icon, dem_w = DEMAND.get(search.get("cerere", "medie"), DEMAND["medie"])
-        min_profit = float(search.get("min_profit", defaults.get("min_profit", 200)))
         pct = float(search.get("deal_pct", pct_global)) + float(s.get("pct_adj", {}).get(name, 0))
         log(f"[{pub(name)}] {len(ads)} anunțuri, {len(fresh)} noi, mediană {median and round(median)}")
         new_alerts = 0

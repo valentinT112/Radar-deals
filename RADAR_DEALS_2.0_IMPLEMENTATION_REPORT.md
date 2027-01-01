@@ -214,21 +214,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1313` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
-
-| Categorie | Teste |
-|---|---|
-| Unitare | 81 |
-| Integrare | 287 |
-| Regresie | 224 |
-| Contractul surselor | 125 |
-| Identificare și potrivire | 330 |
-| Preț de piață | 133 |
-| Profit, capital, import | 90 |
-| AI fără prețuri și dovezi inventate | 15 |
-| Securitate | 6 |
-| Viteză | 2 |
-| Recuperare după erori | 20 |
+La publicare treceau 1307 teste. Cele 533 inițiale sunt toate acolo; niciunul scos sau oprit. Aici scria 1313 și 539: numărasem de două ori cele 6 teste de securitate. Numărul la zi, pe categorii, e în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 În plus, pe GitHub: două scanări complete cu baza reală, fără trimitere, apoi șapte ore de funcționare reală (22 de cicluri și 13 treceri rapide). O singură eroare: un flux RSS care nu a răspuns la timp.
 

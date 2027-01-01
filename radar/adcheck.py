@@ -36,6 +36,7 @@ HARD = [(n, re.compile(NEG + "(?:" + rx + ")")) for n, rx in [      # negația p
     ("blocat cu parolă", r"\buitat (?:parola|contul|codul)\b|\bnu (?:mai )?stiu (?:parola|contul|codul)\b|\bcont(?:ul)? (?:de |pe )?icloud (?:vechi|strain|al altcuiva)\b"),
     ("e un joc, nu consola", r"\bphysical (?:cd|copy|disc)\b|\b(?:jocul|the game) (?:este|e|follows|is)\b|\bjoc (?:fizic|pe disc)\b"),
     ("doar o parte din produs", r"\b(?:se vinde|vand|vind|ofer|pretul (?:e|este) (?:pt|pentru)) (?:doar |numai )?(?:cadrul|landoul|scoica|carcasa|cutia|telecomanda|husa)\b(?! si)|\b(?:fara|nu include|nu are) (?:placa video|memorie ram|ram|procesor|sursa|hard|ssd)\b(?: si|,|\.| in pret)"),
+    ("cititor de discuri defect", r"\b(?:cititor\w*|unitat\w* (?:de (?:disc|cd|dvd|blu)\w*|optic\w*)|laser\w*|blu ?ray\w*|dvd ?rom\w*)(?: (?!nu\b|fara\b|si\b|manet|controller|telecomand)\w+){0,3} (?:defect\w*|stricat\w*|ars\w*|blocat\w*)\b|\bnu (?:mai )?(?:citeste|citea|ia|trage|accepta|scoate) (?:\w+ )?(?:disc\w*|cd\w*|dvd\w*|jocurile pe disc)\b|\b(?:cititor\w*|unitat\w* (?:de disc|optic)\w*)(?: \w+){0,8} nu (?:mai )?(?:citeste|citea|merge|functioneaza)\b"),
     ("blocat în recovery", r"\b(?:recovery|dfu) ?mode\b|\b(?:ramas|blocat|intrat?|sta|este|e) (?:in |pe )?(?:recovery|dfu|boot ?loop)\b"),
     ("merge doar o cască", r"\b(?:functioneaza|merge|se aude|incarca|merg) (?:doar|numai) (?:intr o |o |una |in )?(?:singura )?(?:casca|ureche|parte)\w*\b|\b(?:o|una din|una dintre) (?:singura )?cas(?:ca|ti) nu (?:mai )?(?:merge|functioneaza|se aude|incarca)\b"),
     ("vrea schimb", r"\b(prefer\w* schimb\w*|(?:doar|numai) (?:la )?schimb\b|nu vand,? (?:doar )?schimb\w*)"),
@@ -49,8 +50,17 @@ SOFT = re.compile(NEG + r"\b(stare (?:\w+ ){0,2}(?:rea|proasta|deplorabila)|eroa
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp|maneta|manete|controller\w*)|rate|leasing|avans|schimb)\b")
 
 
+SPOT = re.compile(r'\\*"map\\*"\s*:\s*\{[^{}]*?\\*"lat(?:itude)?\\*"\s*:\s*(-?\d+(?:\.\d+)?)[^{}]*?\\*"lon(?:gitude)?\\*"\s*:\s*(-?\d+(?:\.\d+)?)')
+
+
+def position(html: str):
+    """Unde e anunțul: (latitudine, longitudine), din harta paginii OLX sau Autovit; None dacă nu scrie."""
+    m = SPOT.search(html or "")
+    return (float(m[1]), float(m[2])) if m else None
+
+
 def parse_detail(html: str) -> dict:
-    """{desc, price} din JSON-LD Product; gol dacă pagina nu le are."""
+    """{desc, price, pos} din JSON-LD Product și din hartă; gol dacă pagina nu le are."""
     for m in re.finditer(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", html, re.S | re.I):
         try:
             d = json.loads(m.group(1), strict=False)
@@ -63,7 +73,7 @@ def parse_detail(html: str) -> dict:
                     price = float((off or {}).get("price") or 0) or None
                 except (TypeError, ValueError, AttributeError):
                     price = None
-                return {"desc": re.sub(r"<[^>]+>", " ", str(x.get("description") or "")), "price": price, "name": str(x.get("name") or ""),
+                return {"desc": re.sub(r"<[^>]+>", " ", str(x.get("description") or "")), "price": price, "name": str(x.get("name") or ""), **({"pos": pos} if (pos := position(html)) else {}),
                         "cur": str((off or {}).get("priceCurrency") or "RON").upper() if isinstance(off, dict) else "RON"}
     return {}
 
@@ -98,7 +108,7 @@ COPY_NAME = re.compile(r"\b(iphone|samsung|airpods|watch|dyson|telefon)\b")
 SAMSUNG = re.compile(r"\b[saz]\d{2}\b")
 PHONE_STOP = [(n, re.compile(rx)) for n, rx in [
     ("blocat", r"(?<!nu e )(?<!nu este )(?<!fara )(?<!nu )\bblocat\b(?! ecran)"),
-    ("nu suportă resetare", r"\bnu suporta (?:resetar\w*|update\w*|actualiz\w*)|\bla fiecare resetare\b"),
+    ("nu suportă resetare", r"\bnu (?:suporta|accepta|permite|trebuie|se poate|i se poate|poate fi) (?:reset\w*|update\w*|actualiz\w*|restaur\w*)|\bla fiecare resetare\b"),
     ("ecran spart", r"(?<!folia )(?<!folie )\b(?:geam\w*|ecran\w*|display\w*) (?:e |este |putin |usor )?(?:crapat|spart|fisurat)\w*"),
     ("fără wifi", r"\b(?:in afara de|nu merge|nu functioneaza|fara) (?:wi ?fi|retea|semnal)\b"),
     ("pentru piese", r"\bpt?r?u? ?(?:pese|pise)\b|\bpentru (?:pese|pise)\b")]]
@@ -203,6 +213,25 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     b = battery(desc)
     worn = [f"aparatul a tras deja {n:,} de cadre: obturator uzat".replace(",", ".")] if (n := frames(desc)) >= 100_000 else []
     return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + worn + soft(desc)[:3]
+
+
+NO_SHIP = re.compile(r"\bnu (?:mai |se )?(?:trimit\w*|expedi\w*|livr\w*|fac (?:livrari|livrare|trimiteri))(?! (?:cu (?:plata|bani|avans)|poze|alte (?:poze|detalii)|mesaj|altfel|prin olx|numar))(?!(?: \w+){0,3} (?:fara|decat)\b(?! (?:cu )?(?:predare|ridicare|personal)))|"
+                     r"\bnu (?:se )?(?:accept\w*|ofer\w*|asigur\w*|folosesc|lucrez cu) (?:si )?(?:livrar\w*|curier\w*|expedier\w*)|\bfara (?:curier\w*|livrare|expediere)\b|\bnu (?:prin |cu |pun (?:la |pe )?)?curier\w*|"
+                     r"\b(?:doar|numai|exclusiv) (?:cu |prin )?(?:predare|ridicare|preluare|livrare) (?:personal\w*|in persoana)|\b(?:doar|numai|exclusiv) (?:f2f|fata in fata|personal)\b|\b(?:predare|ridicare|preluare) (?:personal\w* )?(?:doar|numai) (?:in|din|de la)\b|"
+                     r"\bse ridica (?:doar|numai) (?:personal|din|de la)\b|\bvalabil (?:doar|numai) in (?:orasul )?\w+")
+HAND = re.compile(r"(?<!prefer )(?<!prefera )(?<!preferabil )\b(?:predar\w*|ridicar\w*|preluar\w*) (?:se face )?(?:personal\w*|in persoana)\b|\bse (?:preda|ridica) (?:personal|din|de la)\b|(?<!de )\bridicare (?:din|de la|de pe)\b(?! \d)")
+SHIPS = re.compile(r"\bcurier\w*|\blivr(?:ez|am|area|are)\b|\btrimit\w*|\bexpedi\w*|\beasybox\w*|\bsameday\b|\bfan\b|\bcargus\b|\bdpd\b|\bcolet\w*|\bramburs\b|\bposta\b|\btransport(?:ul)? (?:gratuit|inclus|suplimentar|separat|la cumparator)\b")
+
+
+def handover(desc: str) -> str:
+    """Cum ajunge produsul la tine: „personal” (vânzătorul nu trimite), „curier” (spune că trimite) sau "" (nu spune)."""
+    t = norm_text(desc or "")
+    left = NO_SHIP.sub(" ", t)
+    if re.search(r"\b(?:la nevoie|daca e nevoie|eventual) (?:se poate |pot )?(?:trimit|expedi|livr)\w*", t):
+        return "curier"
+    if NO_SHIP.search(t):
+        return "personal"
+    return "curier" if SHIPS.search(left) else "personal" if HAND.search(left) else ""
 
 
 SHUTTER = re.compile(r"\b(\d{2,3}) ?(\d{3}) (?:de )?(?:cadre|declansari|actionari|actuari)\b")

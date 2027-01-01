@@ -135,5 +135,6 @@ def test_no_undefined_names():
     import subprocess
     import sys
     r = subprocess.run([sys.executable, "-m", "pyflakes", "scanner.py", "radar"], capture_output=True, text=True)
-    bad = [l for l in r.stdout.splitlines() if "undefined name" in l]
+    # „referenced before assignment”: un nume de funcție refolosit ca variabilă; „repeated with different values”: o cheie de dicționar pierdută în tăcere
+    bad = [l for l in r.stdout.splitlines() if any(x in l for x in ("undefined name", "referenced before assignment", "repeated with different values", "redefinition of"))]
     assert not bad, bad
