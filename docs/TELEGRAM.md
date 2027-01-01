@@ -2,13 +2,12 @@
 
 Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul răspunde doar proprietarului.
 
-**Alertă:**
-- clasa și scorul; titlul; sursa și căutarea;
-- prețul (și cel vechi, la scăderi);
-- revânzarea prudentă, mediana și pragul de sus;
-- profitul net, ROI și prețul maxim de plătit;
-- încrederea și numărul de comparabile; produsul identificat, starea și accesoriile;
-- locația, costurile incluse, riscurile și linkul.
+**Alertă** (scurtă, cu detaliile pliate sub „Cum am calculat”):
+- clasa (🟢 A/B, 🟡 C) și scorul; produsul; sursa și linkul;
+- prețul, la cât se revinde prudent, profitul net, ROI;
+- încrederea și câte produse identice au fost comparate;
+- de ce e o oportunitate și ce poate merge prost;
+- la clasa C: ce ai de lămurit cu vânzătorul.
 
 **Butoane:**
 - 👍 Bun;
@@ -33,7 +32,11 @@ Configurare: tokenul de la @BotFather devine secretul `TELEGRAM_TOKEN`. Botul r�
 | /pret, /palet | calculatorul de prețuri și paleți |
 | /cauta, /lista, /sterge | căutările tale |
 | /prag, /zona, /pilot | reducere minimă, zonă, pilot automat |
-| /cumparat, /vandut, /profit | jurnalul de profit |
+| /cumparat, /vandut N PREȚ [COMISION], /profit | jurnalul de profit, cu câștigul net |
+| /cost N LEI ce, /pierdut N | cheltuieli pe produs; produs pierdut sau de aruncat |
+| /stoc, /capital [SUMA] | ce ai nevândut; bani liberi, investiți, câștigați |
+| /simulare [SUMA] | ce ar fi adus alertele trecute cu 1.000, 5.000, 10.000 lei (estimare) |
+| /propuneri, /decizii [anuleaza N] | ce propune botul și ce ai hotărât |
 | /feed | adaugi un feed 2Performant |
 | /status | ultima scanare |
 

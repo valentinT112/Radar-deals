@@ -8,13 +8,14 @@ import time
 SCHEMA = "CREATE TABLE IF NOT EXISTS arhiva(kind TEXT, data TEXT);"
 # ce păstrăm din fiecare tabel: fără linkuri lungi și fără date despre vânzători
 KINDS = {
-    "anunt": ("listings", "id source title search location first_price last_price min_price first_seen last_seen condition alerted_price brand model"),
+    "anunt": ("listings", "id source title search location first_price last_price min_price first_seen last_seen condition alerted_price brand model facts"),
     "pret": ("listing_snapshots", "listing_id price ts"),
-    "analiza": ("deal_analyses", "listing_id ts search price median conservative n_comparables confidence profit_net roi score reasons"),
+    "analiza": ("deal_analyses", "listing_id ts search price median conservative n_comparables confidence profit_net roi score reasons grade score2 fp"),
     "masina": ("cars", "url mk title price year km fuel hp cc gear first ts"),
     "moto": ("motos", "url mk kind title price year km cc hp first ts"),
     "imob": ("imob", "*"),
     "magazin": ("shop_products", "pid shop title ean price first_day last_day hist state"),
+    "pret_produs": ("product_prices", "fp day state n med"),
     "magazin_pret": ("", "pid hist"),                       # prețuri de magazin mai vechi de o lună, scrise direct în coadă
 }
 

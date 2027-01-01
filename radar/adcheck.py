@@ -7,7 +7,8 @@ import re
 from .models import norm_text
 
 NEG = r"(?<!nu are )(?<!nu are nici )(?<!nu e )(?<!nu este )(?<!fara )(?<!fara niciun )(?<!nici un )(?<!niciun )(?<!zero )"
-HARD = [(n, re.compile(NEG + rx)) for n, rx in [
+HARD = [(n, re.compile(NEG + "(?:" + rx + ")")) for n, rx in [      # negația păzește toate variantele, nu doar prima
+   
     ("nu funcționează", r"\b(nu (?:mai )?(?:porneste|functioneaza|merge|se aprinde|da semne de viata)|(?:telefon|consola|placa|laptop|motor|aparat|produs)\w* (?:e |este )?defect\w*|se vinde (?:ca )?defect\w*|vand defect\w*)\b"),
     ("pentru piese", r"\b(pentru piese|ptr? piese|(?:pentru|de|ptr?) reparat sau (?:de )?piese|piese sau (?:de |pentru )?reparat|de piese|la piese|dezmembr\w*)\b"),
     ("blocat", r"\b((?:blocat|activ|legat|are|cu) (?:pe |in |de |cu |cont )?icloud|icloud (?:blocat|activ|lock)|cont google (?:blocat|activ)|blocat\w* (?:pe |in |la )?(?:o )?(?:retea\w*|cont|operator\w*)|are cod(?:ul)? de blocare)\b"),
@@ -24,11 +25,24 @@ HARD = [(n, re.compile(NEG + rx)) for n, rx in [
     ("ecran cu probleme", r"\b(?:doar|numai|singur\w* problem\w*|mai putin|in afara de) (?:ecran\w*|display\w*|sticla) (?:cum |asa |dupa |se |este |e |are )|\b(?:ecran|display)\w* (?:asa )?(?:cum|dupa cum) se vede\b|\bspatele(?: telefon\w*)? (?:este |e |arata )?(?:asa )?(?:cum|dupa cum) se vede\b"),
     ("baterii moarte", r"\b(?:bateri\w*|acumulator\w*)(?: \w+){0,4} nu (?:mai )?(?:tin|tine|incarca)\b"),
     ("cere bani în avans", r"\b(?:nu (?:trimit|expediez|livrez) (?:fara|decat cu) (?:avans|plata)|(?:doar|numai|trimit) (?:cu )?(?:plata )?(?:in )?avans|plata (?:doar |integral )?in avans|(?<!nu )cer avans|(?<!nu )se cere avans)\b"),
+    ("ocolire de blocare", r"\b(?:bay|by) ?pass?\w*\b|\bbaypas\w*\b|\bmdm\b|\bsupravegheat de (?:o )?organizati\w*\b|\bse reseteaza (?:singur|automat|la)\b"),
+    ("fără rețea", r"\b(?:merge|functioneaza|folosit|folosi|bun)(?: \w+){0,2} (?:doar|numai) (?:prin|pe|cu|in|la) (?:wi ?fi|internet)\b|\bnu (?:are|prinde) retea\b|\bimei (?:blocat|blacklist)\b"),
+    ("pixeli morți", r"\bpixel\w* (?:mort|morti|ars|arsi|defect)\w*\b"),
+    ("ecran sau spate ciobit", r"\b(?:ecran|display|sticl|geam|spate|colt)\w*(?: \w+){0,4} ciobi\w*\b|\bciobi\w*(?: \w+){0,4} (?:ecran|display|sticl|geam|spate|colt)\w*\b"),
+    ("spart față sau spate", r"\b(?:spart|crapat|fisurat|spartura|crapatur)\w*(?: \w+){0,2} (?:fata|spate\w*|ecran\w*|display\w*|sticla)\b|(?<!husa )(?<!husa de )(?<!folia )(?<!folia de )(?<!folie )(?<!folie de )(?<!capac )\b(?:fata|spate\w*)(?: si \w+)? (?:spart|crapat|fisurat)\w*\b"),
+    ("fără Face ID", r"\b(?:face ?id|touch ?id|amprenta)\b(?: \w+){0,2} (?:nefunctional|nu (?:mai )?(?:merge|functioneaza)|defect|stricat|dezactivat|lipsa)\w*|\b(?:fara|nu (?:mai )?(?:merge|functioneaza|are)) (?:face ?id|touch ?id)\b"),
+    ("fără imagine", r"\bnu (?:se vede|da|are|arata|mai da) (?:nicio )?imagine\w*\b|\bfara imagine\b|\bchip\w* grafic\b|\bcip\w* (?:ul )?grafic\b"),
+    ("blocat cu parolă", r"\buitat (?:parola|contul|codul)\b|\bnu (?:mai )?stiu (?:parola|contul|codul)\b|\bcont(?:ul)? (?:de |pe )?icloud (?:vechi|strain|al altcuiva)\b"),
+    ("e un joc, nu consola", r"\bphysical (?:cd|copy|disc)\b|\b(?:jocul|the game) (?:este|e|follows|is)\b|\bjoc (?:fizic|pe disc)\b"),
+    ("doar o parte din produs", r"\b(?:se vinde|vand|vind|ofer|pretul (?:e|este) (?:pt|pentru)) (?:doar |numai )?(?:cadrul|landoul|scoica|carcasa|cutia|telecomanda|husa)\b(?! si)|\b(?:fara|nu include|nu are) (?:placa video|memorie ram|ram|procesor|sursa|hard|ssd)\b(?: si|,|\.| in pret)"),
+    ("blocat în recovery", r"\b(?:recovery|dfu) ?mode\b|\b(?:ramas|blocat|intrat|sta|este|e) (?:in |pe )?(?:recovery|dfu|boot ?loop)\b"),
+    ("merge doar o cască", r"\b(?:functioneaza|merge|se aude|incarca|merg) (?:doar|numai) (?:intr o |o |una |in )?(?:singura )?(?:casca|ureche|parte)\w*\b|\b(?:o|una din|una dintre) (?:singura )?cas(?:ca|ti) nu (?:mai )?(?:merge|functioneaza|se aude|incarca)\b"),
     ("vrea schimb", r"\b(prefer\w* schimb\w*|(?:doar|numai) (?:la )?schimb\b|nu vand,? (?:doar )?schimb\w*)"),
     ("iCloud neclar", r"\bicloud (?:de verificat|necunoscut|nu stiu)\b")]]
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
+BATTERY_WORD = re.compile(r"\b(?:bater\w*|sanatat\w* (?:a )?bater\w*|capacitat\w* (?:a )?bater\w*|battery(?: health)?)(?: \w+){0,4}? (\d{2,3})\b(?! ?(?:mah|ore|h|ah|wh|w|v|luni|ani|zile|lei|gb|cicl))|\b(\d{2,3}) ?(?:la suta |procent\w* )?(?:din |de )?(?:sanatat\w* |viata |capacitat\w* )?(?:a )?bater\w*\b")
 BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
-SOFT = re.compile(NEG + r"\b(defect\w*|accident\w*|dauna|daune|stricat\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
+SOFT = re.compile(NEG + r"\b(eroare|erori|ciobi\w*|spartur\w*|(?:display|ecran|sticl|bater|spate)\w*(?: \w+){0,2} (?:schimbat|inlocuit|compatibil|neoriginal)\w*|schimbat\w* (?:display|ecran|sticl|bater)\w*|fara (?:lama|lant|telecomanda|obiectiv|cablu|teava|perie|suport)|nu mai (?:are|tine)|defect\w*|accident\w*|dauna|daune|stricat\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp)|rate|leasing|avans|schimb)\b")
 
 
@@ -95,6 +109,32 @@ def reserved(title: str, desc: str) -> bool:
     return bool(re.search(rx, norm_text(title)) or re.match(r"(?:\W*\w+){0,2}\W*" + r"\brezervat[a]?\b", norm_text(desc or "")) and re.search(rx, norm_text(desc or "")[:60]))
 
 
+BATTERY_NOTE = "baterie"                     # avertismentul ăsta nu coboară clasa: schimbarea bateriei e deja în costuri (analyze.battery_cost)
+
+
+def battery(text: str) -> int:
+    """Sănătatea bateriei (50–100), scrisă cu sau fără procent; 0 dacă nu scrie."""
+    for m in BATTERY_WORD.finditer(norm_text(text or "")):
+        n = int(m[1] or m[2])
+        if 50 <= n <= 100:
+            return n
+    return 0
+
+
+DAMAGE = {"ecran spart", "ecran defect", "spate spart", "pixeli morți", "ecran sau spate ciobit", "spart față sau spate", "ecran cu probleme", "sticlă crăpată", "blocat"}
+
+
+def _denied(desc: str, rx) -> bool:
+    """„Fără sticlă crăpată sau spate spart”, „nu are ecranul ars”: defectul e pomenit doar ca să spună că nu există."""
+    for part in re.split(r"[.!?;\n•*]+", desc or ""):
+        p = norm_text(part)
+        for m in rx.finditer(p):
+            neg = [x.end() for x in NEGATE.finditer(p[:m.start()])]
+            if not neg or m.start() - neg[-1] > 60 or BUT.search(p[neg[-1]:m.start()]):
+                return False
+    return True                                              # negat peste tot, sau „găsit” doar peste granița dintre două propoziții
+
+
 def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
     t = norm_text(desc)
@@ -109,27 +149,24 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
         return "copie", []
     if GLASS.search(name):
         for why, rx in PHONE_STOP:
-            if rx.search(f"{name} . {t}"):
+            if rx.search(name) or rx.search(t) and not (why in DAMAGE and _denied(desc, rx)):
                 return why, []
         mine, said = set(SAMSUNG.findall(name)), set(SAMSUNG.findall(t))
         if re.search(r"\bsamsung\b", name) and mine and said and not mine & said:
             return "alt model în descriere", []
-    if GLASS.search(name) and CRACK.search(t):
+    if GLASS.search(name) and CRACK.search(t) and not _denied(desc, CRACK):
         return "sticlă crăpată", []
     if FOREIGN.search(desc or ""):
         return "contact din străinătate", []
     for name, rx in HARD:
-        if rx.search(t):
+        if rx.search(t) and not (name in DAMAGE and _denied(desc, rx)):
             return name, []
     mine, theirs = _phones(norm_text(title)), _phones(t[:130])
     # „S26 Ultra” în titlu, dar descrierea începe cu „vând S23 Ultra”; modelele cerute la schimb apar mai târziu sau alături de cel vândut
     if mine and theirs and not mine & theirs and not re.search(r"\bschimb", t[:130]):
         return "descrierea spune alt model", []
-    warn = []
-    b = BATTERY.search(desc or "")
-    if b and int(b[1] or b[2]) < 80:
-        warn.append(f"baterie {b[1] or b[2]}% (de schimbat)")
-    return "", (warn + soft(desc))[:3]
+    b = battery(desc)
+    return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + soft(desc)[:3]
 
 
 def soft(desc: str) -> list:

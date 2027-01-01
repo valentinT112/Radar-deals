@@ -13,6 +13,7 @@ INTEL = re.compile(r"\b(?:i[3579]|n\d) ?(\d{4,5})([a-z]{0,2})\d?\b")
 GEN = re.compile(r"\b(?:gen(?:eratia|eration)?(?: a)? ?(\d{1,2})|(\d{1,2})(?:th|rd|nd)? gen(?:eration)?)\b")
 RYZEN = re.compile(r"\bryzen(?: ?[3579])?(?: pro)? ?(\d)\d{3}[a-z]{0,2}\b")
 GPU = re.compile(r"\b(rtx|gtx|mx|rx) ?(\d{3,4})\b(?: ?(ti)\b)?")
+TIER = re.compile(r"\bi([3579])\b|\bryzen ([3579])\b|\bultra ([579])\b")
 STRONG = re.compile(r"\b(?=[a-z0-9]*\d{3})[a-z]{0,3}\d{3,4}[a-z]{0,3}\b")
 
 
@@ -29,6 +30,12 @@ def specs(text: str) -> dict:
     if m := GPU.search(t):
         out["gpu"] = m[1] + m[2] + (m[3] or "")
     return out
+
+
+def tier(text: str) -> int:
+    """Clasa procesorului: i3 ≠ i5 ≠ i7, Ryzen 3 ≠ Ryzen 5; 0 dacă nu scrie."""
+    m = TIER.search(norm_text(text))
+    return int(m[1] or m[2] or m[3]) if m else 0
 
 
 def exact(title: str) -> bool:

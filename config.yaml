@@ -70,10 +70,10 @@ ai:
 # Praguri calibrate pe 447 de anunțuri reale (19.12.2026): cu scor 80 + încredere 70% nu trecea niciun anunț,
 # fiindcă OLX are doar prețuri cerute și ~8 comparabile potrivite pe căutare. Se schimbă și din Telegram: /setari
 scor:
-  versiune: 1
+  versiune: 2
   ponderi: {profit: 30, roi: 20, incredere: 15, lichiditate: 15, avantaj: 10, stare: 10}
   saturatie: {profit_lei: 1500, roi_pct: 100, avantaj_pct: 50}
-  praguri: {profit_net_min: 100, roi_min: 25, incredere_min: 0.5, scor_min: 70}
+  praguri: {profit_net_min: 100, roi_min: 25, incredere_min: 0.5, scor_min: 55}   # scor_min: pe scorul nou (versiunea 2); la mașini și moto a rămas 70 pe scorul vechi
   categorii: {}
 profit:
   canal: olx                      # unde revinzi: olx, olx_livrare, facebook, vinted, emag_marketplace

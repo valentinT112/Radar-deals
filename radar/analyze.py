@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 
 from . import identify as ident
-from . import compare, pricing, profit, scoring
+from . import compare, deals, details, pricing, profit, scoring
 
 
 @dataclass
@@ -16,14 +16,77 @@ class Analysis:
     score: scoring.Score | None
     below_pct: float = 0.0
     blockers: list = None
+    prices: dict = None                     # cele cinci prețuri, separate (vezi five_prices)
+    vehicle: bool = False
+    deal: object = None                     # clasa A/B/C/D/REJECT, după ce a fost dată (radar/deals.py)
+    assumed: dict = None                    # ce nu scrie în anunț și am socotit la varianta cea mai ieftină: {lipsa: varianta}
+    original: float = None                  # cât costă produsul nou în magazin, dacă știm
+    battery: int = 0                        # sănătatea bateriei, din titlu sau descriere
 
     @property
     def passed(self):
         return bool(self.score and self.score.trece)
 
+    @property
+    def gaps(self) -> list:
+        """Ce lipsește din anunț și poate muta prețul în jos. Ce am socotit deja la varianta cea mai ieftină nu mai e un risc."""
+        return [] if self.vehicle else [g for g in self.identity.gaps if g not in (self.assumed or {})]
+
+    @property
+    def certainty(self) -> float:
+        """Cât de sigur știm ce produs e: din titlu și din cât de bine se potrivesc anunțurile comparate."""
+        known = min(0.9, self.identity.certainty + 0.15 * len(self.assumed)) if self.assumed else self.identity.certainty
+        return 1.0 if self.vehicle else round(min(known, 1.0) * (0.85 + 0.15 * min(1.0, self.estimate.match / 0.95)), 2)
+
+
+def one_per_seller(obs: list) -> list:
+    """Același magazin pune telefonul pe trei culori, la același preț: e un singur preț, nu trei dovezi."""
+    out, seen = [], {}
+    for o in obs:
+        words = set(o.idt.tokens)
+        if any(len(words & w) >= 0.6 * len(words | w) for w in seen.get(o.price, ())) and len(words) >= 5:
+            continue
+        seen.setdefault(o.price, []).append(words)
+        out.append(o)
+    return out
+
+
+def _gb(s: str) -> float:
+    return float(s[:-2]) * (1024 if s.endswith("tb") else 1)
+
+
+def cheapest_version(me, obs, need=5) -> tuple[list, dict]:
+    """Anunțul nu spune capacitatea (sau „disc/digital”, sau mărimea ecranului): socotim prețul celei mai ieftine variante, scrisă
+    clar în cel puțin 5 anunțuri. Dacă telefonul are mai mult, cu atât mai bine. Întoarce (anunțurile rămase, ce am presupus)."""
+    got = {}
+    for gap in me.gaps:
+        groups = {}
+        for o in obs:
+            i = o.idt
+            if gap == "capacitatea" and len(i.storage) == 1:
+                groups.setdefault(next(iter(i.storage)), []).append(o)
+            elif gap.endswith("cititor de discuri") and i.variants & {"digital", "disc"}:
+                groups.setdefault("digital" if "digital" in i.variants else "cu disc", []).append(o)
+            elif gap == "mărimea ecranului" and i.mac and i.mac[0]:
+                groups.setdefault(i.mac[0] + " inch", []).append(o)
+        groups = {k: v for k, v in groups.items() if len(v) >= need}
+        if not groups:
+            continue
+        if gap == "capacitatea":
+            best = min(groups, key=_gb)
+            label = best.upper()
+        else:
+            best = label = min(groups, key=lambda k: pricing.statistics.median(o.price for o in groups[k]))
+        if gap.endswith("cititor de discuri") and best != "digital":
+            continue                                         # fără destule „digital”, nu știm cât costă varianta ieftină
+        obs, got[gap] = groups[best], label
+        for o in obs:
+            o.match_conf = max(o.match_conf, 0.85)
+    return obs, got
+
 
 def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict | None = None,
-            history_prices=(), query: str = "", now=None, max_below: float = 85.0, vehicle: bool = False, offers=()) -> Analysis:
+            history_prices=(), query: str = "", now=None, max_below: float = 85.0, vehicle: bool = False, offers=(), identity=None, gone=()) -> Analysis:
     """comparables: listă de dict {url, title, price, source}.
     La preț intră DOAR produsele identice (potrivire „exact”), separat pe stare (nou / folosit) când sunt destule.
     history_prices e ignorat: prețurile fără titlu nu pot fi verificate ca fiind același produs (audit C1)."""
@@ -31,7 +94,7 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     cfg = cfg or {}
     pcfg = cfg.get("profit", {})
     now = now or time.time()
-    me = ident.identify(listing.title)
+    me = identity or ident.identify(listing.full)            # identity: completată din descriere, după ce anunțul a fost citit
     blockers = []
     if me.broken:
         blockers.append("produs stricat sau pentru piese")
@@ -44,7 +107,7 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     for c in comparables:
         if c.get("url") == listing.url or c.get("url") in seen:
             continue
-        other = ident.identify(c.get("title", ""))
+        other = ident.identify(details.full(c.get("title", ""), c.get("facts")))
         if vehicle:
             kind, conf = ("different", 0.0) if other.broken else ("exact", float(c.get("match", 0.6)))
         else:
@@ -53,14 +116,25 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
             continue
         seen.add(c.get("url"))
         exact.append(pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""),
-                                         observed_at=now, match_conf=conf,
+                                         observed_at=now, match_conf=conf, idt=other,
                                          condition="" if vehicle else compare.state_of(c.get("title", ""), c.get("state", "")) or "folosit"))
     exact = [o for o in exact if o.condition != "defect"]
+    if not vehicle:
+        exact = one_per_seller(exact)
+    # aceeași configurație întâi: anunțurile care nu spun capacitatea intră doar când nu sunt destule cu ea scrisă
+    sure = [o for o in exact if o.match_conf >= 0.75]
+    if len(sure) >= 5 and not (not vehicle and me.gaps):
+        exact = sure
     # Nou cu nou, resigilat cu resigilat, folosit cu folosit. Când nu sunt destule în aceeași stare, coborâm DOAR spre stări
     # mai slabe (un produs nou valorează cel puțin cât unul folosit); un produs folosit nu se compară niciodată cu unele noi.
     lower = {"nou": ("nou", "resigilat", "folosit"), "resigilat": ("resigilat", "folosit")}.get(mine, ("folosit",))
     same = exact if vehicle else [o for o in exact if o.condition == mine]
     obs = same if len(same) >= 4 or len(lower) == 1 else [o for o in exact if o.condition in lower]
+    low, assumed = (obs, {}) if vehicle else cheapest_version(me, obs)
+    if not vehicle and not assumed and me.gaps and len(sure := [o for o in obs if o.match_conf >= 0.75]) >= 5:
+        low = sure
+    same = low if obs is same else [o for o in same if o in low]
+    obs = low
     est = pricing.estimate(obs, active_discount=float(pcfg.get("reducere_preturi_cerute", 0.10)),
                            min_confidence=float(scoring.merge(cfg.get("scor"))["praguri"]["incredere_min"]))
     est.basis = "" if vehicle else mine if obs is same or len(obs) == len(same) else "mixt"
@@ -73,9 +147,13 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
         cap = ref_new * {"nou": 0.95, "resigilat": 0.88}.get(mine, 0.80)
         if cap < est.conservative:
             est.conservative = round(cap, 2)
+    if len(gone) >= 5 and est.conservative:
+        # anunțuri identice deja dispărute: nu ne așteptăm la mai mult decât cereau ele, minus 5% negociere
+        est.trade = round(pricing.statistics.median(pricing.remove_outliers(gone)) * 0.95, 2)
+        est.conservative = min(est.conservative, est.trade)
     if not est.conservative:
-        why = blockers or [f"prea puține produse identice pe piață ({len(obs)})"]
-        return Analysis(me, est, None, None, 0.0, why)
+        why = blockers + [f"prea puține produse identice pe piață ({len(obs)})"]
+        return Analysis(me, est, None, None, 0.0, why, vehicle=vehicle, assumed=assumed)
     sc_cfg = scoring.merge(cfg.get("scor"))
     th = dict(sc_cfg["praguri"])
     th.update(sc_cfg["categorii"].get(category, {}))
@@ -94,7 +172,32 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     if blockers:
         sc.trece = False
         sc.motive_respins = blockers + sc.motive_respins
-    return Analysis(me, est, pr, sc, round(below, 1), blockers)
+    return Analysis(me, est, pr, sc, round(below, 1), blockers, five_prices(listing, est, pr), vehicle, assumed=assumed, original=ref_new, battery=0 if vehicle else (listing.extra or {}).get("bat") or me.battery)
+
+
+def relax(an, rule: dict):
+    """Regula de randament flexibil (aprobată de tine): prețul maxim de cumpărare se socotește cu pragurile ei."""
+    pr = an.profit
+    other, avail = pr.cost_achizitie - pr.pret_cumparare, pr.revanzare - pr.costuri_vanzare - pr.rezerva_risc
+    pr.pret_maxim_recomandat = round(max(pr.pret_maxim_recomandat, min(avail / (1 + rule["roi"] / 100), avail - rule["profit"]) - other), 2)
+    an.prices = {**(an.prices or {}), "cumparare": pr.pret_maxim_recomandat}
+
+
+def five_prices(listing, est, pr) -> dict:
+    """Cinci prețuri diferite, ca să nu fie confundate. Doar primul e citit din anunțuri; restul sunt estimări."""
+    return {"cerut": est.median,                                  # mediana prețurilor CERUTE la produse identice, active acum
+            "tranzactionare": est.trade or round(est.median * 0.9, 2),   # la cât se înțeleg de obicei oamenii: estimare
+            "revanzare": est.conservative,                       # la cât socotim că vinzi tu, prudent
+            "minim": pr.prag_rentabilitate,                      # sub el ieși în pierdere
+            "cumparare": pr.pret_maxim_recomandat}               # cel mult atât merită plătit
+
+
+def battery_cost(listing, me, pcfg) -> float:
+    """Sub 80%, bateria unui telefon trebuie schimbată înainte de revânzare."""
+    health = (listing.extra or {}).get("bat") or me.battery
+    if not health or health >= 80 or me.brand not in ident.PHONES or me.kinds or me.system or any(me.mac):
+        return 0.0
+    return float(pcfg.get("baterie_iphone", 250) if me.brand == "apple" else pcfg.get("baterie_android", 180))
 
 
 def costs_for(listing, me, est, pcfg) -> profit.Costs:
@@ -102,7 +205,7 @@ def costs_for(listing, me, est, pcfg) -> profit.Costs:
     from . import geo
     transport = geo.transport_cost(listing.location, pcfg)
     recond_pct = {"nou": 0.0, "ca_nou": 0.0, "folosit": 0.03, "necunoscut": 0.05}.get(me.condition, 0.05)
-    recond = float(pcfg.get("reparatii", 0)) + recond_pct * (est.conservative or 0)
+    recond = float(pcfg.get("reparatii", 0)) + recond_pct * (est.conservative or 0) + battery_cost(listing, me, pcfg)
     return profit.Costs(transport=transport, reparatii=round(recond, 2))
 
 
@@ -122,8 +225,8 @@ def query_coverage(me: ident.Identity, query: str) -> float:
 
 
 def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_drop=None, car="", cars=None, fmt=lambda n: f"{n:,.0f}".replace(",", ".")):
-    pr, est, sc, me = a.profit, a.estimate, a.score, a.identity
-    head = ("📉 PREȚ SCĂZUT" if price_drop else sc.clasa) + f" · scor {sc.total}/100"
+    pr, est, sc, me, d = a.profit, a.estimate, a.score, a.identity, a.deal
+    head = (f"{'📉 PREȚ SCĂZUT · ' if price_drop else ''}{d.label} · scor {d.score}/100" if d else ("📉 PREȚ SCĂZUT" if price_drop else sc.clasa) + f" · scor {sc.total}/100")
     lines = [head, listing.title[:150],
              f"🏪 {marketplace or listing.source}" + (f" · {search_name}" if search_name else ""),
              f"💰 Preț: {fmt(listing.price)} lei" + (f" (era {fmt(price_drop)} lei)" if price_drop else ""),
@@ -141,8 +244,15 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
     ip = pr.ipoteze
     lines.append(f"🧾 Costuri incluse: transport {fmt(ip['transport'])} lei, recondiționare {fmt(ip['reparatii'])} lei, "
                  f"rezervă risc {round(ip['rezerva_risc_pct'] * 100)}%, {ip['canal']}. Prețuri cerute, nu vânzări încheiate (−10%).")
-    risks = me.risks + (["prea ieftin – verifică să nu fie țeapă"] if a.below_pct >= 50 else [])
-    if risks:
+    if d:
+        v = a.prices or {}
+        lines.append(f"💶 Cerut de obicei {fmt(v['cerut'])} lei · se vinde cu ~{fmt(v['tranzactionare'])} (estimare) · sub {fmt(v['minim'])} ieși în pierdere · cumpără cu cel mult {fmt(v['cumparare'])}")
+        lines.append("✅ De ce: " + "; ".join(d.why))
+        lines.append("⚠️ Riscuri: " + ("; ".join(d.risks) or "niciunul găsit în anunț"))
+        if d.grade == "C" and d.need:
+            lines.append("📋 De lămurit: " + "; ".join(d.need))
+        lines.append("🧩 " + deals.explain(d))
+    elif risks := me.risks + (["prea ieftin – verifică să nu fie țeapă"] if a.below_pct >= 50 else []):
         lines.append("⚠️ Riscuri: " + ", ".join(risks))
     lines.append(listing.url)
     ev = sorted([e for e in est.evidence if e.get("url")], key=lambda e: abs(e["price"] - (est.median or 0)))[:3]

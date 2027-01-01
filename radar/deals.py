@@ -1,0 +1,132 @@
+"""Scorul și clasa unei oportunități (Radar 2.0). Totul e explicabil: fiecare punct și fiecare clasă au un motiv scris.
+
+A – excelentă: produs sigur, dovezi multe, preț credibil, pagina citită, fără avertismente.
+B – bună: trece toate pragurile, cu dovezi suficiente.
+C – de verificat: merită, dar lipsește ceva important.
+D – risc prea mare: nu se trimite, se vede doar în tabloul de bord.
+REJECT – nu trece pragurile sau are un motiv sigur de respingere.
+
+Pragurile de bani (profit, ROI, încredere) rămân cele din configurare; aici nu se schimbă nimic din ele."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+WEIGHTS = {"profit": 20, "roi": 15, "identitate": 15, "pret": 15, "cerere": 10, "viteza": 5, "produs": 5, "vanzator": 5, "logistica": 5, "comparabile": 5}
+NAMES = {"profit": "profit net", "roi": "randament", "identitate": "produs identificat", "pret": "încredere în preț", "cerere": "cerere", "viteza": "viteza de vânzare", "produs": "starea produsului",
+         "vanzator": "vânzător", "logistica": "costuri de drum", "comparabile": "anunțuri comparate"}
+GRADES = {"A": ("🟢", "Excelentă"), "B": ("🟢", "Bună"), "C": ("🟡", "De verificat"), "D": ("🔴", "Risc prea mare"), "REJECT": ("⛔", "Respinsă")}
+DEMAND = {"mare": 1.0, "medie": 0.6, "mica": 0.25}
+STALE = 5                                        # zile
+COND = {"nou": 1.0, "resigilat": 0.9, "ca_nou": 0.9, "folosit": 0.75, "necunoscut": 0.6, "defect": 0.0}
+DEFAULT = {"a": {"comparabile": 8, "incredere": 0.6, "identitate": 0.85, "profit": 200, "roi": 30, "sub_piata_max": 50}, "b": {"comparabile": 5, "identitate": 0.7, "sub_piata_max": 60}}
+
+
+@dataclass
+class Deal:
+    grade: str
+    score: int
+    parts: dict = field(default_factory=dict)        # componentă → (puncte, din câte)
+    why: list = field(default_factory=list)          # motivele pentru care e o oportunitate
+    risks: list = field(default_factory=list)        # ce poate merge prost
+    need: list = field(default_factory=list)         # de ce nu e în clasa de mai sus
+
+    @property
+    def label(self) -> str:
+        return f"{GRADES[self.grade][0]} {GRADES[self.grade][1]} · clasa {self.grade}"
+
+    @property
+    def sendable(self) -> bool:
+        return self.grade in ("A", "B", "C")
+
+
+def _clamp(x):
+    return max(0.0, min(1.0, x))
+
+
+def points(an, *, demand="medie", speed=None, seller_risk=0.0, logistics=None) -> dict:
+    """Componentele scorului, 0–100 în total."""
+    pr, est, idt = an.profit, an.estimate, an.identity
+    days = (speed or {}).get("days")
+    drum = logistics if logistics is not None else (pr.ipoteze or {}).get("transport", 0)
+    f = {"profit": _clamp(pr.profit_net / 800) ** 0.6, "roi": _clamp(pr.roi / 60), "identitate": _clamp(an.certainty), "pret": _clamp(est.confidence / 0.85),
+         "cerere": _clamp(1.15 - days / 30) if days else DEMAND.get(demand, 0.6), "viteza": _clamp(1 - days / 30) if days else 0.5,
+         "produs": _clamp(COND.get(idt.condition, 0.6) - 0.15 * len([r for r in idt.risks if r != "schimb"])), "vanzator": _clamp(1 - seller_risk),
+         "logistica": _clamp(1 - drum / max(1.0, 0.25 * max(pr.profit_net, 1))), "comparabile": _clamp(est.used / 15)}
+    return {k: (round(WEIGHTS[k] * _clamp(v), 1), WEIGHTS[k]) for k, v in f.items()}
+
+
+def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, seller=None, trend=None, cfg=None, vehicle=False, score_min=0, fake=(0, ""), age=None, flex=False) -> Deal:
+    """page: True = anunțul a fost citit, False = nu s-a putut citi, None = încă nu l-am deschis. warn: avertismente din descriere. fake: vezi radar/fakes.py.
+    age: de câte zile e pus anunțul la prețul ăsta; o ofertă bună la un produs căutat nu stă o săptămână."""
+    t = {k: {**DEFAULT[k], **((cfg or {}).get(k) or {})} for k in DEFAULT}
+    seller = seller or {}
+    if not an.profit or not an.score:
+        return Deal("REJECT", 0, need=list(an.blockers or ["preț de piață necunoscut"]))
+    est, pr, idt, below = an.estimate, an.profit, an.identity, an.below_pct
+    parts = points(an, demand=demand, speed=speed, seller_risk=seller.get("risk", 0.0))
+    d = Deal("B", round(sum(p for p, _ in parts.values())), parts)
+    gaps, assumed = list(an.gaps), dict(an.assumed or {})
+    d.why, d.risks = reasons(an, speed, trend, vehicle), risks(an, page, clash, gaps, seller, trend)
+    money = [m for m in an.score.motive_respins if m.startswith("profit net sub" if flex else ("profit net sub", "ROI sub"))]
+    if flex and pr.roi < 25:
+        d.why.append(f"câștig mare în lei, la randament de {pr.roi:.0f}%")
+    d.risks += [f"nu scrie {g}; am socotit {v}, varianta cea mai ieftină" for g, v in assumed.items()] + ([fake[1]] if fake[0] == 1 else [])
+    hard = list(an.blockers or []) + money + ([fake[1]] if fake[0] >= 2 else []) + (["risc ridicat: " + ", ".join(r for r in idt.risks)] if idt.high_risk else [])
+    if hard:
+        d.grade, d.need = "REJECT", hard
+        return d
+    low = "încredere scăzută" in an.score.motive_respins
+    # ce o coboară la C
+    c = [f"nu știm {g}" for g in gaps] + [w for w, on in [
+        (f"doar {est.used} {'vehicule comparabile' if vehicle else 'produse identice'}", est.used < t["b"]["comparabile"]), ("prețul de piață e nesigur", low), ("nu am putut citi anunțul", page is False),
+        ("numele produsului nu e complet", not vehicle and an.certainty < t["b"]["identitate"]), (f"cu {below:.0f}% sub piață, neobișnuit de ieftin", below > t["b"]["sub_piata_max"]),
+        ("comparat și cu produse în altă stare", est.basis == "mixt"), ("anunțurile comparate nu spun toate ce configurație au", not vehicle and est.sure < t["b"]["comparabile"] <= est.used), (fake[1], fake[0] == 1), ("în descriere sunt lucruri de lămurit", bool(warn)), (f"stă nevândut de {round(age or 0)} zile la prețul ăsta: vezi de ce", age is not None and age >= STALE and below >= 30), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5), (f"scor sub {score_min:.0f}", d.score < score_min)] if on] + list(clash)
+    # mai multe semne grele deodată: nu merită drumul
+    bad = [x for x, on in [("neobișnuit de ieftin", below > t["b"]["sub_piata_max"]), ("dovezi puține", est.used < t["b"]["comparabile"] or est.confidence < 0.4), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5),
+                           ("produs nesigur", not vehicle and an.certainty < 0.6), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
+    if len(bad) >= 2:
+        d.grade, d.need = "D", bad
+    elif c:
+        d.grade, d.need = "C", c
+    else:
+        a = [w for w, on in [(f"sub {t['a']['comparabile']} anunțuri la fel", est.used < t["a"]["comparabile"]), ("încrederea în preț nu e foarte mare", est.confidence < t["a"]["incredere"]), ("numele nu are toate detaliile", not vehicle and (bool(assumed) or an.certainty < t["a"]["identitate"])),
+                             (f"profit sub {t['a']['profit']} lei", pr.profit_net < t["a"]["profit"]), (f"randament sub {t['a']['roi']}%", pr.roi < t["a"]["roi"]), ("reducere neobișnuit de mare", below > t["a"]["sub_piata_max"]),
+                             ("anunțul nu a fost citit încă", page is not True), ("se vinde greu", bool(speed) and speed["days"] > 21), ("prețul pieței scade", trend is not None and trend <= -10)] if on]
+        d.grade, d.need = ("B", a) if a else ("A", [])
+    return d
+
+
+def reasons(an, speed=None, trend=None, vehicle=False) -> list:
+    """De ce e o oportunitate, doar din ce am măsurat."""
+    est, out = an.estimate, [f"cu {an.below_pct:.0f}% sub prețul cerut de obicei"]
+    same = "în aceeași stare" if est.basis in ("nou", "resigilat", "folosit") else ""
+    out.append(f"{est.used} {'vehicule la fel' if vehicle else 'produse identice'}{' ' + same if same else ''}")
+    if speed:
+        out.append(f"jumătate din anunțuri dispar în ~{speed['days']:.0f} zile" + ("" if speed["level"] == "produs" else f" (pe {speed['level']})"))
+    if trend is not None and trend >= 5:
+        out.append(f"prețul a crescut cu {trend:.0f}% în ultimele săptămâni")
+    if an.identity.condition in ("nou", "resigilat") and not vehicle:
+        out.append("produs " + an.identity.condition)
+    return out
+
+
+def risks(an, page, clash, gaps, seller, trend) -> list:
+    idt, out = an.identity, [f"nu scrie {g}" for g in gaps]
+    out += [r for r in idt.risks]
+    if an.below_pct >= 50:
+        out.append("preț foarte mic: poate fi țeapă sau alt produs")
+    if page is False:
+        out.append("anunțul nu s-a putut citi")
+    out += list(seller.get("why", []))
+    if an.battery and an.battery < 80:
+        out.append(f"baterie {an.battery}%: am scăzut schimbarea ei din câștig")
+    if trend is not None and trend <= -5:
+        out.append(f"prețul pieței a scăzut cu {-trend:.0f}%")
+    if idt.missing:
+        out.append("lipsă: " + ", ".join(idt.missing))
+    return list(dict.fromkeys(out))
+
+
+def explain(d: Deal) -> str:
+    """Scorul pe componente, pentru partea pliată a alertei."""
+    return "Scor: " + " · ".join(f"{NAMES[k]} {p:g}/{m}" for k, (p, m) in d.parts.items())

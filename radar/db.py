@@ -73,8 +73,21 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
-        from . import archive, imob, moto, wide
+        from . import archive, catalog, imob, learning, moto, survey, wide
+        self.index = None                                     # construit la prima căutare de produse identice
         self.c.executescript(archive.SCHEMA)
+        self.c.executescript(catalog.SCHEMA)
+        self.c.executescript(survey.SCHEMA)
+        self.c.executescript(learning.SCHEMA)
+        if "facts" not in {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}:
+            self.c.execute("ALTER TABLE listings ADD COLUMN facts TEXT")
+        have = {r[1] for r in self.c.execute("PRAGMA table_info(deal_analyses)")}
+        for col, kind in (("grade", "TEXT"), ("score2", "INTEGER"), ("fp", "TEXT")):
+            if col not in have:
+                self.c.execute(f"ALTER TABLE deal_analyses ADD COLUMN {col} {kind}")
+        if "costs" not in {r[1] for r in self.c.execute("PRAGMA table_info(purchases)")}:
+            self.c.execute("ALTER TABLE purchases ADD COLUMN costs REAL DEFAULT 0")          # drum, piese, reparații notate cu /cost
+            self.c.execute("ALTER TABLE purchases ADD COLUMN fees REAL DEFAULT 0")           # comisionul la vânzare; stă aici ca versiunea dinainte să poată scrie în `sales`
         self.c.executescript(wide.SCHEMA)
         self.c.executescript(imob.SCHEMA)
         self.c.executescript(moto.SCHEMA)
@@ -153,11 +166,11 @@ class DB:
 
     def prune(self, keep_days=120):
         """Ține baza de lucru mică. Datele istorice nu se șterg: trec în coada arhivei (radar/archive.py)."""
-        from . import archive, imob, moto, shopdb, wide
+        from . import archive, catalog, imob, moto, shopdb, wide
         cut = int(time.time() - keep_days * 86400)
         self.c.execute("DELETE FROM looks WHERE ts < ?", (int(time.time() - 7 * 86400),))          # doar o listă de „am mai văzut”
         archive.move(self, "analiza", "ts < ? AND alerted = 0", (int(time.time() - min(keep_days, 21) * 86400),))      # 15 MB în 12 zile
-        for m in (shopdb, wide, moto, imob):
+        for m in (shopdb, wide, moto, imob, catalog):
             m.prune(self)
         archive.move(self, "anunt", "last_seen < ? AND alerted_price IS NULL", (cut,))
         # baza criptată se salvează la fiecare scanare: păstrăm cel mult 70.000 de anunțuri, cele mai recente
@@ -182,10 +195,10 @@ class DB:
                                  (l.fingerprint, l.id)).fetchone()
             res["dup_of"] = dup["id"] if dup else None
             self.c.execute("""INSERT INTO listings(id, source, url, title, search, location, first_price, last_price, min_price,
-                              currency, fingerprint, first_seen, last_seen, brand, model, condition)
-                              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              currency, fingerprint, first_seen, last_seen, brand, model, condition, facts)
+                              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            (l.id, l.source, l.url, l.title, l.search, l.location, l.price, l.price, l.price, l.currency,
-                            l.fingerprint, now, now, idt and idt.brand, idt and idt.model, (l.extra or {}).get("state") or None))
+                            l.fingerprint, now, now, idt and idt.brand, idt and idt.model, (l.extra or {}).get("state") or None, l.facts or None))
             self.c.execute("INSERT INTO listing_snapshots VALUES(?,?,?)", (l.id, l.price, now))
         else:
             old = row["last_price"]
@@ -193,9 +206,18 @@ class DB:
                 res["price_change"] = round((l.price - old) / old * 100, 1)
                 res["old_price"] = old
                 self.c.execute("INSERT INTO listing_snapshots VALUES(?,?,?)", (l.id, l.price, now))
-            self.c.execute("UPDATE listings SET last_price=?, min_price=MIN(min_price, ?), last_seen=?, active=1, title=?, condition=COALESCE(?, condition) WHERE id=?",
-                           (l.price, l.price, now, l.title, (l.extra or {}).get("state") or None, l.id))
+            self.c.execute("UPDATE listings SET last_price=?, min_price=MIN(min_price, ?), last_seen=?, active=1, title=?, condition=COALESCE(?, condition), facts=COALESCE(?, facts) WHERE id=?",
+                           (l.price, l.price, now, l.title, (l.extra or {}).get("state") or None, l.facts or None, l.id))
+        if self.index:
+            self.index.add(l, now)
         return res
+
+    def similar(self, idt, exclude_id="", days=45, now=None) -> list:
+        """Anunțuri OLX care pot fi același produs, din indexul în memorie."""
+        from . import catalog
+        if self.index is None:
+            self.index = catalog.Index(self)
+        return self.index.similar(idt, exclude_id, days, now=now)
 
     def already_alerted(self, listing_id, price) -> bool:
         r = self.c.execute("SELECT alerted_price FROM listings WHERE id=?", (listing_id,)).fetchone()
@@ -227,7 +249,7 @@ class DB:
         if not words:
             return []
         cut = int(now or time.time()) - days * 86400
-        sql = "SELECT id, url, title, last_price, last_seen, condition FROM listings WHERE source='olx.ro' AND last_seen>=? AND id<>?"
+        sql = "SELECT id, url, title, last_price, last_seen, condition, facts FROM listings WHERE source='olx.ro' AND last_seen>=? AND id<>?"
         rows = self.c.execute(sql + " AND title LIKE ?" * len(words) + " ORDER BY last_seen DESC LIMIT ?",
                               (cut, exclude_id, *[f"%{w}%" for w in words], limit))
         out, seen = [], set()
@@ -237,7 +259,7 @@ class DB:
                 continue
             seen.add(k)
             out.append({"url": r["url"], "title": r["title"], "price": r["last_price"], "source": "olx.ro", "year": "",
-                        "state": r["condition"] or "", "seen": r["last_seen"]})
+                        "state": r["condition"] or "", "seen": r["last_seen"], "facts": r["facts"] or ""})
         return out
 
     def to_look_again(self, skip_searches=(), fresh_h=30, every_h=48, min_price=150, limit=400, now=None):
@@ -245,7 +267,7 @@ class DB:
         now = int(now or time.time())
         marks = ",".join("?" * len(skip_searches))
         return [dict(r) for r in self.c.execute(
-            f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state FROM listings l LEFT JOIN looks k ON k.id=l.id
+            f"""SELECT l.id, l.url, l.title, l.search, l.location, l.last_price price, l.first_seen, l.condition state, l.facts FROM listings l LEFT JOIN looks k ON k.id=l.id
                 WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
                 {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' AND l.search NOT LIKE 'OLX %' AND l.search NOT LIKE 'Autovit %' AND l.search NOT LIKE 'Moto %' AND l.search NOT LIKE 'De reparat%' AND COALESCE(l.condition,'')<>'defect' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
             (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
@@ -360,17 +382,24 @@ class DB:
         return [dict(r) for r in self.c.execute(
             "SELECT kind, SUM(ok) ok, SUM(1-ok) erori FROM channel_posts WHERE ts>=? GROUP BY kind", (cut,))]
 
-    def save_analysis(self, listing_id, search, category, price, est, pr, sc, scoring_version, now=None, reasons=None) -> int:
+    def save_analysis(self, listing_id, search, category, price, est, pr, sc, scoring_version, now=None, reasons=None, deal=None, fp="") -> int:
         cur = self.c.execute(
             """INSERT INTO deal_analyses(listing_id, ts, search, category, price, median, conservative, upper, n_comparables,
-               confidence, evidence_type, profit_net, roi, score, scoring_version, passed, reasons, evidence, assumptions)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               confidence, evidence_type, profit_net, roi, score, scoring_version, passed, reasons, evidence, assumptions, grade, score2, fp)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (listing_id, int(now or time.time()), search, category, price, est.median, est.conservative, est.upper, est.used,
              est.confidence, est.evidence_type, pr.profit_net if pr else None, pr.roi if pr else None,
              sc.total if sc else None, scoring_version, int(bool(sc and sc.trece)),
              json.dumps(reasons if reasons is not None else (sc.motive_respins if sc else []), ensure_ascii=False), json.dumps(est.evidence, ensure_ascii=False),
-             json.dumps(pr.ipoteze if pr else {}, ensure_ascii=False)))
+             json.dumps(pr.ipoteze if pr else {}, ensure_ascii=False), deal.grade if deal else None, deal.score if deal else None, fp or None))
         return cur.lastrowid
+
+    def regrade(self, analysis_id, price, an, deal, fp=""):
+        """Calculul final, făcut după ce anunțul a fost citit, înlocuiește estimarea de la prima vedere."""
+        if analysis_id:
+            self.c.execute("""UPDATE deal_analyses SET price=?, median=?, conservative=?, upper=?, n_comparables=?, confidence=?, profit_net=?, roi=?, grade=?, score2=?, fp=?, reasons=?, evidence=? WHERE id=?""",
+                           (price, an.estimate.median, an.estimate.conservative, an.estimate.upper, an.estimate.used, an.estimate.confidence, an.profit.profit_net, an.profit.roi, deal.grade, deal.score, fp or None,
+                            json.dumps(deal.need if deal.grade not in ("A", "B") else [], ensure_ascii=False), json.dumps(an.estimate.evidence, ensure_ascii=False), analysis_id))
 
     def feedback(self, analysis_id, listing_id, action, reason="", now=None):
         self.c.execute("INSERT INTO deal_feedback VALUES(?,?,?,?,?)",
@@ -380,8 +409,13 @@ class DB:
         return self.c.execute("INSERT INTO purchases(listing_id, title, price, est_resale, est_profit, ts) VALUES(?,?,?,?,?,?)",
                               (listing_id, title, price, est_resale, est_profit, int(now or time.time()))).lastrowid
 
-    def add_sale(self, purchase_id, price, now=None):
-        self.c.execute("INSERT INTO sales VALUES(?,?,?)", (purchase_id, price, int(now or time.time())))
+    def add_sale(self, purchase_id, price, now=None, fees=0):
+        self.c.execute("INSERT INTO sales(purchase_id, price, ts) VALUES(?,?,?)", (purchase_id, price, int(now or time.time())))
+        if fees:
+            self.c.execute("UPDATE purchases SET fees=? WHERE id=?", (fees, purchase_id))
+
+    def add_cost(self, purchase_id, amount):
+        self.c.execute("UPDATE purchases SET costs=COALESCE(costs,0)+? WHERE id=?", (amount, purchase_id))
 
     def run_start(self, now=None) -> int:
         return self.c.execute("INSERT INTO scan_runs(started) VALUES(?)", (int(now or time.time()),)).lastrowid
@@ -398,7 +432,7 @@ class DB:
         fb = {r["action"]: r["n"] for r in self.c.execute(
             "SELECT action, COUNT(*) n FROM deal_feedback WHERE ts>=? GROUP BY action", (cut,))}
         good, false = fb.get("good", 0), fb.get("false", 0)
-        realized = self.c.execute("""SELECT COUNT(*) n, SUM(s.price - p.price) profit, SUM(p.est_profit) est,
+        realized = self.c.execute("""SELECT COUNT(*) n, SUM(s.price - COALESCE(p.fees,0) - p.price - COALESCE(p.costs,0)) profit, SUM(p.est_profit) est,
                                      AVG((s.ts - p.ts)/86400.0) days FROM sales s JOIN purchases p ON p.id = s.purchase_id""").fetchone()
         return {
             "zile": days,

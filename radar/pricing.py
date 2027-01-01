@@ -22,6 +22,7 @@ class Observation:
     observed_at: float = 0.0
     evidence: str = ACTIVE
     match_conf: float = 0.7
+    idt: object = None                               # identitatea anunțului comparat, ca să știm ce variantă e
 
 
 @dataclass
@@ -35,6 +36,9 @@ class MarketEstimate:
     low_confidence: bool = True
     dispersion: float | None = None
     evidence_type: str = ACTIVE
+    match: float = 0.0                               # cât de bine se potrivesc, în medie, anunțurile comparate
+    sure: int = 0                                    # câte dintre ele au sigur aceeași configurație
+    trade: float | None = None                       # prețul la care se vinde, estimat din anunțurile dispărute
     basis: str = ""                                  # starea cu care s-a comparat: nou | resigilat | folosit | mixt
     evidence: list = field(default_factory=list)  # max 10 observații, pentru trasabilitate
 
@@ -79,6 +83,7 @@ def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
     est.evidence_type = SOLD if base is sold else ACTIVE
     vals = remove_outliers([o.price for o in base])
     est.used = len(vals)
+    est.sure = min(est.used, sum(o.match_conf >= 0.75 for o in base))
     if len(vals) < 3:
         return est
     est.median = round(statistics.median(vals), 2)
@@ -91,7 +96,7 @@ def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
     # încredere: număr de comparabile, dispersie, potrivirea produsului, tipul dovezii
     c_n = min(1.0, len(vals) / 12)
     c_disp = max(0.0, 1 - (est.dispersion or 1) / 0.8)
-    c_match = sum(o.match_conf for o in base) / len(base)
+    c_match = est.match = sum(o.match_conf for o in base) / len(base)
     c_type = 1.0 if est.evidence_type == SOLD else 0.85
     est.confidence = round(max(0.0, min(1.0, (0.4 * c_n + 0.35 * c_disp + 0.25 * c_match) * c_type)), 2)
     est.low_confidence = len(vals) < min_n or est.confidence < min_confidence

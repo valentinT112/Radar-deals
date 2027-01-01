@@ -1,8 +1,10 @@
 """Model normalizat pentru un anunț, indiferent de sursă."""
 from __future__ import annotations
 
+import datetime
 import hashlib
 import re
+import time
 import unicodedata
 from dataclasses import dataclass, field, asdict
 from urllib.parse import urlparse
@@ -14,7 +16,11 @@ _ID_PATTERNS = [
 ]
 
 
+SIGNS = str.maketrans({c: " " for c in "•·│¦●▪★–—―‑‐−″”“„’‘′`´™®©…\u00a0"} | {"×": "x"})
+
+
 def norm_text(s: str) -> str:
+    s = (s or "").translate(SIGNS)
     s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
@@ -49,10 +55,34 @@ class Listing:
     source: str = ""
     id: str = ""
     fingerprint: str = ""
+    facts: str = ""                 # detalii aflate din descriere, care lipsesc din titlu („256gb”, „45mm lte”)
     extra: dict = field(default_factory=dict)
+
+    @property
+    def full(self) -> str:
+        """Titlul plus detaliile din descriere: după el se identifică produsul."""
+        return f"{self.title} {self.facts}" if self.facts else self.title
 
     def to_dict(self):
         return asdict(self)
+
+
+def minutes_since(born: str, now=None):
+    """Câte minute au trecut de la publicare („2027-01-01T02:31:00+02:00”); None dacă nu știm."""
+    try:
+        d = datetime.datetime.fromisoformat(str(born).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    m = ((now or time.time()) - (d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)).timestamp()) / 60
+    return max(0, round(m)) if m > -180 else None
+
+
+def ago(minutes) -> str:
+    """„acum 25 de minute”, „acum 3 ore”, „acum 2 zile”."""
+    if minutes is None:
+        return ""
+    n, one, many = (minutes, "un minut", "minute") if minutes < 60 else (minutes // 60, "o oră", "ore") if minutes < 1440 else (minutes // 1440, "o zi", "zile")
+    return "acum " + (one if n == 1 else f"{n} {'de ' if n % 100 >= 20 or n % 100 == 0 and n else ''}{many}") if n else "chiar acum"
 
 
 def normalize(raw: dict, search: str = "") -> Listing | None:
@@ -68,9 +98,15 @@ def normalize(raw: dict, search: str = "") -> Listing | None:
     loc = " ".join((raw.get("location") or "").split())
     l = Listing(url=url, title=title[:300], price=round(price, 2), location=loc[:120],
                 year=str(raw.get("year") or ""), km=str(raw.get("km") or ""),
-                promoted=bool(raw.get("promoted")), search=search)
+                promoted=bool(raw.get("promoted")), search=search, facts=str(raw.get("facts") or "")[:80])
     if raw.get("state"):
         l.extra["state"] = str(raw["state"])[:40]
+    if raw.get("born"):
+        l.extra["born"] = str(raw["born"])[:40]
+    if raw.get("bat"):
+        l.extra["bat"] = int(raw["bat"])                     # sănătatea bateriei, din descriere
+    if raw.get("acc_days") is not None:
+        l.extra["acc"] = raw["acc_days"]                     # vechimea contului care vinde, în zile
     l.source = source_of(url)
     l.id = listing_id(url)
     # amprentă pentru același produs repostat cu alt link (titlu + preț rotunjit + oraș)

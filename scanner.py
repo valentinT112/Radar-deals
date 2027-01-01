@@ -40,12 +40,19 @@ from radar import dealster
 from radar import dashboard as rdash
 from radar import eu_auctions as reu
 from radar import executari
+from radar import fakes
+from radar import capital
 from radar import carcheck
+from radar import catalog
+from radar import deals as rdeals
+from radar import details
+from radar import survey
 from radar import friends
 from radar import guard
 from radar import identify as rident
 from radar import imob
 from radar import laptop
+from radar import learning
 from radar import marketprice as mprice
 from radar import moto
 from radar import newsletter
@@ -63,7 +70,7 @@ from radar import unpir
 from radar import variant
 from radar import twoperformant as tp2
 from radar.db import DB, encrypt, decrypt
-from radar.models import normalize
+from radar.models import ago, minutes_since, normalize
 from radar.sources import Health, by_host
 from radar import quality as rquality
 
@@ -123,8 +130,13 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /anunt 3 – anunț pentru produsul nr. 3 din jurnal, cu profitul
 /palet 5200 + lista de produse (sau fișier CSV cu legenda „/palet 5200”)
 
-📒 JURNAL
-/cumparat 2500 iPhone 15 Pro · /vandut 1 3100 · /profit
+📒 BANII TĂI
+/cumparat 2500 iPhone 15 Pro · /cost 1 45 drum · /vandut 1 3100 · /pierdut 1
+/profit – jurnalul, cu profitul net · /stoc – ce ai nevândut și cât merită acum
+/capital 5000 – bani liberi, blocați, câștig real · /simulare 5000 – ce ar fi făcut banii tăi
+
+💡 ÎNVĂȚARE
+/propuneri – schimbări de praguri pe care le aprobi sau nu · /decizii – istoricul lor
 
 🔘 Sub fiecare alertă: 👍 Bun · 👎 Fals (cu motiv) · ⭐ Salvez · 🛒 Cumpărat · 🙈 Ignor
 
@@ -228,7 +240,12 @@ def olx_state(html):
     for a in ads if isinstance(ads, list) else []:
         k = re.search(r"-ID([A-Za-z0-9]+)\.html", str(a.get("url") or ""))
         if k:
-            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a), "moto": moto.olx_params(a), "price": (a.get("price") or {}).get("regularPrice") or {}}
+            out[k.group(1)] = {"state": str(a.get("itemCondition") or ""), "desc": re.sub(r"<[^>]+>", " ", str(a.get("description") or ""))[:4000], "car": vehicle.olx_params(a), "moto": moto.olx_params(a), "price": (a.get("price") or {}).get("regularPrice") or {},
+                               "params": {str(p.get("key")): p.get("value") for p in a.get("params") or [] if isinstance(p, dict)}, "days": details.account_days(a.get("user")), "born": str(a.get("createdTime") or ""),
+                               "who": (a.get("user") or {}).get("id") if isinstance(a.get("user"), dict) else None, "firm": bool(a.get("isBusiness"))}
+    many = Counter(x["who"] for x in out.values() if x["who"])
+    for x in out.values():                                   # contul rămâne doar în memorie, cât numărăm; nu se salvează
+        x["many"] = many.get(x.pop("who"), 1)
     return out
 
 
@@ -240,7 +257,11 @@ def add_state(ads, html):
         x = info.get(k.group(1)) if k else None
         if not x:
             continue
-        hard, _ = adcheck.judge(x["desc"], a["title"])
+        hard, soft = adcheck.judge(x["desc"], a["title"])
+        a.update(read=bool(x["desc"].strip()), warn=soft, acc_days=x["days"], born=x["born"], bat=adcheck.battery(x["desc"]))
+        if not x["moto"] and not x["car"]:
+            a["facts"], a["clash"] = details.facts(a["title"], x["desc"], x["params"])
+            a["copy"] = fakes.hints(a["title"], x["desc"]) + (2 if x["many"] >= 3 and not x["firm"] else 0)      # același cont, multe anunțuri odată
         if hard:
             a["bad"] = hard
         a["defect"] = repair.check(a["title"], x["desc"])
@@ -574,9 +595,12 @@ def eff_cfg(cfg, st):
     """Configul efectiv: config.yaml + setările schimbate din Telegram cu /setari + cursul BNR."""
     us = st.get("settings", {})
     sc = dict(cfg.get("scor") or {})
-    sc["praguri"] = {**(sc.get("praguri") or {}), **us.get("praguri", {})}
+    own = dict(us.get("praguri", {}))
+    if us.get("scor_versiune", 1) != rscoring.merge(sc)["versiune"]:
+        own.pop("scor_min", None)                 # un prag pus pe scorul vechi nu înseamnă același lucru pe cel nou; rămâne salvat, dar nu se aplică
+    sc["praguri"] = {**(sc.get("praguri") or {}), **own}
     pr = {**(cfg.get("profit") or {}), **us.get("profit", {})}
-    out = {**cfg, "scor": sc, "profit": pr}
+    out = {**cfg, "scor": sc, "profit": pr, "reguli": {**(cfg.get("reguli") or {}), **us.get("reguli", {})}}
     if st.get("eur_rate", {}).get("value"):
         out["defaults"] = {**cfg.get("defaults", {}), "eur_to_lei": st["eur_rate"]["value"]}
     return out
@@ -1411,7 +1435,7 @@ def compar_text(cfg, q):
         log("compar: OLX", type(e).__name__)
         rows = []
     if DBX:
-        rows = rows + DBX.history_comps((idt.query or q).split(), days=3) + shopdb.find(DBX, idt)
+        rows = rows + (alike(idt, days=3) if idt.query or catalog.keys(idt) else DBX.history_comps(q.split(), days=3)) + shopdb.find(DBX, idt)
     return compare.report(q, compare.market(idt, rows), fmt)
 
 
@@ -1720,13 +1744,11 @@ def handle_feedback(st, cq):
     if action in ("good", "false"):
         fb = st.setdefault("fb", {}).setdefault(name, {"up": 0, "down": 0})
         fb["up" if action == "good" else "down"] += 1
-        adj = st["settings"].setdefault("pct_adj", {})
-        tot = fb["up"] + fb["down"]
-        # ajustare doar după un tipar repetat (min. 3 voturi 👎 și 60%), nu după un singur vot
-        if fb["down"] >= 3 and fb["down"] / tot >= 0.6 and adj.get(name, 0) < 20:
-            adj[name] = adj.get(name, 0) + 5
+        # după un tipar repetat (min. 3 voturi 👎 și 60%) botul propune o schimbare; pragul se schimbă doar dacă o aprobi
+        if DBX and (pid := learning.from_votes(DBX, st["settings"], name, fb)):
             fb["up"], fb["down"] = 0, 0
-            msg = f"Prea multe alerte false la „{name}”: cer de acum +{adj[name]}% reducere în plus."
+            send_proposal(st, pid)
+            msg = "Notat. Ți-am trimis o propunere de schimbare a pragului."
     if action == "false":
         tg("answerCallbackQuery", callback_query_id=cq["id"], text=(msg if msg != "Notat." else "Notat 👎. De ce? (opțional)")[:190])
         keys = list(REASONS)
@@ -1747,22 +1769,180 @@ def handle_feedback(st, cq):
     _edit_markup(cq, [[{"text": FB_ACTIONS[code][1] + " ✓", "callback_data": "noop"}]])
 
 
+def send_proposal(st, pid):
+    """O propunere, cu butoanele ei. Fără ✅ nu se schimbă nimic."""
+    r = learning.get(DBX, pid)
+    send(st, f"💡 <b>Propunere #{pid}</b>\n{html_escape(r['text'])}\n<i>Se bazează pe: {html_escape(r['basis'])}. Nu schimb nimic fără acordul tău.</i>",
+         {"inline_keyboard": [[{"text": "✅ Aprob", "callback_data": f"pr|1|{pid}"}, {"text": "❌ Nu", "callback_data": f"pr|0|{pid}"}]]}, html=True)
+
+
+def handle_proposal(st, cq):
+    _, yes, pid = cq.get("data", "").split("|")
+    r = learning.decide(DBX, st["settings"], int(pid), yes == "1") if DBX and pid.isdigit() else None
+    tg("answerCallbackQuery", callback_query_id=cq["id"], text=("Gata, am schimbat." if yes == "1" else "Rămâne cum era.") if r else "Era deja hotărâtă.")
+    if r:
+        _edit_markup(cq, [[{"text": "✅ Aprobat. Înapoi cu /decizii anuleaza " + pid if yes == "1" else "❌ Respins", "callback_data": "noop"}]])
+
+
+def proposals_text(st):
+    rows = learning.pending(DBX) if DBX else []
+    if not rows:
+        return "💡 Nicio propunere acum. Le fac din voturile tale (👍 👎), din vânzările notate și din ofertele respinse."
+    for r in rows[:5]:
+        send_proposal(st, r["id"])
+    return f"💡 {len(rows)} {'propunere' if len(rows) == 1 else 'propuneri'}. Apasă ✅ sau ❌ sub fiecare."
+
+
+def decisions_text(st, args):
+    if not DBX:
+        return "Istoricul nu e disponibil acum."
+    if args and args[0].lower().startswith("anul") and len(args) > 1 and args[1].isdigit():
+        r = learning.undo(DBX, st["settings"], int(args[1]))
+        return f"↩️ Am revenit la valoarea de dinainte: {r['text']}" if r else "Nu am găsit o decizie aprobată cu numărul ăsta."
+    rows = learning.history(DBX)
+    return "🧾 DECIZII\n" + "\n".join(f"#{r['id']} {learning.line(r)}" for r in rows) + "\n\nAnulezi una cu /decizii anuleaza NUMĂR" if rows else "🧾 Nicio decizie încă. Propunerile apar cu /propuneri."
+
+
+def learn_step(st, cfg):
+    """O dată pe zi vede dacă vânzările notate sau ofertele respinse cer o schimbare. Cel mult o propunere pe zi."""
+    if not DBX or st.get("learn_day") == today() or st["settings"].get("pauza"):
+        return None
+    st["learn_day"] = today()
+    pid = learning.from_sales(DBX, st["settings"], float((cfg.get("profit") or {}).get("reducere_preturi_cerute", 0.10))) or learning.from_rejections(DBX, st["settings"])
+    if pid:
+        send_proposal(st, pid)
+    return pid
+
+
+def journal_item(st, nr):
+    """Produsul cu numărul dat din jurnal; None dacă nu există."""
+    items = st.get("jurnal", [])
+    return items[int(nr) - 1] if str(nr).isdigit() and 1 <= int(nr) <= len(items) else None
+
+
+def money(text) -> int | None:
+    m = re.fullmatch(r"(\d[\d.]*)(?:lei|ron)?", str(text).strip().lower())
+    return int(m[1].replace(".", "")) if m else None
+
+
+def cost_cmd(st, args):
+    x, sum_ = journal_item(st, args[0]) if args else None, money(args[1]) if len(args) > 1 else None
+    if not x or sum_ is None:
+        return "Scrie așa: /cost 1 45 drum (numărul din /profit, suma în lei și pentru ce)"
+    what = " ".join(args[2:])[:40] or "cost"
+    x.setdefault("costuri", []).append({"suma": sum_, "ce": what, "ts": time.time()})
+    if DBX and x.get("pid"):
+        DBX.add_cost(x["pid"], sum_)
+    return f"🧾 {x['ce'][:40]}: {fmt(sum_)} lei pentru {what}. Costuri în total: {fmt(capital.costs(x))} lei. Intră în profitul net."
+
+
+def lost_cmd(st, args):
+    x = journal_item(st, args[0]) if args else None
+    if not x or capital.gain(x) is not None:
+        return "Scrie așa: /pierdut 1 (un produs din stoc pe care nu-l mai poți vinde)"
+    x["pierdut"], x["t_vandut"] = True, time.time()
+    if DBX and x.get("pid"):
+        DBX.add_sale(x["pid"], 0)
+    return f"📕 {x['ce'][:40]}: notat ca pierdere, {fmt(-capital.gain(x))} lei."
+
+
+def stock_price(title) -> dict:
+    """Cât se cere acum pe OLX pentru un produs din stoc; gol dacă nu-l putem identifica sau nu avem destule anunțuri."""
+    idt = rident.identify(title)
+    if not DBX or not catalog.keys(idt):
+        return {}
+    lst = normalize({"url": "https://www.olx.ro/stoc", "title": title, "price": 1, "location": "", "state": "folosit"}, "stoc")
+    an = ranalyze.analyze(lst, alike(idt), cfg={}, max_below=1000)
+    return {"cerut": an.estimate.median, "n": an.estimate.used, "rapid": an.estimate.conservative} if an.estimate.used >= 4 else {}
+
+
+def stock_text(st):
+    items = [(i, x) for i, x in enumerate(st.get("jurnal", []), 1) if capital.gain(x) is None]
+    if not items:
+        return "📦 Nu ai nimic în stoc. Când cumperi ceva: /cumparat 2500 iPhone 15 Pro"
+    lines = []
+    for i, x in items:
+        days, paid, now = round((time.time() - x["t_cumparat"]) / 86400), x["cumparat"] + capital.costs(x), stock_price(x["ce"])
+        lines.append(f"{i}. {x['ce'][:40]} · {days} {'zi' if days == 1 else 'zile'} · te-a costat {fmt(paid)} lei")
+        if now:
+            left = now["rapid"] - paid
+            lines.append(f"   Se cere ~{fmt(now['cerut'])} lei ({now['n']} anunțuri). La {fmt(now['rapid'])} pleacă mai repede: {'îți rămân' if left >= 0 else 'pierzi'} {fmt(abs(left))} lei." + (" ⏳ Stă de peste o lună: merită lăsat mai jos." if days > capital.SLOW else ""))
+    total = sum(x["cumparat"] + capital.costs(x) for _, x in items)
+    return "📦 STOC\n" + "\n".join(lines) + f"\n\nBani blocați: {fmt(total)} lei. Prețurile sunt cerute în anunțuri, nu vânzări sigure."
+
+
+def capital_text(st, args):
+    if args:
+        v = money(args[0])
+        if v is None:
+            return "Scrie așa: /capital 5000 (banii cu care pornești)"
+        st["settings"]["capital"] = v
+    cap = st["settings"].get("capital")
+    s = capital.summary(st.get("jurnal", []), cap)
+    lines = ["💼 CAPITAL"]
+    lines += [f"Ai pornit cu {fmt(cap)} lei. Liberi acum: {fmt(s['liber'])} lei."] if cap is not None else ["Spune-mi cu cât pornești: /capital 5000"]
+    lines.append(f"📦 În stoc: {s['in_stoc']} produse, {fmt(s['investit'])} lei" + (f", din care {len(s['vechi'])} de peste 30 de zile" if s["vechi"] else ""))
+    if s["roi"] is not None:
+        lines += [f"✅ Vândute: {s['vandute']}" + (f" · în medie {s['zile']} zile" if s["zile"] is not None else "") + (f" · pierdute: {s['pierdute']}" if s["pierdute"] else ""),
+                  f"💰 Profit brut {fmt(s['brut'])} lei · costuri {fmt(s['costuri'])} lei · net realizat {fmt(s['net'])} lei · ROI real {s['roi']}%"]
+        if s["pierderi"]:
+            lines.append(f"📕 Pierderi: {fmt(s['pierderi'])} lei")
+        if s["estimat"] is not None:
+            lines.append(f"🎯 Estimasem {fmt(s['estimat'])} lei la produsele vândute din alerte; ai realizat {fmt(s['realizat_din_estimate'])} lei.")
+    flow = capital.cash_flow(st.get("jurnal", []))
+    lines += ["Pe luni (ieșit / intrat):"] + [f"• {k}: {fmt(a)} / {fmt(b)} lei" for k, a, b in flow] if flow else []
+    return "\n".join(lines)
+
+
+def sent_deals(days=30) -> list:
+    """Ofertele A și B trimise, cu tot ce trebuie pentru simulare: cost, revânzare, câștig și cât durează vânzarea (măsurat, unde avem)."""
+    out = []
+    for r in DBX.c.execute("""SELECT a.id, a.ts, a.search, a.price, a.conservative, a.profit_net, a.roi, a.grade, a.passed, a.fp, l.title FROM deal_analyses a LEFT JOIN listings l ON l.id=a.listing_id
+            WHERE a.alerted=1 AND a.ts>? AND a.profit_net>0 AND a.roi>0 AND (a.grade IN ('A','B') OR a.grade IS NULL AND a.passed=1)""", (int(time.time()) - days * 86400,)):
+        t = topics.of(r["search"] or "", r["title"] or "")
+        sp = survey.speed(DBX, r["fp"] or "", "", t)
+        out.append({"id": r["id"], "ts": r["ts"], "cost": r["profit_net"] / (r["roi"] / 100), "resale": r["conservative"] or 0, "net": r["profit_net"], "topic": t, "sell_days": 2 * sp["days"] if sp else None})
+    return out
+
+
+def simulate_text(st, args):
+    if not DBX:
+        return "Istoricul nu e disponibil acum."
+    deals = sent_deals()
+    if len(deals) < 10:
+        return "🧪 Am prea puține oferte bune în istoric pentru o simulare (minimum 10). Revin peste câteva zile."
+    span = max(1, (max(d["ts"] for d in deals) - min(d["ts"] for d in deals)) / 86400)
+    days = min(30, max(7, round(span)))
+    sums = [money(args[0])] if args and money(args[0]) else [1000, 5000, 10000]
+    lines = ["🧪 SIMULARE, nu promisiune", f"{len(deals)} oferte bune trimise în {round(span)} zile. Presupun că prinzi 3 din 10 și că vinzi la prețul prudent.", ""]
+    for c in sums:
+        r = capital.simulate(deals, c, days=days)
+        low = [capital.simulate(deals, c, days=days, drop=d)["net"] for d in (0.10, 0.15, 0.20)]
+        lines += [f"💵 Cu {fmt(c)} lei, în {days} zile:", f"• cumperi {r['cumparate']}, vinzi {r['vandute']}, câștig net ~{fmt(r['net'])} lei ({r['roi']}%), rotești banii de {r['rotatie']} ori",
+                  f"• rămân {r['in_stoc']} în stoc ({fmt(r['blocat'])} lei)", f"• dacă vinzi cu 10 / 15 / 20% mai jos: {fmt(low[0])} / {fmt(low[1])} / {fmt(low[2])} lei", ""]
+    lines += ["Pe categorii (oferte · câștig mediu · randament · zile până la vânzare):"] + [f"• {topics.TOPICS.get(k, (k,))[0]}: {n} · {fmt(g)} lei · {r}% · ~{z}" for k, n, g, r, z in capital.by_category(deals)[:6]]
+    return "\n".join(lines + ["", "Zilele până la vânzare sunt măsurate doar unde am destule verificări; în rest am pus 14."])
+
+
 def profit_text(st):
     items = st.get("jurnal", [])
     if not items:
         return "📒 Jurnalul e gol. Scrie /cumparat 2500 iPhone 15 Pro când cumperi ceva."
     lines, total, stoc = [], 0, 0
     for i, x in enumerate(items, 1):
-        if x.get("vandut"):
-            p = x["vandut"] - x["cumparat"]
+        if x.get("pierdut"):
+            total += capital.gain(x)
+            lines.append(f"{i}. 📕 {x['ce'][:30]}: pierdere {fmt(-capital.gain(x))} lei")
+        elif x.get("vandut"):
+            p = capital.gain(x)
             total += p
             zile = max(0, round((x["t_vandut"] - x["t_cumparat"]) / 86400))
             est = f" (estimat {fmt(x['estimat'])})" if x.get("estimat") else ""
-            lines.append(f"{i}. ✅ {x['ce'][:30]}: {fmt(x['cumparat'])} → {fmt(x['vandut'])} lei = {'+' if p >= 0 else ''}{fmt(p)} lei{est} în {zile} zile")
+            lines.append(f"{i}. ✅ {x['ce'][:30]}: {fmt(x['cumparat'])} → {fmt(x['vandut'])} lei" + (f", costuri {fmt(capital.costs(x) + (x.get('taxe') or 0))}" if capital.costs(x) or x.get("taxe") else "") + f" = {'+' if p >= 0 else ''}{fmt(p)} lei{est} în {zile} zile")
         else:
-            stoc += x["cumparat"]
+            stoc += x["cumparat"] + capital.costs(x)
             lines.append(f"{i}. 📦 {x['ce'][:30]}: cumpărat cu {fmt(x['cumparat'])} lei (în stoc)")
-    return ("📒 JURNAL\n" + "\n".join(lines[-20:]) + f"\n\n💰 Profit realizat: {fmt(total)} lei\n📦 Bani în stoc: {fmt(stoc)} lei")
+    return ("📒 JURNAL\n" + "\n".join(lines[-20:]) + f"\n\n💰 Profit net realizat: {fmt(total)} lei\n📦 Bani în stoc: {fmt(stoc)} lei\n\nDrum, piese, reparații: /cost 1 45 drum · /capital · /stoc · /simulare")
 
 
 SETTING_KEYS = {"profit": ("praguri", "profit_net_min", 1, "Profit net minim (lei)"),
@@ -1787,6 +1967,8 @@ def settings_cmd(st, cfg, args):
             return "Scrie un număr, de ex: /setari roi 30"
         if grp:
             s.setdefault(grp, {})[key] = v
+            if key == "scor_min":
+                s["scor_versiune"] = rscoring.merge(cfg.get("scor"))["versiune"]
         else:
             s[key] = int(v)
         return f"✅ {label}: {args[1]}. Se aplică la următoarea scanare."
@@ -1799,7 +1981,9 @@ def settings_cmd(st, cfg, args):
                         for k, v in cur.items())
             + f"\n• Reducere minimă față de mediană (/prag): {s.get('deal_pct', cfg['defaults'].get('deal_pct', 25))}%"
             + "\n\nSchimbi cu: /setari profit 150 · /setari roi 30 · /setari scor 75 · /setari incredere 60 · "
-              "/setari transport 80 · /setari risc 5 · /setari ora 10")
+              "/setari transport 80 · /setari risc 5 · /setari ora 10"
+            + (f"\n\nℹ️ Pragul tău vechi de scor ({s['praguri']['scor_min']:g}) era pe scorul vechi, așa că nu se mai aplică. Dacă vrei altul, pune-l din nou."
+               if "scor_min" in s.get("praguri", {}) and s.get("scor_versiune", 1) != rscoring.merge(cfg.get("scor"))["versiune"] else ""))
 
 
 def stats_text(st):
@@ -1826,7 +2010,7 @@ def olx_comparables(cfg, q):
         return [], url
     ads = get_listings(fetch(url), url, float(cfg["defaults"].get("eur_to_lei", 5.0)))
     return [{"url": a["url"], "title": a["title"], "price": a["price"], "source": "olx.ro",
-             "year": a.get("year", ""), "state": a.get("state", "")} for a in ads
+             "year": a.get("year", ""), "state": a.get("state", ""), "facts": a.get("facts", "")} for a in ads
             if not is_junk(a, {}, cfg["defaults"], check_promoted=False) and a["price"] >= 10], url
 
 
@@ -2018,7 +2202,7 @@ def needs_pickup(search, name):
 def model_comparables(cfg, q, budget):
     """Anunțuri OLX pentru exact modelul identificat; cache 3 zile în baza de date (audit H1)."""
     if DBX:
-        q_key = "stare:" + q                      # cheie nouă: listele vechi nu aveau starea
+        q_key = "detalii:" + q                    # cheie nouă: listele vechi nu aveau detaliile din descriere
         hit = DBX.cache_get(q_key)
         if hit is not None:
             return hit
@@ -2031,7 +2215,7 @@ def model_comparables(cfg, q, budget):
         log(f"[model {q}] nu am putut citi:", e)
         return []
     comps = [{"url": c["url"], "title": c["title"][:120], "price": c["price"], "source": "olx.ro",
-              "year": c.get("year", ""), "state": c.get("state", ""), "seen": int(time.time())} for c in comps][:40]
+              "year": c.get("year", ""), "state": c.get("state", ""), "seen": int(time.time()), "facts": c.get("facts", "")} for c in comps][:40]
     if DBX:
         DBX.cache_put(q_key, comps)
     time.sleep(random.uniform(1.5, 2.5))
@@ -2163,12 +2347,28 @@ def handle_command(st, cfg, text):
             nr, pret = int(args[0]), int(re.sub(r"\D", "", args[1]))
             x = st["jurnal"][nr - 1]
         except Exception:
-            return "Scrie așa: /vandut 1 3100 (numărul din /profit și prețul de vânzare)"
-        x["vandut"], x["t_vandut"] = pret, time.time()
+            return "Scrie așa: /vandut 1 3100 (numărul din /profit și prețul de vânzare; dacă ai plătit livrare sau comision, adaugă suma: /vandut 1 3100 25)"
+        fees = (money(args[2]) or 0) if len(args) > 2 else 0
+        x["vandut"], x["t_vandut"], x["taxe"] = pret, time.time(), fees
+        x.pop("pierdut", None)
         if DBX and x.get("pid"):
-            DBX.add_sale(x["pid"], pret)
-        p = pret - x["cumparat"]
-        return f"✅ {x['ce']}: profit {'+' if p >= 0 else ''}{fmt(p)} lei. Vezi totul cu /profit"
+            DBX.add_sale(x["pid"], pret, fees=fees)
+        p = capital.gain(x)
+        return f"✅ {x['ce']}: profit net {'+' if p >= 0 else ''}{fmt(p)} lei" + (f" (după costuri de {fmt(capital.costs(x) + fees)} lei)" if capital.costs(x) + fees else "") + ". Vezi totul cu /profit"
+    if cmd == "/cost":
+        return cost_cmd(st, args)
+    if cmd == "/pierdut":
+        return lost_cmd(st, args)
+    if cmd == "/stoc":
+        return stock_text(st)
+    if cmd == "/capital":
+        return capital_text(st, args)
+    if cmd in ("/simulare", "/simuleaza"):
+        return simulate_text(st, args)
+    if cmd == "/propuneri":
+        return proposals_text(st)
+    if cmd == "/decizii":
+        return decisions_text(st, args)
     if cmd == "/profit":
         return profit_text(st)
     if cmd == "/top":
@@ -2208,7 +2408,7 @@ def _process_updates(st, cfg):
                     handle_take(st, cq, who, (friends.all_of(st).get(who) or {}).get("name") or (cq.get("from") or {}).get("first_name") or "Prietenul tău")
                 continue
             if owner and str(owner) in (who, str(((cq.get("message") or {}).get("chat") or {}).get("id"))):
-                handle_feedback(st, cq)
+                (handle_proposal if cq.get("data", "").startswith("pr|") else handle_feedback)(st, cq)
             continue
         mcm = u.get("my_chat_member") or {}
         ch = mcm.get("chat") or {}
@@ -2409,6 +2609,28 @@ def check_alerted(st, limit=6):
     return len(todo)
 
 
+def product_step(st, n=12):
+    """O dată pe zi trece prețul fiecărui produs în catalog. La fiecare scanare verifică vreo 12 anunțuri obișnuite, ca să aflăm cât de repede se vând."""
+    if not DBX:
+        return None
+    if (DBX.cache_get("catalog_zi", 3 * 86400) or "") != today():
+        t0 = time.time()
+        k = catalog.update(DBX)
+        DBX.cache_put("catalog_zi", today())
+        log(f"Catalog: {k} produse cu preț notat azi ({time.time() - t0:.0f} s).")
+    done = gone = 0
+    for i, x in enumerate(survey.pick(DBX, n)):
+        if i:
+            time.sleep(random.uniform(1, 2))
+        state = listing_state(x["url"])
+        if state is None:
+            continue
+        survey.record(DBX, x, not state)
+        done, gone = done + 1, gone + (not state)
+    log(f"Viteza de vânzare: {done} anunțuri verificate, {gone} dispărute.")
+    return done
+
+
 # ---------------- logica de deal ----------------
 FAKE = re.compile(r"\b(?:nu (?:sunt|e|este|is|îs) (?:un )?original|neorigin|tip original|calitate aaa|1:1\b|clona\b|clonă\b)")
 
@@ -2537,15 +2759,21 @@ def vehicle_comps(ad, pool, wider=False):
     return same if len(same) >= 6 else out
 
 
+def alike(idt, exclude_id="", days=45) -> list:
+    """Anunțurile văzute de noi care pot fi același produs. Fără cod sau variantă, căutăm după cuvintele din titlu, ca înainte."""
+    return DBX.similar(idt, exclude_id, days) if catalog.keys(idt) else DBX.history_comps((idt.query or "").split(), exclude_id, days)
+
+
 def with_history(lst, idt, comps, ad, cfg, min_used=8, own="", **kw):
     """Analiza obișnuită; dacă are sub 8 comparabile, o reface adăugând istoricul propriu de anunțuri OLX."""
     offers = shopdb.find(DBX, idt, exclude=own) if DBX and idt.query and idt.identifiable else []
+    kw = {"identity": idt, "gone": survey.gone_prices(DBX, idt.fingerprint) if DBX else (), **kw}
     an = ranalyze.analyze(lst, comps, cfg=cfg, offers=offers, **kw)
     an.rows = list(comps) + offers
     if not DBX or not idt.query or (an.estimate.used >= min_used and an.estimate.basis != "mixt"):
         return an
     have = {c["url"] for c in comps}
-    extra = [c for c in DBX.history_comps(idt.query.split(), lst.id) if c["url"] not in have
+    extra = [c for c in alike(idt, lst.id) if c["url"] not in have
              and not is_junk({**c, "promoted": False}, {}, cfg.get("defaults", {}), False)]
     extra = same_age(ad, extra, strict=False)
     if not extra:
@@ -2696,7 +2924,7 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     if not lst or idt.broken or DBX.already_alerted(lst.id, lst.price):
         return None
     sc = dict(cfg.get("scor") or {})
-    sc["categorii"] = {**(sc.get("categorii") or {}), name: limits or wide.limits(ad["price"])}
+    sc["categorii"] = {**(sc.get("categorii") or {}), name: {"scor_min": VEHICLE_SCORE, **(limits or wide.limits(ad["price"]))}}
     acfg = {**cfg, "scor": sc, "profit": {**(cfg.get("profit") or {}), "curier": 0}}
     an = ranalyze.analyze(lst, comps, cfg=acfg, vehicle=True, liquidity="medie", category=name, query=name)
     if not an.profit:
@@ -2710,6 +2938,9 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     DBX.upsert_listing(lst)
     aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
     tier = "aproape" if small else "" if an.passed and sure else "verificat"
+    if not small:
+        d = vehicle_grade(an, lst, ad, cfg, tier)
+        tier = "" if d.grade in ("A", "B") else "verificat"
     text = ranalyze.alert_text(lst, an, search_name=name, marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt,
                                car=what or vehicle.label(ad), cars={c["url"]: c["car"] for c in comps})
     if not is_car:
@@ -2722,7 +2953,17 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
     if small:
         return round(below, 1), name, text, meta
-    return (0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta
+    meta.update(g=an.deal.grade, s=an.deal.score)
+    return RANK.get(an.deal.grade, 0) + an.deal.score * 100 + an.profit.profit_net / 100, name, text, meta
+
+
+def vehicle_grade(an, lst, ad, cfg, tier):
+    """La vehicule rămân pragurile lor; clasa nu poate fi mai bună decât „de verificat” când estimarea e nesigură și nici nu le oprește singură."""
+    d = grade_deal(an, lst, ad, cfg, vehicle=True)
+    if tier and d.grade in ("A", "B") or d.grade in ("D", "REJECT"):
+        d.grade = "C"
+        d.need = d.need or ["estimarea de preț e nesigură"]
+    return d
 
 
 def repair_item(cfg, ad, working, median, n, room, comps, what=""):
@@ -2870,47 +3111,62 @@ def near_add(st, near):
         box["wait"] = sorted(old + [[*q, int(time.time())] for q in near], key=lambda x: -x[0])[:60]
 
 
-def wide_products(cfg, st, dedicated):
+def rough_ratio(ad, idt):
+    """Prețul anunțului față de tot ce are aceeași marcă și același cod, indiferent de variantă; None dacă nu avem cu ce compara."""
+    v = ranalyze.pricing.remove_outliers([r["price"] for r in DBX.similar(idt, "", 45)])
+    return ad["price"] / statistics.median(v) if len(v) >= 4 else None
+
+
+def wide_products(cfg, st, dedicated, flush=None):
     """Anunțurile noi din categoriile OLX, orice marcă și model. Păstrăm doar produsele pe care le putem identifica precis."""
     if not DBX or not cfg["defaults"].get("cautare_larga"):
         return []
-    out, total, kept, judged_ = [], 0, 0, 0
+    out, later, n = [], [], Counter()
+
+    def judge(ad, idt, lst, name, comps):
+        """Analiza unui anunț; adevărat dacă am avut destule dovezi ca să-l judecăm."""
+        pulse(st)
+        an = with_history(lst, idt, comps, ad, cfg, liquidity="medie", category=name)
+        if not an.profit or an.estimate.used < 5:
+            return False
+        n["judecate"] += 1
+        DBX.looked([lst.id])
+        d = grade_deal(an, lst, ad, cfg)
+        tier = tier_of(an, cfg)
+        aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"], reasons=None if tier is not None else (d.need or an.score.motive_respins or ["scor mic"]), deal=d, fp=idt.fingerprint)
+        if tier is not None:
+            out.append(alert_item(lst, an, name, aid, cfg, tier=tier))
+            n["candidate"] += 1
+        return True
+
     for cat, path in wide.CATS.items():
-        ads = new_pages(st, "Categorie " + cat, olx_category(path, 150), cfg, int(cfg["defaults"].get("pagini_categorie", 3)))
-        total += len(ads)
         name = "Categorie " + cat
-        good = []
-        for ad in ads:
+        for ad in new_pages(st, name, olx_category(path, 150), cfg, int(cfg["defaults"].get("pagini_categorie", 3))):
+            n["noi"] += 1
             if ad.get("defect"):
                 st.setdefault("_defecte", []).append(ad)
                 continue
             if is_junk(ad, {"min_price": 150}, cfg["defaults"], False):
                 continue
-            idt = rident.identify(ad["title"])
-            if idt.broken or idt.accessory or not idt.identifiable or not idt.query or not idt.codes:
-                continue
             lst = normalize(ad, name)
-            if not lst:
+            idt = rident.identify(lst.full) if lst else None
+            if not lst or idt.broken or idt.accessory or not idt.identifiable or not catalog.keys(idt) or ad["price"] > 2500 and rident.vehicle(ad["title"]):
                 continue
             r = DBX.upsert_listing(lst)
-            kept += 1
-            if r["new"] and not r["dup_of"] and not DBX.already_alerted(lst.id, lst.price):
-                good.append((ad, idt, lst))
-        for ad, idt, lst in good:
-            pulse(st)
-            an = with_history(lst, idt, [], ad, cfg, liquidity="medie", category=name)
-            if an.estimate.used < 5 and dedicated["left"] > 0:
-                an = with_history(lst, idt, same_age(ad, model_comparables(cfg, idt.query, dedicated)), ad, cfg, liquidity="medie", category=name)
-            if not an.profit or an.estimate.used < 5:
-                continue
-            judged_ += 1
-            DBX.looked([lst.id])
-            tier = "" if an.passed else "verificat" if second_tier_ok(an, cfg) else None
-            if tier is None:
-                continue
-            aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
-            out.append(alert_item(lst, an, name, aid, cfg, tier=tier))
-    log(f"Categorii OLX: {total} anunțuri noi, {kept} identificate precis, {judged_} judecate, {len(out)} candidate.")
+            n["identificate"] += 1
+            if r["new"] and not r["dup_of"] and not DBX.already_alerted(lst.id, lst.price) and not judge(ad, idt, lst, name, []) and idt.query:
+                later.append((rough_ratio(ad, idt) or 0.8, ad, idt, lst, name))
+        if flush:
+            out = flush(out)                                 # ofertele bune pleacă imediat, nu la finalul scanării
+    # fără destule anunțuri la fel în bază: o căutare pe modelul exact, întâi pentru cele care par ieftine
+    for ratio, ad, idt, lst, name in sorted(later, key=lambda x: x[0]):
+        if ratio > 0.95:
+            break
+        if dedicated["left"] <= 0 and DBX.cache_get("detalii:" + idt.query) is None:
+            continue
+        n["căutate"] += 1
+        judge(ad, idt, lst, name, same_age(ad, model_comparables(cfg, idt.query, dedicated)))
+    log(f"Categorii OLX: {n['noi']} anunțuri noi, {n['identificate']} identificate precis, {n['judecate']} judecate ({n['căutate']} după o căutare pe model), {n['candidate']} candidate.")
     return out
 
 
@@ -2925,6 +3181,53 @@ def dedupe_queue(queue):
         seen |= keys
         out.append(item)
     return out
+
+
+def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand="medie", desc=""):
+    """Clasa A/B/C/D/REJECT, cu tot ce știm acum: dovezi, viteză de vânzare, evoluția prețului, contul vânzătorului, descrierea."""
+    idt, fp = an.identity, "" if vehicle else an.identity.fingerprint
+    sp = survey.speed(DBX, fp, idt.brand, topics.of(lst.search or "", lst.title)) if DBX and not vehicle else {}
+    tr = catalog.trend(DBX, fp, an.estimate.basis if an.estimate.basis in compare.STATES else "folosit") if DBX and fp else None
+    state = compare.state_of(lst.title, (lst.extra or {}).get("state", "")) or "folosit"
+    top = max(an.original or 0, an.estimate.upper or 0)
+    fake = (0, "") if vehicle else fakes.check(idt, lst.price, state, top, fakes.hints(lst.title, desc) if desc else ad.get("copy") or 0)
+    rule = None if vehicle else (cfg.get("reguli") or {}).get("roi_flexibil")
+    flex = bool(rule and an.profit and learning.flexible_roi(an, rule))
+    if flex:
+        ranalyze.relax(an, rule)
+    warn = [w for w in ((ad.get("warn") or []) if warn is None else warn) if not w.startswith(adcheck.BATTERY_NOTE + " ")]
+    an.deal = rdeals.grade(an, page=(True if ad.get("read") else None) if page is None else page, warn=warn, clash=ad.get("clash") or [], demand=demand,
+                           speed=sp or None, seller=details.seller_risk(ad.get("acc_days"), an.below_pct), trend=tr, cfg=cfg.get("defaults", {}).get("clase"), vehicle=vehicle,
+                           score_min=0 if vehicle else rscoring.merge(cfg.get("scor"))["praguri"]["scor_min"], fake=fake, age=price_age(lst, ad), flex=flex)
+    return an.deal
+
+
+def price_age(lst, ad):
+    """De câte zile are anunțul prețul de acum: de la publicare sau de la ultima schimbare de preț pe care am văzut-o. None dacă nu știm."""
+    born = minutes_since(ad.get("born"))
+    days = [born / 1440] if born is not None else []
+    if DBX and (r := DBX.c.execute("SELECT MAX(ts), COUNT(*) FROM listing_snapshots WHERE listing_id=?", (lst.id,)).fetchone()) and r[0] and r[1] > 1:
+        days.append((time.time() - r[0]) / 86400)
+    return min(days) if days else None
+
+
+def tier_of(an, cfg):
+    """"" = pleacă ca ofertă bună (A, B); „verificat” = clasa C; None = nu se trimite. Clasa C cere și ea un minim de dovezi."""
+    d, t = an.deal, (cfg.get("defaults", {}) or {}).get("de_verificat") or {}
+    low = float(((cfg.get("defaults", {}) or {}).get("clase") or {}).get("scor_min", 50))
+    if not d or not d.sendable or d.score < low:
+        return None
+    if d.grade in ("A", "B"):
+        return ""
+    if not t.get("activ", True) or an.estimate.confidence < float(t.get("incredere_min", 0.3)) or an.estimate.n < int(t.get("comparabile_min", 3)):
+        return None
+    if an.estimate.median and an.profit.pret_cumparare < float(t.get("pret_min_din_piata", 0.25)) * an.estimate.median:
+        return None
+    return "verificat"
+
+
+RANK = {"A": 30000, "B": 10000}
+VEHICLE_SCORE = 70                       # pragul vechi de scor rămâne la vehicule: acolo precizia măsurată era deja de 92%
 
 
 def second_tier_ok(an, cfg):
@@ -2984,12 +3287,18 @@ def pulse(st, every=8):
 
 def alert_item(lst, an, name, aid, cfg, *, tier="", note="", shop=""):
     """Mesaj + metadate pentru coada de alerte."""
-    text = ranalyze.alert_text(lst, an, search_name=name, marketplace=shop or (by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt)
+    d = an.deal
+    meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative,
+            "pr": an.profit.profit_net, "v": tier, **({"g": d.grade, "s": d.score, "b": round(an.below_pct), "roi": round(an.profit.roi), "loc": lst.location} if d else {}), **{k: v for k, v in (lst.extra or {}).items() if k in ("born", "acc")}}
+    rank = (RANK.get(d.grade, 0) + d.score * 100 if d else (0 if tier else 10000) + an.score.total * 100) + an.profit.profit_net / 100
+    return rank, name, item_text(lst, an, name, tier=tier, note=note, shop=shop), meta
+
+
+def item_text(lst, an, name, *, tier="", note="", shop="", price_drop=None) -> str:
+    text = ranalyze.alert_text(lst, an, search_name=name, marketplace=shop or (by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt, price_drop=price_drop)
     text += ("\n\n" + cb) if (cb := compare_block(lst, an)) else ""
     head = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} produse identice, încredere {an.estimate.confidence:.2f}).\n\n" if tier else "")
-    meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url, "r": an.estimate.conservative,
-            "pr": an.profit.profit_net, "v": tier}
-    return ((0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, head + (note + "\n\n" if note else "") + text, meta)
+    return head + (note + "\n\n" if note else "") + text
 
 
 def second_look(cfg, st, limit=700):
@@ -3005,19 +3314,20 @@ def second_look(cfg, st, limit=700):
         ad = {"title": x["title"], "price": x["price"], "promoted": False, "url": x["url"]}
         if is_junk(ad, {"exclude": s.get("exclude", [])}, cfg["defaults"], False):
             continue
-        idt = rident.identify(x["title"])
+        idt = rident.identify(details.full(x["title"], x.get("facts")))
         if idt.broken or idt.accessory or not idt.identifiable or not idt.query or DBX.already_alerted(x["id"], x["price"]):
             continue
-        lst = normalize({"url": x["url"], "title": x["title"], "price": x["price"], "location": x["location"], "state": x["state"]}, x["search"])
+        lst = normalize({"url": x["url"], "title": x["title"], "price": x["price"], "location": x["location"], "state": x["state"], "facts": x.get("facts")}, x["search"])
         if not lst:
             continue
         an = with_history(lst, idt, [], ad, cfg, liquidity=s.get("cerere", "medie"), category=x["search"])
         if not an.profit or an.estimate.used < 5:
             continue
-        tier = "" if an.passed else "verificat" if second_tier_ok(an, cfg) else None
+        d = grade_deal(an, lst, ad, cfg, demand=s.get("cerere", "medie"))
+        tier = tier_of(an, cfg)
         if tier is None:
             continue
-        aid = DBX.save_analysis(lst.id, x["search"], x["search"], lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
+        aid = DBX.save_analysis(lst.id, x["search"], x["search"], lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"], deal=d, fp=idt.fingerprint)
         h = max(1, round((time.time() - x["first_seen"]) / 3600))
         out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=f"🔁 Anunț mai vechi (văzut acum {h} h), evaluat acum cu mai multe date."))
     DBX.looked([x["id"] for x in rows])
@@ -3049,6 +3359,9 @@ def title_changed(old, new) -> bool:
     return bool(b.broken and not a.broken or b.accessory and not a.accessory or a.identifiable and b.identifiable and rident.match(a, b)[0] == "different")
 
 
+_PAGE = {}                                   # descrierea și prețul anunțului deschis chiar înainte de trimitere; nu se salvează
+
+
 def check_before_send(meta):
     """Deschide anunțul chiar înainte de alertă. Întoarce (trimitem?, avertisment). Dacă pagina nu răspunde, trimitem cu mențiune."""
     url = meta.get("u", "")
@@ -3070,7 +3383,8 @@ def check_before_send(meta):
         log("Descriere necitită:", site_of(url))         # dacă un site își schimbă pagina, se vede în jurnal, nu trece în tăcere
         return True, "ℹ️ Nu am putut citi descrierea anunțului: citește-o tu înainte să suni."
     if d["cur"] == "EUR" and d["price"]:
-        d = {**d, "price": d["price"] * 5, "cur": "RON"}     # aproximativ; ne interesează doar o creștere de peste 15%
+        d = {**d, "price": round(d["price"] * DBX_EUR["v"]), "cur": "RON"}
+    _PAGE[url] = {"desc": d["desc"], "name": d.get("name") or "", "lei": d["price"] if d["cur"] == "RON" and not is_car else None}
     if d["price"] and d["cur"] == "RON" and d["price"] > meta["p"] * 1.15:
         return False, "preț crescut"
     if not is_car and d.get("name") and meta.get("v") != "reparat" and title_changed(meta.get("t", ""), d["name"]):
@@ -3095,6 +3409,114 @@ def check_before_send(meta):
     return True, ("⚠️ Din descriere: „" + "”, „".join(warn) + "”") if warn else ""
 
 
+def quotas(st, cfg) -> dict:
+    """Ce s-a trimis în ultima oră și cât mai e voie: total, „de verificat”, „de reparat”."""
+    d, now, out = cfg.get("defaults", {}), time.time(), {}
+    for k, key in (("all", "alert_times"), ("tier2", "tier2_times"), ("fix", "fix_times")):
+        out[k] = st.setdefault(key, [])
+        out[k][:] = [t for t in out[k] if t > now - 3600]
+    out["max"] = {"all": int(st["settings"].get("max_pe_ora", d.get("max_alerte_pe_ora", 20))), "tier2": int((d.get("de_verificat") or {}).get("max_pe_ora", 4)), "fix": int((d.get("de_reparat") or {}).get("max_pe_ora", 3))}
+    return out
+
+
+def dispatch(st, cfg, queue, ctx, final=False) -> list:
+    """Trimite din coadă, cele mai bune întâi, cel mult 2 pe categorie și în limita pe oră. În timpul scanării pleacă doar clasele A și B;
+    la final pleacă și restul, iar ofertele A și B care nu au mai încăput așteaptă scanarea următoare (cel mult 6 ore)."""
+    d, q, left, late = cfg.get("defaults", {}), quotas(st, cfg), [], []
+    limit, max_near = int(d.get("max_alerte_pe_scanare", 15)), int((d.get("masini_sub_piata") or {}).get("pe_scanare", 2))
+    for item in dedupe_queue(queue):
+        score, nm, text, meta = item
+        rep, low, good = meta.get("v") == "reparat", meta.get("v") == "aproape", meta.get("g") in ("A", "B")
+        if not final and not good:
+            left.append(item)
+            continue
+        keys = {("id", meta["l"]), ("text", re.sub(r"\W+", " ", meta["t"].lower()).strip(), round(meta["p"]))}
+        if keys & ctx["keys"]:
+            continue
+        # în timpul scanării păstrăm un sfert din limită pentru ofertele A găsite mai târziu
+        room = q["max"]["all"] if final or meta.get("g") == "A" else 0.75 * q["max"]["all"]
+        full = ctx["sent"] >= limit or ctx["per"].get(nm, 0) >= 2 or len(q["all"]) >= room
+        two = nm.startswith("Moto ")
+        if full and not low:
+            (late if final else left).append(item)
+            continue
+        if low and (full or ctx["near"].get(two, 0) >= (1 if two else max_near)):
+            st["near"]["wait"] = [[score, nm, text, meta, int(time.time()) - 3600]] + st["near"].get("wait", [])
+            continue
+        if meta.get("v") and not low and len(q["fix" if rep else "tier2"]) >= q["max"]["fix" if rep else "tier2"]:
+            continue
+        ctx["keys"] |= keys
+        ok, extra = check_before_send(meta)
+        if ok:
+            ok, extra, text, meta = final_deal(st, cfg, meta, text, extra)
+        if not ok:
+            ctx["dropped"][extra] += 1
+            continue
+        if extra:
+            text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
+            if not rep and REPAIR.search(extra) and not extra.startswith("ℹ️"):
+                text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
+        if meta.get("v") and not low:
+            if len(q["fix" if rep else "tier2"]) >= q["max"]["fix" if rep else "tier2"]:
+                continue                                     # a coborât la „de verificat” după citirea anunțului, iar limita e atinsă
+            q["fix" if rep else "tier2"].append(time.time())
+        if send_deal(st, text, meta) is False:
+            log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
+            st.setdefault("unsent", []).append([score, nm, text, meta, time.time()])
+            continue
+        ctx["per"][nm] = ctx["per"].get(nm, 0) + 1
+        ctx["sent"] += 1
+        if low:
+            ctx["near"][two] = ctx["near"].get(two, 0) + 1
+            key = "moto" if two else "n"
+            st["near"][key] = st["near"].get(key, 0) + 1
+        q["all"].append(time.time())
+        if (late_by := minutes_since(meta.get("born"))) is not None and late_by < 7 * 1440:
+            st["lat"] = (st.get("lat") or [])[-299:] + [[int(time.time()), late_by]]      # cât a trecut de la publicare până la alertă
+        if DBX:
+            DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
+        if meta.get("g") in ("A", "B"):
+            add_candidate(st, {"title": meta["t"], "price": meta["p"], "below": meta.get("b", 0), "profit": round(meta.get("pr") or 0), "roi": meta.get("roi", 0), "dem": meta.get("dem") or "🟡", "loc": meta.get("loc", ""), "url": meta["u"], "score": meta.get("s", 0)})
+    if final:
+        old = {x[3]["l"]: x[4] for x in st.get("backlog", [])}
+        st["backlog"] = [[*x[:4], old.get(x[3]["l"], time.time())] for x in late if x[3].get("g") in ("A", "B") and not x[3].get("v")][:40]
+    return left
+
+
+def final_deal(st, cfg, meta, text, extra):
+    """Anunțul tocmai a fost citit: refacem calculul cu prețul, configurația și descrierea de acum. Întoarce (trimitem?, motiv sau avertisment, text, meta)."""
+    page, name = _PAGE.pop(meta["u"], None), str(meta.get("n", ""))
+    if not DBX or not meta.get("g") or name.startswith(("Mașini", "Moto ", "OLX ", "Autovit ")):
+        if meta.get("g") in ("A", "B") and page is None and site_of(meta["u"]):      # fără descriere citită nu e o ofertă sigură
+            meta = {**meta, "g": "C", "v": "verificat"}
+            text = re.sub(r"🟢 [^·\n]+ · clasa [AB]", "🟡 De verificat · clasa C", text, count=1)
+        return True, extra, text, meta
+    r = DBX.c.execute("SELECT url, title, location, condition, facts FROM listings WHERE id=?", (meta["l"],)).fetchone()
+    if not r:
+        return True, extra, text, meta
+    title = (page or {}).get("name") or r["title"]
+    price = (page or {}).get("lei") or meta["p"]
+    found, clash = details.facts(title, page["desc"], {}) if page else (r["facts"] or "", [])
+    ad = {"title": title, "price": price, "url": meta["u"], "promoted": False, "location": r["location"], "state": r["condition"] or "", "facts": " ".join(dict.fromkeys(f"{r['facts'] or ''} {found}".split())), "clash": clash, "acc_days": meta.get("acc"), "born": meta.get("born"), "bat": adcheck.battery(page["desc"]) if page else 0}
+    lst = normalize(ad, name)
+    if not lst:
+        return True, extra, text, meta
+    idt = rident.identify(lst.full)
+    auto = next((x for x in cfg.get("autopilot", []) if (x.get("name") or x.get("q")) == name), {})
+    an = with_history(lst, idt, same_age(ad, model_comparables(cfg, idt.query, {"left": 0})) if idt.query else [], ad, cfg, liquidity=auto.get("cerere", "medie"), category=name)
+    if not an.profit:
+        return False, "după citire: " + (an.blockers or ["fără preț de piață"])[0].split("(")[0].strip(), text, meta
+    warn = adcheck.judge(page["desc"], title, price)[1] if page else []
+    d = grade_deal(an, lst, ad, cfg, page=bool(page), warn=warn, demand=auto.get("cerere", "medie"), desc=page["desc"] if page else "")
+    tier = tier_of(an, cfg)
+    DBX.regrade(meta.get("a"), price, an, d, idt.fingerprint)
+    if tier is None:
+        return False, "după citire: " + (d.need or ["scor mic"])[0].split("(")[0].strip(), text, meta
+    new = {**meta, **alert_item(lst, an, name, meta.get("a"), cfg, tier=tier)[3]}
+    note = "🔁 " + m[1] if (m := re.search(r"🔁 (Anunț mai vechi[^\n]*)", text)) else ""
+    return True, extra, item_text(lst, an, name, tier=tier, note=note, price_drop=meta.get("old")), new
+
+
 def scan_once(cfg, st):
     cfg = eff_cfg(cfg, st)
     defaults = cfg.get("defaults", {})
@@ -3108,6 +3530,7 @@ def scan_once(cfg, st):
     dedicated = {"left": int(defaults.get("cautari_dedicate_pe_scanare", 30))}
     run = {"listings": 0, "new_listings": 0, "price_drops": 0, "analyses": 0, "errors": 0}
     rid = DBX.run_start() if DBX else None
+    ctx = {"per": {}, "sent": 0, "near": {}, "dropped": Counter(), "keys": set()}
     for search in plan_searches(cfg, st):
         pulse(st)
         name = search["name"]
@@ -3237,9 +3660,9 @@ def scan_once(cfg, st):
                 continue   # același produs repostat cu alt link
             comps = [] if search.get("ref") else [
                 {"url": x["url"], "title": x["title"], "price": x["price"], "source": lst.source,
-                 "year": x.get("year", ""), "state": x.get("state", "")}
+                 "year": x.get("year", ""), "state": x.get("state", ""), "facts": x.get("facts", "")}
                 for x in ads if not is_junk(x, search, defaults, False) and (not grouped or group_of(x) == grp)]
-            idt = rident.identify(lst.title)
+            idt = rident.identify(lst.full)
             if idt.broken or (vpool is None and not idt.identifiable):
                 if DBX:   # respins înainte de preț, cu motiv vizibil în /dashboard (audit M3)
                     DBX.save_analysis(lst.id, name, name, lst.price, ranalyze.pricing.MarketEstimate(), None, None,
@@ -3257,7 +3680,7 @@ def scan_once(cfg, st):
             acfg = cfg
             if search.get("min_profit") or search.get("min_roi"):   # praguri proprii căutării (ex. mașini)
                 sc_c = dict(cfg.get("scor") or {})
-                own = {k: float(search[f]) for f, k in (("min_profit", "profit_net_min"), ("min_roi", "roi_min")) if search.get(f)}
+                own = {k: float(search[f]) for f, k in (("min_profit", "profit_net_min"), ("min_roi", "roi_min")) if search.get(f)} | ({"scor_min": VEHICLE_SCORE} if vpool is not None else {})
                 sc_c["categorii"] = {**(sc_c.get("categorii") or {}), name: own}
                 acfg = {**acfg, "scor": sc_c}
             if needs_pickup(search, name):   # obiecte mari: se merge cu mașina, fără curier
@@ -3271,21 +3694,16 @@ def scan_once(cfg, st):
                     DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, None, None,
                                       rscoring.merge(cfg.get("scor"))["versiune"], reasons=an.blockers or [])
                 continue
-            aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score,
-                                    rscoring.merge(cfg.get("scor"))["versiune"]) if DBX else None
-            if (an.profit.profit_net > 0 and an.score.total >= 60 and not an.identity.high_risk and not an.blockers
-                    and not an.estimate.low_confidence):   # /top doar cu estimări sigure (audit M4)
-                add_candidate(st, {"title": ad["title"], "price": ad["price"], "below": round(an.below_pct),
-                                   "profit": round(an.profit.profit_net), "roi": round(an.profit.roi), "dem": dem_icon,
-                                   "loc": ad["location"], "url": ad["url"], "score": an.score.total})
-            tier = ""
-            if not an.passed:
-                if not second_tier_ok(an, cfg) or vpool is not None and an.estimate.used < 4:     # trei mașini nu fac o piață
-                    continue
-                tier = "verificat"
-            ad["median"] = round(an.estimate.median)
-            ai = ai_review(ad, name, cfg)
-            if ai and ai.get("verdict") == "Evită":
+            tier = None
+            if vpool is None:
+                grade_deal(an, lst, ad, acfg, demand=search.get("cerere", "medie"))
+                tier = tier_of(an, cfg)
+            elif an.passed or second_tier_ok(an, cfg) and an.estimate.used >= 4:          # trei mașini nu fac o piață
+                d = vehicle_grade(an, lst, ad, cfg, "" if an.passed else "verificat")
+                tier = "" if d.grade in ("A", "B") else "verificat"
+            aid = DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"],
+                                    reasons=None if tier is not None or not an.deal else (an.deal.need or an.score.motive_respins or ["scor mic"]), deal=an.deal, fp=idt.fingerprint if vpool is None else "") if DBX else None
+            if tier is None:
                 continue
             text = ranalyze.alert_text(lst, an, search_name=name + (f" · {grp}" if grp else ""),
                                        marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source),
@@ -3293,73 +3711,26 @@ def scan_once(cfg, st):
                                        car=vehicle.label(ad) if vpool is not None else "", cars={x["url"]: x["car"] for x in comps if x.get("car")})
             cb = compare_block(lst, an)
             text += ("\n\n" + cb) if cb else ""
-            if ai:
-                text = text.replace(lst.url, f"🤖 {ai.get('verdict')} · {ai.get('motiv', '')}\n{lst.url}")
             if tier:
                 text = (f"🟡 DE VERIFICAT – estimare nesigură ({an.estimate.n} {'mașini comparabile' if vpool is not None else 'produse identice'}, încredere "
                         f"{an.estimate.confidence:.2f}). Verifică prețurile înainte să suni.\n\n" + text)
-            meta = {"n": name, "l": lst.id, "a": aid, "t": lst.title[:60], "p": lst.price, "u": lst.url,
-                    "r": an.estimate.conservative, "pr": an.profit.profit_net, "v": tier}
-            # alertele sigure au întâietate; cele „de verificat” vin după ele
-            deal_queue.append(((0 if tier else 10000) + an.score.total * 100 + an.profit.profit_net / 100, name, text, meta))
+            meta = {**alert_item(lst, an, name, aid, cfg, tier=tier)[3], "old": drops.get(ad["url"]), "dem": dem_icon}
+            deal_queue.append((RANK.get(an.deal.grade, 0) + an.deal.score * 100 + an.profit.profit_net / 100, name, text, meta))
+            if an.deal.grade == "A":
+                deal_queue = dispatch(st, cfg, deal_queue, ctx)
         time.sleep(random.uniform(1.5, 2.5))
-    # trimitem cele mai bune deal-uri ale scanării: max 2 per produs, ca să încapă toate categoriile (auto, ATV etc.)
-    per, sent = {}, 0
-    limit = int(cfg.get("defaults", {}).get("max_alerte_pe_scanare", 15))
-    hourly = st.setdefault("alert_times", [])
-    hourly[:] = [t for t in hourly if t > time.time() - 3600]
-    max_hour = int(st["settings"].get("max_pe_ora", cfg.get("defaults", {}).get("max_alerte_pe_ora", 20)))
-    tier2 = st.setdefault("tier2_times", [])
-    tier2[:] = [t for t in tier2 if t > time.time() - 3600]
-    fixes = st.setdefault("fix_times", [])
-    fixes[:] = [t for t in fixes if t > time.time() - 3600]
-    max_fix = int((cfg.get("defaults", {}).get("de_reparat") or {}).get("max_pe_ora", 3))
-    max_tier2 = int((cfg.get("defaults", {}).get("de_verificat") or {}).get("max_pe_ora", 4))
-    for part, fn in (("Mașini", wide_cars), ("Moto", wide_motos), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated)), ("De reparat", lambda c, s_: repair_searches(c, s_, dedicated))):
-        deal_queue += safe(part, fn, cfg, st) or []
+    for part, fn in (("Mașini", wide_cars), ("Moto", wide_motos), ("Categorii", lambda c, s_: wide_products(c, s_, dedicated, lambda q: dispatch(s_, c, q, ctx))), ("De reparat", lambda c, s_: repair_searches(c, s_, dedicated))):
+        deal_queue = dispatch(st, cfg, deal_queue + (safe(part, fn, cfg, st) or []), ctx)
     deal_queue += second_look(cfg, st)
     deal_queue += near_queue(cfg, st)
-    max_near, near_sent = int((cfg.get("defaults", {}).get("masini_sub_piata") or {}).get("pe_scanare", 2)), {}
     deal_queue += [tuple(x[:4]) for x in st.get("unsent", []) if time.time() - x[4] < 3 * 3600]
-    retry = st["unsent"] = []
-    dropped = Counter()
-    for score, nm, text, meta in dedupe_queue(deal_queue):
-        rep, low = meta.get("v") == "reparat", meta.get("v") == "aproape"
-        full = sent >= limit or per.get(nm, 0) >= 2 or len(hourly) >= max_hour
-        if full and not low:
-            continue
-        two = nm.startswith("Moto ")
-        if low and (full or near_sent.get(two, 0) >= (1 if two else max_near)):
-            st["near"]["wait"] = [[score, nm, text, meta, int(time.time()) - 3600]] + st["near"].get("wait", [])
-            continue
-        if meta.get("v") and not low and (len(fixes) >= max_fix if rep else len(tier2) >= max_tier2):
-            continue
-        ok, extra = check_before_send(meta)
-        if not ok:
-            dropped[extra] += 1
-            continue
-        if extra:
-            text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
-            if not rep and REPAIR.search(extra) and not extra.startswith("ℹ️"):
-                text = "🔧 Profitul de mai jos NU scade reparația sau piesa lipsă din descriere.\n" + text
-        if meta.get("v") and not low:
-            (fixes if rep else tier2).append(time.time())
-        if send_deal(st, text, meta) is False:
-            log("Alertă netrimisă (Telegram nu răspunde); rămâne pentru scanarea următoare.")
-            retry.append([score, nm, text, meta, time.time()])
-            continue
-        per[nm] = per.get(nm, 0) + 1
-        sent += 1
-        if low:
-            near_sent[two] = near_sent.get(two, 0) + 1
-            key = "moto" if two else "n"
-            st["near"][key] = st["near"].get(key, 0) + 1
-        hourly.append(time.time())
-        if DBX:
-            DBX.mark_alerted(meta["l"], meta["p"], meta["a"])
+    st["unsent"] = []
+    deal_queue += [tuple(x[:4]) for x in st.get("backlog", []) if time.time() - x[4] < 6 * 3600]
+    dispatch(st, cfg, deal_queue, ctx, final=True)
+    alerts += ctx["sent"]
+    dropped = ctx["dropped"]
     if dropped:
         log("Alerte oprite după citirea anunțului:", dict(dropped))
-    alerts += sent
     if DBX and rid:
         DBX.run_end(rid, searches=checked, alerts=alerts, **run)
     publish_auctions(st, cfg, channel_pool)
@@ -3736,7 +4107,7 @@ def scan_dealster(cfg, st, every=3600, per_run=10):
         idt = rident.identify(x["title"])
         rows = []
         if DBX and idt.identifiable and idt.query and not idt.accessory:
-            rows = DBX.history_comps(idt.query.split()) + model_comparables(cfg, idt.query, budget)
+            rows = alike(idt) + model_comparables(cfg, idt.query, budget)
         o = dealster.olx_view(x["title"], rows)
         v, mk = dealster.verdict(p["price"], o), market_check(st, x["title"], p["price"], p["shop"] or "dealster")
         if v == "slab" or mk["v"] == "slab":
@@ -3784,7 +4155,7 @@ def scan_scade(cfg, st, every=900, cats=2):
             if x["price"] < 150 or not name or rident.identify(x["title"].split(",")[0]).accessory or not idt.identifiable or not idt.query or idt.accessory or idt.broken:
                 continue
             new += 1
-            o = dealster.olx_view(name, [{**r, "title": scade.no_ram(r["title"])} for r in DBX.history_comps(idt.query.split()) + model_comparables(cfg, idt.query, budget)])
+            o = dealster.olx_view(name, [{**r, "title": scade.no_ram(r["title"])} for r in alike(idt) + model_comparables(cfg, idt.query, budget)])
             if not (o["nou"] or o["folosit"]):
                 continue                                  # fără termen de comparație; poate data viitoare
             known += 1
@@ -4084,6 +4455,8 @@ def daemon(cfg, minutes):
             except Exception as e:
                 log("Licitații UE: eroare", e)
             log(f"Preț pe pagina magazinului: {st['pg_n'] or 'nimic de verificat'}")
+            safe("Catalog", product_step, st)
+            safe("Învățare", learn_step, st, ecfg)
             try:
                 check_alerted(st)
                 maybe_send_digest(st, cfg)

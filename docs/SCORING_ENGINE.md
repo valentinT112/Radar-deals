@@ -1,4 +1,4 @@
-# Profit și Deal Score
+# Profit, scor și clase
 
 ## Profit (`radar/profit.py`, determinist)
 
@@ -10,40 +10,59 @@ profit net     = revânzare prudentă − cost achiziție − costuri vânzare �
 ROI            = profit net / cost achiziție × 100
 ```
 
-Costuri realiste (după audit): transportul se calculează după distanța aproximativă până la Mioveni (`radar/geo.py`, 0,8 lei/km dus-întors), plafonat la curier (35 lei) pentru obiecte mici; mașinile, ATV-urile și obiectele mari se ridică mereu cu mașina. Recondiționarea: 3% din revânzare pentru folosite, 5% pentru stare necunoscută. Cursul EUR vine zilnic de la BNR.
+- Transportul se socotește după distanța până la orașul tău (`radar/geo.py`), plafonat la curier pentru obiecte mici.
+- Recondiționare: 3% din revânzare la folosite, 5% la stare necunoscută, 0 la nou.
+- Bateria sub 80% la un telefon: se scade schimbarea ei (250 lei Apple, 180 lei restul, `profit.baterie_iphone` / `baterie_android`).
+- Cursul EUR vine zilnic de la BNR, cu BCE ca rezervă.
+- Se mai calculează pragul de rentabilitate, **prețul maxim de cumpărare** (respectă și ROI-ul, și profitul minim) și profitul ajustat la risc.
 
-Se mai calculează:
-- pragul de rentabilitate, rezolvat exact pentru costurile procentuale;
-- **prețul maxim recomandat**, care respectă atât ROI-ul minim, cât și profitul minim;
-- marja;
-- profitul ajustat la risc (profit × încredere).
+## Scorul (`radar/deals.py`, versiunea 2, 0–100)
 
-Canalele (`olx`, `olx_livrare`, `facebook`, `vinted`, `emag_marketplace`) au modele de cost diferite, configurabile în `profit.canale`.
-
-## Scor (`radar/scoring.py`)
-
-| Componentă | Puncte | Saturează la |
+| Componentă | Puncte | Maxim când |
 |---|---|---|
-| Profit net | 30 | 1.500 lei |
-| ROI | 20 | 100% |
-| Încredere preț | 15 | 1,0 |
-| Lichiditate (cererea căutării: mare/medie/mică) | 15 | „mare” |
-| Avantaj față de mediană | 10 | 50% |
-| Stare și riscuri | 10 | nou, fără riscuri |
+| Profit net | 20 | 800 lei |
+| Randament | 15 | 60% |
+| Produs identificat | 15 | nimic neprecizat în titlu sau descriere |
+| Încredere în preț | 15 | 0,85 |
+| Cerere | 10 | viteza măsurată; fără măsurători, cererea căutării |
+| Viteza de vânzare | 5 | jumătate din anunțuri dispar imediat |
+| Starea produsului | 5 | nou, fără avertismente |
+| Vânzător | 5 | niciun semn de risc |
+| Costuri de drum | 5 | zero |
+| Anunțuri comparate | 5 | 15 |
 
-Clase: 90+ excepțional, 80+ foarte bun, 70+ de verificat.
+Fiecare alertă arată punctele pe componente. Ponderile pentru cerere și viteză folosesc `radar/survey.py`, când există destule verificări.
 
-Produsele cu **risc ridicat** sunt excluse indiferent de scor: posibil fals, blocat/cont, închiriere/serviciu.
+## Clasele
 
-### Praguri implicite și calibrare
+| Clasă | Ce înseamnă | Se trimite? |
+|---|---|---|
+| **A** excelentă | cel puțin 8 produse identice, încredere ≥60%, profit ≥200 lei, ROI ≥30%, pagina citită, fără avertismente | da, în timpul scanării |
+| **B** bună | trece toate pragurile, cu cel puțin 5 produse identice în aceeași stare | da, în timpul scanării |
+| **C** de verificat | merită, dar lipsește ceva important; alerta spune exact ce | da, la sfârșitul scanării, cu limită separată |
+| **D** risc prea mare | două semne grele deodată (ex. neobișnuit de ieftin și vânzător nou) | nu, apare în tabloul de bord |
+| **REJECT** | sub praguri, produs stricat, blocat, probabil copie, neidentificabil | nu |
 
-Măsurat pe 447 de anunțuri reale, 19.12.2026:
-- percentilele scorului: p50 = 30, p90 = 56, p95 = 71, p99 = 87;
-- încrederea mediană: 0,46.
+Ce coboară o ofertă la C: capacitatea sau varianta nescrisă, sub 5 produse identice, peste 60% sub piață, anunț necitit,
+contradicție între titlu și descriere, vânzător cu semne de risc, peste 5 zile nevândut la un preț cu 30% sub piață.
 
-Cu pragurile din specificație (scor 80, încredere 70%) nu trecea niciun anunț. Implicit, acum:
-- **scor 70, încredere 50%, profit net 100 lei, ROI 25%**, cam 1% din anunțuri;
-- se schimbă din Telegram cu `/setari`, iar pragul de profit al unei căutări (ex. mașini) se poate seta separat.
+Semnele de risc la vânzător se iau de pe pagina anunțului (vechimea contului, multe anunțuri noi pe un cont nou). Nu salvăm nume sau telefoane.
 
-Configurația are câmpul `versiune`, salvat la fiecare analiză. Feedback-ul nu modifică ponderile după un vot. Singura ajustare
-automată (+5% reducere cerută) se face după un tipar de min. 3 voturi 👎 la ≥60% pe aceeași căutare.
+Mașinile, motocicletele și ATV-urile au regulile lor de comparare și au rămas pe scorul vechi (`radar/scoring.py`, prag 70).
+
+## Praguri
+
+`config.yaml` → `scor.praguri`: profit net 100 lei, ROI 25%, încredere 50%, scor 55 (pe scorul nou). Se schimbă cu `/setari`.
+Un prag de scor pus de tine înainte de versiunea 2 rămâne salvat, dar nu se aplică, fiindcă era pe altă scară.
+
+## Ce învață (`radar/learning.py`)
+
+Botul **propune**, tu hotărăști cu ✅ sau ❌. Nicio regulă de bani nu se schimbă singură.
+
+| De unde | Când propune | Ce propune |
+|---|---|---|
+| Voturi | cel puțin 3 👎 și 60% din voturi la același fel de alertă | reducere cerută cu 5 puncte mai mare acolo |
+| Vânzările tale | cel puțin 5 vânzări notate | corectarea reducerii aplicate prețurilor cerute |
+| Respinse | cel puțin 10 pe săptămână, doar pentru ROI 15–25%, cu profit ≥250 lei și 8 anunțuri identice | regula de randament flexibil |
+
+`/propuneri` arată ce așteaptă, `/decizii` istoricul, `/decizii anuleaza N` întoarce o schimbare. O propunere refuzată nu revine 14 zile.

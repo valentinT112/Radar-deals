@@ -1,0 +1,186 @@
+"""Radar 2.0, fluxul unei oferte: trimisă imediat, recalculată cu prețul și descrierea de acum, păstrată dacă nu a încăput."""
+import json
+import time
+from collections import Counter
+
+import pytest
+
+import scanner
+from radar import catalog, survey
+from radar.models import normalize
+from tests.test_bot_pipeline import CFG, alerts, bot, market  # noqa: F401
+
+URL = "https://www.olx.ro/d/oferta/ieftin-IDch1.html"
+TITLE = "Bormasina Bosch GSR 18V-55 cu 2 acumulatori"
+
+
+def cheap(price=500, url=URL, title=TITLE, **kw):
+    return {"url": url, "title": title, "price": price, "location": "Pitesti", "promoted": False, "year": "", "km": "", "read": True, **kw}
+
+
+@pytest.fixture
+def page(monkeypatch):
+    """Pagina anunțului, așa cum o dă OLX în JSON-LD."""
+    now = {"status": 200, "price": 500, "desc": "Bormașină folosită puțin, merge perfect, cu 2 acumulatori.", "name": TITLE, "cur": "RON"}
+
+    class R:
+        def __init__(self, url):
+            self.status_code, self.url = now["status"], url
+            self.text = '<script type="application/ld+json">' + json.dumps({"@type": "Product", "name": now["name"], "description": now["desc"], "offers": {"price": now["price"], "priceCurrency": now["cur"]}}) + "</script>"
+    monkeypatch.setattr(scanner.requests, "get", lambda url, **k: R(url))
+    return now
+
+
+def scan(st, page_ads, ads, cfg=CFG):
+    scanner.scan_once(cfg, st)
+    page_ads["ads"] = market(ads)
+    scanner.scan_once(cfg, st)
+
+
+def test_best_deals_leave_before_the_scan_ends(bot, page, monkeypatch):
+    st, ads, sent = bot
+    order = []
+    monkeypatch.setattr(scanner, "tg", lambda m, **d: order.append("trimis") or {"ok": True, "result": []} if m == "sendMessage" and "reply_markup" in d else {"ok": True, "result": []})
+    monkeypatch.setattr(scanner, "wide_cars", lambda c, s: order.append("mașini") or [])
+    scan(st, ads, [cheap()])
+    assert order == ["mașini", "trimis", "mașini"]                        # a doua scanare trimite înainte să treacă la mașini
+
+
+def test_alert_shows_the_eleven_required_things(bot, page):
+    st, ads, sent = bot
+    scan(st, ads, [cheap()])
+    t = alerts(sent)[0]["text"]
+    for part in ("Excelentă", "clasa <b>A</b>", "scor", TITLE, "<b>500 lei</b>", "revinzi cu", "Îți rămân", "ROI", "încredere", "OLX", "✅ De ce", "⚠️ Riscuri", "sub prețul cerut", "ieși în pierdere", "Scor: profit net"):
+        assert part in t, part
+    assert len(t) < 4096
+
+
+def test_price_raised_meanwhile_is_recalculated(bot, page):
+    st, ads, sent = bot
+    page["price"] = 550
+    scan(st, ads, [cheap()])
+    t = alerts(sent)[0]["text"]
+    assert "<b>550 lei</b>" in t and "500 lei" not in t
+    row = scanner.DBX.c.execute("SELECT price, grade, score2, fp FROM deal_analyses WHERE alerted=1").fetchone()
+    assert row["price"] == 550 and row["grade"] in "AB" and row["score2"] > 55 and row["fp"].startswith("bosch")
+
+
+def test_deal_that_stops_being_profitable_is_not_sent(bot, page):
+    st, ads, sent = bot
+    page["price"] = 570
+    scan(st, ads, [cheap(price=500)], {**CFG, "scor": {"praguri": {"scor_min": 50, "incredere_min": 0.5, "roi_min": 40}}})
+    assert not alerts(sent)
+
+
+def test_unreadable_ad_is_never_sure(bot, page):
+    st, ads, sent = bot
+    page["status"] = 503
+    scan(st, ads, [cheap()])
+    a = alerts(sent)
+    assert len(a) == 1 and a[0]["text"].startswith("🟡 De verificat") and "nu am putut citi anunțul" in a[0]["text"]
+
+
+def test_doubts_in_the_description_lower_the_class(bot, page):
+    st, ads, sent = bot
+    page["desc"] = "Merge bine, dar are mandrina lovită și necesită curățare. Cu 2 acumulatori."
+    scan(st, ads, [cheap()])
+    assert alerts(sent)[0]["text"].startswith("🟡 De verificat") and "Din descriere" in alerts(sent)[0]["text"]
+
+
+def test_good_deal_over_the_limit_waits_for_the_next_scan(bot, page):
+    st, ads, sent = bot
+    st["settings"]["max_pe_ora"] = 1
+    scanner.scan_once(CFG, st)
+    st["alert_times"] = [time.time()]                                    # limita pe oră e deja atinsă
+    ads["ads"] = market([cheap()])
+    scanner.scan_once(CFG, st)
+    assert not alerts(sent) and len(st["backlog"]) == 1
+    st["alert_times"] = []
+    scanner.scan_once(CFG, st)
+    assert len(alerts(sent)) == 1 and st["backlog"] == []
+
+
+def test_backlog_expires(bot, page):
+    st, ads, sent = bot
+    scanner.scan_once(CFG, st)
+    st["alert_times"] = [time.time()] * 50
+    ads["ads"] = market([cheap()])
+    scanner.scan_once(CFG, st)
+    st["backlog"][0][4] -= 7 * 3600
+    st["alert_times"] = []
+    scanner.scan_once(CFG, st)
+    assert not alerts(sent) and st["backlog"] == []
+
+
+def test_same_ad_is_never_sent_twice_in_a_scan(bot, page):
+    st, ads, sent = bot
+    item = (1.0, "x", "🟢 Bună · clasa B · scor 70/100\n" + TITLE, {"n": "x", "l": "olx.ro:ch1", "a": None, "t": TITLE, "p": 500, "u": URL, "v": "", "g": "B", "s": 70})
+    ctx = {"per": {}, "sent": 0, "near": {}, "dropped": Counter(), "keys": set()}
+    st["near"] = {}
+    scanner.dispatch(st, CFG, [item], ctx)
+    scanner.dispatch(st, CFG, [item], ctx, final=True)
+    assert ctx["sent"] == 1
+
+
+def test_top_receives_deals_from_every_source(bot, page):
+    st, ads, sent = bot
+    scan(st, ads, [cheap()])
+    assert any(c["url"] == URL and c["profit"] > 0 for c in st.get("top", []))
+
+
+# ---------- categoriile ----------
+def test_dedicated_searches_go_first_to_what_looks_cheap(bot, page, monkeypatch):
+    st, ads, sent = bot
+    cfg = {**CFG, "defaults": {**CFG["defaults"], "cautare_larga": True}}
+    now = int(time.time())
+    for i, (t, p) in enumerate([("iPhone 15 Pro 256GB", 2400), ("iPhone 15 Pro 128GB", 2300), ("iPhone 15 Pro Max 256GB", 2700), ("iPhone 15 128GB", 2000)]):      # câte unul din fiecare: nu ajung ca dovezi
+        scanner.DBX.upsert_listing(normalize({"url": f"https://www.olx.ro/d/oferta/o-IDo{i}.html", "title": t, "price": p, "location": "", "state": "folosit"}, "t"), now=now)
+    new = [cheap(2350, "https://www.olx.ro/d/oferta/n-IDn1.html", "iPhone 15 Pro 512GB"), cheap(1200, "https://www.olx.ro/d/oferta/n-IDn2.html", "iPhone 15 Plus 256GB")]
+    monkeypatch.setattr(scanner, "new_pages", lambda st, name, *a, **k: new if name == "Categorie Telefoane" else [])
+    asked = []
+    monkeypatch.setattr(scanner, "model_comparables", lambda cfg, q, budget: asked.append(q) or budget.update(left=budget["left"] - 1) or [])
+    scanner.wide_products(cfg, st, {"left": 1})
+    assert asked == ["iphone 15 plus"]
+
+
+def test_known_empty_query_products_are_judged(bot):
+    for title in ("PlayStation 5 1TB", "Dyson Airwrap nou"):
+        me = scanner.rident.identify(title)
+        assert me.query and catalog.keys(me)
+
+
+# ---------- catalogul zilnic și viteza de vânzare ----------
+def test_catalog_runs_once_a_day_and_survey_every_scan(bot, monkeypatch):
+    st, ads, sent = bot
+    now = int(time.time())
+    for k in range(6):
+        scanner.DBX.upsert_listing(normalize({"url": f"https://www.olx.ro/d/oferta/s-IDs{k}.html", "title": "iPhone 14 128GB", "price": 1500, "location": "", "state": "folosit"}, "t"), now=now - 2 * 86400)
+    asked = []
+    monkeypatch.setattr(scanner, "listing_state", lambda u: asked.append(u) or (0 if u.endswith("s0.html") else None if u.endswith("s1.html") else 1))
+    runs = []
+    real = catalog.update
+    monkeypatch.setattr(catalog, "update", lambda db, *a, **k: runs.append(1) or real(db, *a, **k))
+    assert scanner.product_step(st) == 5 and len(asked) == 6              # una nu s-a putut verifica, deci nu se notează
+    assert scanner.product_step(st) == 0 and runs == [1]
+    assert survey.gone_prices(scanner.DBX, "apple 14 128gb") == [1500]
+
+
+# ---------- vârsta anunțului ----------
+def test_alert_says_how_old_the_ad_is(bot, page):
+    import datetime
+    st, ads, sent = bot
+    born = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=25)).isoformat()
+    scan(st, ads, [cheap(born=born, acc_days=900)])
+    assert "⏱ acum 25 de minute" in alerts(sent)[0]["text"] and st["lat"][-1][1] in (25, 26)
+
+
+@pytest.mark.parametrize("minutes,text", [(0, "chiar acum"), (1, "acum un minut"), (5, "acum 5 minute"), (25, "acum 25 de minute"), (60, "acum o oră"), (180, "acum 3 ore"), (1440, "acum o zi"), (2880, "acum 2 zile"), (None, "")])
+def test_age_in_plain_romanian(minutes, text):
+    from radar.models import ago
+    assert ago(minutes) == text
+
+
+def test_age_reads_time_zones():
+    from radar.models import minutes_since
+    assert minutes_since("2027-01-01T02:30:00+02:00", now=1798765200 + 600) == 40     # 00:30 UTC față de 01:10 UTC
+    assert minutes_since("") is None and minutes_since("ieri") is None

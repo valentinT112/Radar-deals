@@ -45,7 +45,7 @@ def market(me, rows, *, now=None, fresh=FRESH) -> dict:
         rid = listing_id(r["url"]) if "olx.ro" in r["url"] else r["url"]      # același anunț își poate schimba textul din link
         if rid in seen or not r.get("price") or (r.get("seen") and now - r["seen"] > fresh):
             continue
-        other = ident.identify(r.get("title", ""))
+        other = ident.identify(f"{r.get('title', '')} {r['facts']}" if r.get("facts") else r.get("title", ""))
         if other.broken or other.accessory or other.high_risk or ident.match(me, other)[0] != "exact":
             continue
         s = state_of(r["title"], r.get("state", ""))

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from html import escape
 
-from .models import norm_text
+from .models import ago, minutes_since, norm_text
 
 # cheie: (nume, culoare) – culorile permise de Telegram pentru subiecte
 TOPICS = {"masini": ("🚗 Mașini", 7322096), "moto": ("🏍 Moto și ATV", 16749490), "telefoane": ("📱 Telefoane și ceasuri", 13338331), "it": ("💻 Laptopuri, tablete, PC", 7322096),
@@ -59,22 +59,26 @@ def card(text: str, meta: dict) -> str:
     if not price:
         return ""
     fix = meta.get("v") == "reparat"
-    head = "🔧 <b>De reparat</b> · " + escape(f(r"DE REPARAT · (.+)")) if fix else f"🟠 <b>Sub piață cu {f(r'SUB PIAȚĂ CU ([0-9]+)%')}%</b> · marjă mică" if meta.get("v") == "aproape" else "🟡 De verificat" if meta.get("v") else "🟢 Bună"
+    g = re.search(r"([🟢🟡🔴]) ([^·\n]+?) · clasa ([ABCD]) · scor (\d+)/100", text)
+    head = "🔧 <b>De reparat</b> · " + escape(f(r"DE REPARAT · (.+)")) if fix else f"🟠 <b>Sub piață cu {f(r'SUB PIAȚĂ CU ([0-9]+)%')}%</b> · marjă mică" if meta.get("v") == "aproape" else (
+        ("📉 " if "PREȚ SCĂZUT" in text else "") + f"{g[1]} {escape(g[2])} · clasa <b>{g[3]}</b> · scor {g[4]}/100") if g else "🟡 De verificat" if meta.get("v") else "🟢 Bună"
     out = [head, f"<b>{escape(title)}</b>", f"💰 <b>{price} lei</b>" + (f" (era {f(rf'era {N} lei')})" if f(rf"era {N} lei") else "") + (f" · {'funcțional' if fix else 'pe piață'} ~{med}" if med else "")]
     if fix:
         out.append(f"🧰 Rămân ~{f(rf'Rămân ~{N}')} lei pentru piese, muncă și câștig")
     elif profit:
-        out.append(f"📈 Îți rămân ~{profit} lei" + (f" · plătește max. {top}" if top else ""))
+        roi, sell, conf = f(r"ROI (-?\d+)%"), f(rf"Revânzare prudentă: {N} lei"), f(r"Încredere (\d+)%")
+        out.append(f"📈 Îți rămân ~{profit} lei" + (f" · ROI {roi}%" if g and roi else "") + (f" · revinzi cu ~{sell}" if g and sell else "") + (f" · plătește max. {top}" if top else "") + (f" · încredere {conf}%" if g and conf else ""))
     car = f(r"(?:🚗 Mașina|🏍 Vehicul): (.+)") or (f(r"🏍 (.+)") if fix else "")
     if car:
         out.append(("🏍 " if "🏍" in text else "🚗 ") + escape(car))
     for i, x in enumerate(lines):                      # ce trebuie citit înainte să suni rămâne la vedere
-        if x.startswith(("⚠️ Din descriere", "🔧 Profitul", "ℹ️", "📝 Din anunț", "⚠️ Fără acte", "⚠️ Reparație", "🔁", "⚠️ Riscuri", "🤖")):
+        if x.startswith(("⚠️ Din descriere", "🔧 Profitul", "ℹ️", "📝 Din anunț", "⚠️ Fără acte", "⚠️ Reparație", "🔁", "⚠️ Riscuri", "🤖", "✅ De ce", "📋 De lămurit")):
             out.append(escape(x))
             used.add(i)
         elif x.startswith(("📍", "🚗 Mașina", "🏍", "🔧 DE REPARAT", "💰", "🧰")) or x.strip() == url:
             used.add(i)
-    out.append((f"📍 {escape(loc)} · " if loc else "") + f"<a href=\"{escape(url)}\"><b>Deschide anunțul</b></a>")
+    shop, age = f(r"🏪 ([^·\n]+)").strip(), ago(minutes_since(meta.get("born")))
+    out.append((f"🏪 {escape(shop)} · " if g and shop else "") + (f"📍 {escape(loc)} · " if loc else "") + (f"⏱ {age} · " if age else "") + f"<a href=\"{escape(url)}\"><b>Deschide anunțul</b></a>")
     rest, size = [], sum(map(len, out))
     for i, x in enumerate(lines):
         if i in used or not x.strip():

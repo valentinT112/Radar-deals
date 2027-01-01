@@ -7,12 +7,15 @@ SQLite (`data/radar.db`, ignorat de git). Se salvează criptat (Fernet, cheie de
 |---|---|---|
 | `listings` | un rând per anunț: sursă, URL, titlu, preț primul/ultimul/minim, amprentă, marcă/model/stare, prețul la care s-a trimis alerta | id (PK), fingerprint, url, (search, last_seen), (brand, model) |
 | `listing_snapshots` | istoricul prețului | (listing_id, ts) |
-| `deal_analyses` | fiecare analiză: mediană, revânzare prudentă, comparabile, încredere, tipul dovezii, profit, ROI, scor, versiunea scorului, motive de respingere, **dovezile** (max. 10 URL-uri + prețuri), ipotezele de cost | (score, ts), listing_id |
+| `deal_analyses` | fiecare analiză: mediană, revânzare prudentă, comparabile, încredere, tipul dovezii, profit, ROI, scor, versiunea scorului, motive de respingere, clasa și scorul nou, **dovezile** (max. 10 URL-uri + prețuri), ipotezele de cost | (score, ts), listing_id |
 | `deal_feedback` | good / false / false_reason / save / bought / ignore | (action, ts) |
-| `purchases`, `sales` | cumpărări și vânzări reale; profitul estimat e păstrat separat de cel realizat | – |
+| `purchases`, `sales` | cumpărări și vânzări reale, cu costuri și comisioane; profitul estimat e păstrat separat de cel realizat | – |
+| `products`, `product_prices` | catalogul: fiecare produs și prețul lui pe zile (p25, mediană, p75), pe stări | fp |
+| `survey` | anunțuri verificate dacă mai sunt active: de aici vine viteza de vânzare | fp |
+| `decizii` | propunerile botului și ce ai hotărât | (status, ts) |
 | `scan_runs` | per scanare: căutări, anunțuri, noi, scăderi de preț, analize, alerte, erori | – |
 
-Datele vânzătorilor (nume, telefon) nu se colectează. Curățare automată: anunțurile fără alertă și snapshoturile mai vechi
-de 120 de zile se șterg.
+Datele vânzătorilor (nume, telefon) nu se colectează. Rândurile vechi nu se șterg, trec în arhivă
+(`radar/archive.py`), pe ramuri `arhiva-*` criptate.
 
 Sănătatea surselor, setările și lista de salvate stau în `state.json` (tot criptat pe ramura `data`).
