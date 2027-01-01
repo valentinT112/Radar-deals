@@ -273,6 +273,7 @@ Ce trece pragurile dispare de trei ori mai des decât un anunț la preț normal.
 | Ideea | Ce am măsurat | Cât ar aduce |
 |---|---|---|
 | Urmărirea anunțurilor aproape de prag, până scade prețul | 330 deschise după 1–9 zile: 8 coborâseră sub prag și erau active, 187 dispăruseră | cam o ofertă pe zi. **Construită în 3.0** |
+| Categorii OLX în plus: routere și servere, imprimante, ceasuri sport, vânătoare | 110 categorii necitite, câte o pagină; apoi 1.596 de anunțuri din cele mai promițătoare patru: 44 noi pe zi, un singur produs cu cinci anunțuri la fel | aproape nimic; nu le adaug |
 | Calculatoare de gaming, după prețul pieselor | 580 de anunțuri: prețul calculat greșește cu 18%; cu peste 30% sub el au dispărut 13 din 32, față de 24% la celelalte | 1–2 pe zi, doar „de verificat” |
 
 ## Ce nu e dovedit
