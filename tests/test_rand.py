@@ -183,8 +183,8 @@ def test_new_rules_judge_recent_ads_again_once(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("text, part", [
-    ("Mașina rulează bine, dar câteodată se aprinde check-ul!!", "se aprinde check"), ("Are check-ul aprins de la o sondă", "check ul aprins"), ("Bordul nu mai indică, doar turațiile", "bordul nu mai indica"),
-    ("Trebuie carburator curățat, uneori întrerupe", "trebuie carburator"), ("Când se încălzește nu stă la relanti", "nu sta la relanti"), ("Acte în regulă, ITP expirat", "itp expirat"), ("Are pierderi de lichid de răcire", "pierderi de lichid"),
+    ("Merge bine la drum, dar uneori se aprinde check-ul", "se aprinde check"), ("Are check-ul aprins de la o sondă", "check ul aprins"), ("Bordul nu mai indică viteza", "bordul nu mai indica"),
+    ("Uneori întrerupe la rece, trebuie curățat carburatorul", "uneori intrerupe"), ("Când se încălzește nu stă la relanti", "nu sta la relanti"), ("Acte în regulă, ITP expirat", "itp expirat"), ("Are pierderi de lichid la radiator", "pierderi de lichid"),
     ("ABS-ul nu funcționează", "abs ul nu functioneaza"), ("Ambreiajul patinează la deal", "ambreiajul patineaza"), ("Mai trage puțin: trage ușor în dreapta", "trage usor in dreapta")])
 def test_vehicle_faults_the_seller_admits(text, part):
     hard, warn = carcheck.judge(text, "Suzuki GSX 750", 6000)

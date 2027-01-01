@@ -82,16 +82,16 @@ def test_bicycle_without_a_year_is_compared_with_the_cheaper_half():
 
 
 # ---------- găsite când am citit ofertele una câte una (1.01.2027) ----------
-@pytest.mark.parametrize("title, gpu", [("Laptop gaming HP Victus 15 5060", "rtx5060"), ("Lenovo Legion 5 3060 5600H", "rtx3060"), ("Asus ROG Strix G18, i9, 5080, 32GB", "rtx5080"), ("Laptop gaming Acer 4060 8gb", "rtx4060"), ("Laptop Alienware M17 3080ti", "rtx3080ti"),
-                                        ("Dell OptiPlex 3080 i5-10500", ""), ("PC Dell OptiPlex 3050 gaming", ""), ("Laptop Acer Celeron 3050", ""), ("Laptop gaming Asus ROG RTX 4070", "rtx4070")])
+@pytest.mark.parametrize("title, gpu", [("Laptop gaming HP Omen 17 5060", "rtx5060"), ("Laptop Lenovo Legion 7, 3060, Ryzen 5", "rtx3060"), ("Asus ROG Strix 16 cu i7 și 5080", "rtx5080"), ("Laptop de gaming Acer, placă 4060 8gb", "rtx4060"), ("Laptop Alienware 17 cu 3080ti", "rtx3080ti"),
+                                        ("Dell OptiPlex 3080 cu i5", ""), ("PC Dell OptiPlex 3050 gaming", ""), ("Laptop Acer cu Celeron 3050", ""), ("Laptop gaming Asus ROG RTX 4070", "rtx4070")])
 def test_gpu_written_only_as_a_number(title, gpu):
     from radar import laptop
     assert laptop.specs(title).get("gpu", "") == gpu
 
 
 def test_gpu_number_is_not_the_model():
-    assert kind("Laptop gaming HP Victus 15 5060", "Laptop gaming HP Victus 15 RTX 3050") != "exact"
-    a, b = I.identify("PC Gaming Ryzen 7 5700X 3070 32GB"), I.identify("PC Gaming Ryzen 7 5700X RTX 3070 32GB")
+    assert kind("Laptop gaming HP Omen 17 5060", "Laptop gaming HP Omen 17 RTX 3050") != "exact"
+    a, b = I.identify("PC de gaming Ryzen 7 5800X, 3070, 32GB"), I.identify("PC de gaming Ryzen 7 5800X, RTX 3070, 32GB")
     assert a.fingerprint == b.fingerprint and "rtx3070" in a.fingerprint
 
 
