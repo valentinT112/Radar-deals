@@ -75,8 +75,23 @@ def closed(domain: str) -> bool:
     return any(domain == d or domain.endswith("." + d) for d in CLOSED) or by_host(domain) is not None
 
 
-def examine(domain: str, session=requests, sleep=time.sleep) -> dict:
-    """Ce am putut afla despre un site, din câteva pagini publice."""
+def compare_prices(domain, urls, market, pause, session, sleep, most=12) -> list:
+    """[comparate, sub prețul cerut pe OLX, cu câștig după costuri], din cel mult 12 produse. Un magazin frumos, dar mai scump decât OLX, nu e o sursă."""
+    out = [0, 0, 0]
+    for u in sample(urls, most):
+        sleep(pause)
+        try:
+            code, h = crawler.get(u, domain, session)
+        except (requests.RequestException, ValueError, zlib.error):
+            continue
+        p = crawler.product(h) if code == 200 else None
+        if p and p["stock"] and (got := market(p["name"], p["price"], p["currency"])):
+            out = [out[0] + 1, out[1] + (got[0] > 0), out[2] + (got[1] > 0)]
+    return out
+
+
+def examine(domain: str, session=requests, sleep=time.sleep, market=None) -> dict:
+    """Ce am putut afla despre un site, din câteva pagini publice. market(nume, preț, monedă) → (cu cât % sub OLX, câștig net) sau None."""
     x, pause = {"status": DEAD}, 1.5
     try:
         rb = crawler.load_robots(domain, session)
@@ -108,6 +123,8 @@ def examine(domain: str, session=requests, sleep=time.sleep) -> dict:
             code, h = crawler.get(u, domain, session)
             if p := crawler.product(h) if code == 200 else None:
                 x.update(status=READY, currency=p["currency"], ean=bool(p["ean"]), sample=p["name"][:80])
+                if market:
+                    x["cmp"] = compare_prices(domain, [u for u, _ in d["urls"]], market, pause, session, sleep)
                 break
     except crawler.Blocked as e:
         x.update(status=SHUT, why=str(e)[:90])
@@ -125,11 +142,14 @@ def sample(urls: list, n=3) -> list:
 
 
 def rate(row: dict, x: dict) -> int:
-    """0–100: cât de util pare pentru revânzare. Nu e o măsurătoare de profit, doar ordinea în care le propun."""
+    """0–100: cât de util pare pentru revânzare. Dacă am putut compara prețuri, ele hotărăsc; altfel, felul magazinului. Nu e o promisiune de profit."""
     if x["status"] not in (READY, CUSTOM):
         return 0
+    n, below, gain = x.get("cmp") or (0, 0, 0)
+    if n >= 4:
+        return min(100, round(15 + 45 * below / n + 60 * min(1, 3 * gain / n)))
     kind = max([WORTH.get(k, 10) for k in [row["kind"], *x.get("hints", [])]], default=10)
-    return min(100, kind + 25 * (x["status"] == READY) + 10 * bool(x.get("ean")) + 15 * (row["country"] == "RO") + 10 * bool(x.get("rss") or x.get("api")) + min(10, x.get("pages", 0) // 100))
+    return min(100, kind + 15 * (x["status"] == READY) + 5 * bool(x.get("ean")) + 10 * (row["country"] == "RO") + 5 * bool(x.get("rss") or x.get("api")))
 
 
 # ---------- candidații ----------
@@ -159,7 +179,7 @@ def from_programs(db, programs, now=None) -> int:
     return sum(add(db, h, "RO", "magazin", cat, "program 2Performant", now) for h, cat in programs if h)
 
 
-def step(db, n=1, session=requests, sleep=time.sleep, now=None) -> list:
+def step(db, n=1, session=requests, sleep=time.sleep, now=None, market=None) -> list:
     """Verifică următorii n candidați: întâi cei noi, apoi cei vechi cărora le-a venit rândul."""
     now, out = int(now or time.time()), []
     for r in db.c.execute("SELECT * FROM source_finds WHERE decision<>'nu' ORDER BY checked>0, CASE kind WHEN 'magazin' THEN 1 ELSE 0 END, checked, found").fetchall():
@@ -167,7 +187,7 @@ def step(db, n=1, session=requests, sleep=time.sleep, now=None) -> list:
             break
         if r["checked"] and now - r["checked"] < AGAIN.get(r["status"], 90) * DAY:
             continue
-        x = examine(r["domain"], session, sleep)
+        x = examine(r["domain"], session, sleep, market if r["country"] == "RO" else None)
         db.c.execute("UPDATE source_finds SET status=?, score=?, facts=?, checked=? WHERE domain=?", (x["status"], rate(dict(r), x), json.dumps(x, ensure_ascii=False), now, r["domain"]))
         out.append((r["domain"], x["status"]))
     return out
@@ -182,7 +202,9 @@ def line(r: dict) -> str:
     x = json.loads(r["facts"] or "{}")
     have = [f"{x['pages']} de pagini" if x.get("pages", 0) >= 20 else "", "preț" if r["status"] == READY else "", "cod de bare" if x.get("ean") else "", "RSS" if x.get("rss") else "", "API" if x.get("api") else ""]
     terms = "termenii citiți, fără interdicție pentru programe" if x.get("terms") else "termenii nu i-am găsit: uită-te tu înainte"
-    return f"<b>{r['domain']}</b> · {r['kind']} · {COUNTRY.get(r['country'], r['country'])}\n   Cum l-am aflat: {r['origin']}\n   Are: {', '.join(h for h in have if h) or 'pagini publice'} · robots.txt permite · {terms}"
+    n, below, gain = x.get("cmp") or (0, 0, 0)
+    test = (f"\n   Prețuri: {below} din {n} produse comparate costă mai puțin decât se cere pe OLX" + (f", {gain} cu câștig după costuri" if gain else ", dar niciunul destul cât să câștigi acum") if n else "\n   Prețuri: nu am putut compara niciun produs cu OLX")
+    return f"<b>{r['domain']}</b> · {r['kind']} · {COUNTRY.get(r['country'], r['country'])}{test}\n   Cum l-am aflat: {r['origin']}\n   Are: {', '.join(h for h in have if h) or 'pagini publice'} · robots.txt permite · {terms}"
 
 
 def summary(db) -> str:

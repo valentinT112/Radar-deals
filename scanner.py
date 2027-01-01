@@ -1877,6 +1877,17 @@ def offer_source(st, r):
     DBX.c.execute("UPDATE source_finds SET told=1 WHERE domain=?", (r["domain"],))
 
 
+def shop_market(name, price, cur):
+    """Un produs dintr-un magazin, față de OLX: (cu cât % e sub prețul cerut, câștig net după costuri). None când nu-l recunoaștem sau nu avem cu ce compara."""
+    idt = rident.identify(name)
+    if cur not in ("RON", "LEI") or not idt.identifiable or not catalog.keys(idt):
+        return None
+    state = compare.state_of(name, "") or "folosit"
+    lst = normalize({"url": "https://magazin.local/x", "title": name, "price": price, "location": "", "state": state}, "magazin")
+    an = ranalyze.analyze(lst, alike(idt), cfg={"profit": {"transport": 20, "curier": 20, "lei_pe_km": 0}}, identity=idt) if lst else None
+    return (an.below_pct, an.profit.profit_net) if an and an.profit and an.estimate.used >= 4 else None
+
+
 def discover_step(st, n=1):
     """În timpul liber dintre scanări: un site nou verificat. Cel mult o dată la trei zile, propunerile bune pleacă în chat."""
     if not DBX:
@@ -1890,8 +1901,8 @@ def discover_step(st, n=1):
             DBX.keep_put("surse_programe", len(got))
         DBX.cache_put("surse_zi", today())
         log(f"Surse noi de verificat: {new}. {discover.summary(DBX)}")
-    done = discover.step(DBX, n)
-    if DBX.cache_get("surse_propuse", 3 * 86400) is None and len(best := [r for r in discover.proposals(DBX, 3) if r["score"] >= 50]) >= 1 and 9 <= ro_hour() <= 21:
+    done = discover.step(DBX, n, market=shop_market)
+    if DBX.cache_get("surse_propuse", 3 * 86400) is None and (best := [r for r in discover.proposals(DBX, 3) if r["score"] >= 45]) and 9 <= ro_hour() <= 21:
         send(st, f"🧭 <b>Surse noi</b>, verificate singur ({html_escape(discover.summary(DBX))}). Nu le citesc fără acordul tău. Toate: /surse_noi", html=True, topic="magazine")
         for r in best:
             offer_source(st, r)

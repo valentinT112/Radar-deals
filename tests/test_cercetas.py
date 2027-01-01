@@ -73,6 +73,19 @@ def test_forbidden_sites_are_never_read_further():
     assert x["status"] == D.SHUT and len(w.asked) == 2
 
 
+def test_prices_decide_if_a_shop_is_worth_it():
+    web, asked = Web(site("magazin.ro")), []
+    def market(name, price, cur):
+        asked.append((name, price, cur))
+        return (20.0, 150.0) if len(asked) % 3 == 0 else (5.0, -40.0) if len(asked) % 3 == 1 else None
+    x = D.examine("magazin.ro", web, lambda s: None, market)
+    assert len(asked) == 12 and asked[0] == ("Telefon X 128GB", 999.0, "RON") and x["cmp"] == [8, 8, 4]
+    row = {"kind": "second-hand", "country": "RO"}
+    cheap, dear = D.rate(row, x), D.rate(row, {**x, "cmp": [10, 1, 0]})
+    assert cheap == 100 and dear < 45                                         # mai scump decât OLX: nu se propune, oricât de frumos ar fi
+    assert D.rate(row, {**x, "cmp": [2, 0, 0]}) >= 45                         # sub patru produse comparate nu dovedesc nimic
+
+
 def test_known_bans_and_bad_names_are_not_candidates(db):
     for d in ("facebook.com", "www.vinted.ro", "m.olx.ro", "autovit.ro", "shop.emag.ro", "127.0.0.1", "localhost", "x"):
         assert not D.add(db, d), d
@@ -119,7 +132,7 @@ def test_nothing_starts_without_a_yes(bot, monkeypatch):  # noqa: F811
     D.add(db, "unu.ro", kind="second-hand", origin="site scris în 5 anunțuri OLX")
     web = Web(site("unu.ro"))
     real = D.step
-    monkeypatch.setattr(D, "step", lambda db, n: real(db, n, web, lambda s: None))
+    monkeypatch.setattr(D, "step", lambda db, n, market: real(db, n, web, lambda s: None, market=market))
     assert scanner.discover_step(st) == 1 and not st.get("sites")
     offer = [d for m, d in sent if m == "sendMessage" and "unu.ro" in str(d.get("text"))][-1]
     assert "fără interdicție" in offer["text"] and [b["callback_data"] for b in offer["reply_markup"]["inline_keyboard"][-1]] == ["sn|1|unu.ro", "sn|0|unu.ro"]
