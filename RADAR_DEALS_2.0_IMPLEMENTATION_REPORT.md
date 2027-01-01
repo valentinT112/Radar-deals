@@ -214,15 +214,15 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1297` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1312` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
 | Integrare | 286 |
-| Regresie | 222 |
+| Regresie | 224 |
 | Contractul surselor | 125 |
-| Identificare și potrivire | 317 |
+| Identificare și potrivire | 330 |
 | Preț de piață | 133 |
 | Profit, capital, import | 90 |
 | AI fără prețuri și dovezi inventate | 15 |
@@ -236,7 +236,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 7. Probleme rămase
 
-1. **Doar două alerte B reale până acum.** Un telefon cu 41% sub șase identice și un kit de memorie cu 50% sub opt. Am deschis anunțurile: ambele sunt corecte. Două nu dovedesc precizia; următoarele trebuie verificate la fel. Versiunea nouă a pornit în noaptea de Anul Nou, cu puține anunțuri.
+1. **Doar patru alerte sigure reale până acum**, una A și trei B. Am deschis anunțurile: toate patru sunt corecte. Patru nu dovedesc precizia; următoarele trebuie verificate la fel. La cele „de verificat”, una din 9 era greșită (un joc luat drept consolă); reparată.
 2. **Precizia de 90% nu e dovedită pe date noi.** Cele 26 de oferte provin în mare parte din zile folosite și la reparații.
 3. **Recall-ul e mai mic decât precizia.** Multe titluri nu spun modelul; acolo oferta se pierde sau ajunge la „de verificat”.
 4. **Prețurile sunt cerute, nu de vânzare.** Nicio sursă legală nu arată vânzările încheiate. Corectăm cu vânzările tale, după ce notezi cel puțin 5.

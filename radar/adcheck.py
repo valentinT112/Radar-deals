@@ -102,7 +102,8 @@ PHONE_STOP = [(n, re.compile(rx)) for n, rx in [
     ("ecran spart", r"(?<!folia )(?<!folie )\b(?:geam\w*|ecran\w*|display\w*) (?:e |este |putin |usor )?(?:crapat|spart|fisurat)\w*"),
     ("fără wifi", r"\b(?:in afara de|nu merge|nu functioneaza|fara) (?:wi ?fi|retea|semnal)\b"),
     ("pentru piese", r"\bpt?r?u? ?(?:pese|pise)\b|\bpentru (?:pese|pise)\b")]]
-CRACK = re.compile(r"(?<!nu )\b(?:prezinta|are|cu) (?:o |mici |cateva )?(?:mica |mici )?(?:crapatur\w*|fisur\w*)\b")
+CRACK = re.compile(r"(?<!nu )\b(?:prezinta|are|cu) (?:o |mici |cateva )?(?:mica |mici )?(?:crapatur\w*|fisur\w*)\b|\b(?:fisur|crapatur)\w* (?:fina |mica |mici |fine )?(?:de )?(?:pe|in|la) (?:ecran|display|sticl|spate|geam)\w*")
+FOIL = re.compile(r"\bfoli\w*(?: (?:de|din|pe|sticla|protectie|ecran|e|este|are|cu|putin|usor|doar|un|pic|o|a|fost|mica|mici))* (?:spart|crapat|fisurat|ciobit|zgariat|fisur|crapatur)\w*")      # „folia e spartă, ecranul e perfect”
 FOREIGN = re.compile(r"(?:whats?\s?app?|viber|telegram|tel\w*)[^.\n]{0,40}(?:\+|\b00)(?!\s?40)\d{1,3}[\s.\d*-]{5,}", re.I)      # „scrie-mi pe WhatsApp +33…”: schema clasică de țeapă
 EURO = re.compile(r"(\d[\d., ]*\d)\s*(?:€|eur\b|euro\b)", re.I)
 
@@ -169,7 +170,7 @@ def _only_the_gift(desc: str, rx) -> bool:
 
 def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     """(motiv de anulare sau "", avertismente scurte cu contextul lor)."""
-    t = norm_text(desc)
+    t = FOIL.sub(" ", norm_text(desc))
     if re.match(r"(?:ofer (?:la |spre |pentru )?)?schimb\b", norm_text(title)):
         return "vrea schimb", []
     if in_euro(f"{title} . {desc}", price):

@@ -19,7 +19,7 @@ NAMES = {"profit": "profit net", "roi": "randament", "identitate": "produs ident
          "vanzator": "vânzător", "logistica": "costuri de drum", "comparabile": "anunțuri comparate"}
 GRADES = {"A": ("🟢", "Excelentă"), "B": ("🟢", "Bună"), "C": ("🟡", "De verificat"), "D": ("🔴", "Risc prea mare"), "REJECT": ("⛔", "Respinsă")}
 DEMAND = {"mare": 1.0, "medie": 0.6, "mica": 0.25}
-STALE = 5                                        # zile
+STALE, DEAD = 5, 21                              # zile: peste STALE întrebăm de ce; peste DEAD, la un preț foarte mic, aproape sigur e ceva în neregulă
 COND = {"nou": 1.0, "resigilat": 0.9, "ca_nou": 0.9, "folosit": 0.75, "necunoscut": 0.6, "defect": 0.0}
 DEFAULT = {"a": {"comparabile": 8, "incredere": 0.6, "identitate": 0.85, "profit": 200, "roi": 30, "sub_piata_max": 50}, "b": {"comparabile": 5, "identitate": 0.7, "sub_piata_max": 60}}
 
@@ -88,7 +88,7 @@ def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, selle
         ("comparat și cu produse în altă stare", est.basis == "mixt"), ("se vinde fără manetă sau telecomandă", any(re.match("manet|controller|telecomand", m) for m in idt.missing)), ("anunțurile comparate nu spun toate ce configurație au", not vehicle and est.sure < t["b"]["comparabile"] <= est.used), (fake[1], fake[0] == 1), ("în descriere sunt lucruri de lămurit", bool(warn)), (f"stă nevândut de {round(age or 0)} zile la prețul ăsta: vezi de ce", age is not None and age >= STALE and below >= 30), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5), (f"scor sub {score_min:.0f}", d.score < score_min)] if on] + list(clash)
     # mai multe semne grele deodată: nu merită drumul
     bad = [x for x, on in [("neobișnuit de ieftin", below > cheap), ("dovezi puține", est.used < t["b"]["comparabile"] or est.confidence < 0.4), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5),
-                           ("produs nesigur", not vehicle and an.certainty < 0.6), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
+                           ("produs nesigur", not vehicle and an.certainty < 0.6), (f"nevândut de peste {DEAD} de zile la un preț atât de mic", age is not None and age >= DEAD and below >= 30), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
     if len(bad) >= 2:
         d.grade, d.need = "D", bad
     elif c:

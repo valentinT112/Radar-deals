@@ -116,3 +116,35 @@ def test_worn_camera_and_several_cars_in_one_ad():
     assert adcheck.frames("Aparat cu 173.000 cadre, stare bună") == 173000 and adcheck.frames("Are doar 12.500 de cadre") == 12500 and adcheck.frames("preț 1.500 lei") == 0
     assert any("obturator" in w for w in adcheck.judge("Canon folosit, 173000 cadre", "Canon 6D", 1500)[1]) and not adcheck.judge("Canon folosit, 22.000 cadre", "Canon 6D", 1500)[1]
     assert carcheck.judge("3 bucăți BMW Seria 3. Cea gri 6300 euro, cea neagră 6999 euro", "BMW Seria 3", 29000)[1] and not carcheck.judge("Mașina are 2 chei și 4 anvelope noi", "BMW Seria 3", 29000)[1]
+
+
+# ---------- citite în alertele trimise la 1.01.2027 ----------
+@pytest.mark.parametrize("title, what", [("Cd PS4 Minecraft în cutie", "joc"), ("CD PS4 - Red Dead, ca nou", "joc"), ("Discuri Xbox 360 diverse", "joc"), ("Camera VR PS4 cu garanție", "camera"), ("Camera Sony PS5", "camera"),
+                                         ("Corp principal cu motor, aspirator Dyson V11", "corp"), ("Tablete ipad 8 și ipad 5 mini", "mai multe modele")])
+def test_not_the_whole_product(title, what):
+    i = I.identify(title)
+    assert i.accessory == what and not i.fingerprint
+
+
+@pytest.mark.parametrize("title, fp", [("PS5 disc edition", "sony ps5 disc"), ("Disc Edition PS5 Slim 1TB", "sony ps5 disc slim"), ("PS4 cu cameră și 2 manete", "sony ps4"), ("PlayStation 4 + 5 CD-uri", "sony ps4"), ("Camera Sony A7 III", "sony a7 gen3"), ("Corp Canon 6D", "canon 6d")])
+def test_still_the_whole_product(title, fp):
+    i = I.identify(title)
+    assert i.fingerprint == fp and not i.accessory
+
+
+def test_cracked_screen_said_in_other_words():
+    from radar import adcheck
+    j = lambda d: adcheck.judge(d, "iPhone 16 Pro 256GB", 2900)[0]
+    assert j("Singurul defect: fisură de pe ecran, telefonul merge perfect") == "sticlă crăpată" and j("Are o problemă, o crăpătură pe spate") == "sticlă crăpată"
+    assert j("Folie spartă și ecranul crăpat") == "ecran spart"
+    for ok in ("Folia e spartă, ecranul e perfect", "Folia de sticlă este crăpată, telefonul e impecabil", "Fără fisuri pe ecran", "Nu prezintă fisuri pe sticlă", "Ecranul nu are fisuri"):
+        assert j(ok) == "", ok
+
+
+def test_very_cheap_and_unsold_for_weeks_is_not_sent():
+    """Un produs căutat, cu mult sub piață, nevândut de peste trei săptămâni: nu e o ofertă, e altceva la mijloc."""
+    from radar import deals
+    from tests.test_price_intel import study
+    an = lambda p: study("iPhone 17 Pro 256GB", p, [("iPhone 17 Pro 256GB", 4900 + 10 * i) for i in range(12)])
+    assert deals.grade(an(1700), page=True, age=150).grade == "D" and not deals.grade(an(1700), page=True, age=150).sendable
+    assert deals.grade(an(1700), page=True, age=2).grade == "C" and deals.grade(an(3000), page=True, age=30).grade == "C"        # doar unul dintre semne: rămâne „de verificat”

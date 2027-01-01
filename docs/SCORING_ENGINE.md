@@ -55,6 +55,8 @@ Semnele de risc la vânzător se iau de pe pagina anunțului (vechimea contului,
 Mașinile, motocicletele și ATV-urile au regulile lor de comparare și au rămas pe scorul vechi (`radar/scoring.py`, prag 70).
 O mașină e sigură doar după a doua verificare, cu aceeași cutie (vezi [PRICING_ENGINE.md](PRICING_ENGINE.md)). Ce n-a bifat vânzătorul în fișa Autovit („fără accident”, „carte service”) apare la riscuri.
 
+Două semne grele deodată duc oferta la clasa D, care nu se trimite: neobișnuit de ieftin, dovezi puține, vânzător cu risc, produs nesigur, anunț necitit, titlu și descriere care se contrazic sau **nevândut de peste 21 de zile la un preț cu 30% sub piață**.
+
 ## Praguri
 
 `config.yaml` → `scor.praguri`: profit net 100 lei, ROI 25%, încredere 50%, scor 55 (pe scorul nou). Se schimbă cu `/setari`.

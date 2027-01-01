@@ -16,16 +16,16 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1297 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1312 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
 | Integrare (tot drumul, de la anunț la mesaj) | 286 |
-| Regresie (greșeli vechi, să nu revină) | 222 |
+| Regresie (greșeli vechi, să nu revină) | 224 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
-| Identificare și potrivire | 317 |
+| Identificare și potrivire | 330 |
 | Preț de piață | 133 |
 | Profit, capital, import | 90 |
 | AI fără prețuri și dovezi inventate | 15 |
@@ -193,6 +193,16 @@ Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import ș
 - **Lista de așteptare, verificată în botul pornit:** o mașină găsită la 08:02 UTC și pierdută atunci a fost găsită din nou după pasul 10, a stat la rând și a plecat la 11:53. La fel o consolă, la 11:52.
 - **Primele două alerte sigure reale**, ambele clasa B și ambele corecte la deschiderea anunțurilor: un telefon cu 41% sub șase identice și un kit de memorie cu 50% sub opt identice. A doua a plecat la 4 minute după ce a apărut anunțul la noi. Două alerte nu dovedesc încă precizia.
 - AI-ul în botul pornit: 13 anunțuri citite, 0 erori, probleme găsite la 5.
+
+### Alertele din 1 ianuarie, citite una câte una
+
+Între 03:00 și 13:18 UTC au plecat 36: una de clasa A, 3 de clasa B, 14 „de verificat” și 18 „sub piață”. Am deschis din nou anunțurile.
+
+- **Clasele A și B: 4 din 4 corecte** (un Mercedes, două telefoane, un kit de memorie).
+- **„De verificat”: o greșeală din 9 produse.** Un disc cu Minecraft pentru PS4 fusese luat drept consolă.
+- **Un telefon cu ecranul fisurat** a ajuns „de verificat”, cu defectul scris în alertă de AI. Trebuia oprit.
+
+Reparate, cu teste: discurile și camerele pentru console, „corpul principal” de aspirator, două iPad-uri într-un anunț, fisura spusă cu alte cuvinte. Nou: un anunț cu mult sub piață care stă nevândut de peste trei săptămâni nu mai pleacă deloc. Pe anunțurile din decembrie, reparațiile scot 3 oferte greșite din 407.
 
 ### Idei măsurate, dar neconstruite
 

@@ -496,6 +496,13 @@ def _whole(word: str, brand: str, t: str) -> bool:
     return word == "obiectiv" and brand in LENS | CAMERAS and bool(FOCAL.search(t)) or brand in PERIPH and word in {"tastatura", "keyboard", "volan", "joystick", "controller", "manete", "maneta", "stand", "dock"} or word in ("scoica", "scoici") and bool(SEATS.search(t)) and not re.search(r"\b(priam|balios|gazelle|carucior\w*|landou\w*|sport)\b", t)
 
 
+# „Cd PS4 Minecraft” e un joc, „Camera VR PS4” un accesoriu; „PS5 disc edition” și „PS4 cu cameră” rămân console
+CONSOLE_THING = re.compile(r"^(?:vand |un |o |lot |pachet )?(?:(?P<joc>cduri|discuri|(?:cd|dvd|disc|blu ?ray)(?: uri)?)(?! (?:edition|version|editie|versiune|drive|slim))|(?P<camera>camera)(?: (?:vr|video|web|foto|pentru|pt|sony))*(?= (?:ps ?\d|playstation|play station|xbox|kinect)))\b")
+CONSOLE_WORD = re.compile(r"\b(?:ps ?\d|playstation|play station|xbox|nintendo|switch|wii)\b")
+BARE_BODY = re.compile(r"^(?:vand )?corp (?:principal|motor|aspirator|central|cu motor)\b")                # „Corp principal cu motor Dyson V15”: fără perie și tub
+TWO_IPADS = re.compile(r"\bipad (?:\w+ ){0,3}(?:si|sau|plus) (?:\w+ )?ipad\b")
+
+
 def _accessory(idt: Identity, toks: list, bi) -> str:
     """Cuvântul care arată că se vinde un accesoriu sau o piesă, nu produsul. „cu husă”, „+ husă”, „bonus folie” nu contează."""
     words = [w for w, _ in toks]
@@ -564,6 +571,12 @@ def _signature(idt: Identity, T):
         bi = next((i for i, w in enumerate(words) if w in brands.WORDS_OF.get(idt.brand, ())), None)
     idt.accessory = _accessory(idt, toks, bi) or _accessory_context(words, idt.brand)
     text = " ".join(words)
+    if not idt.accessory and idt.brand in CONSOLES and (m := CONSOLE_THING.match(text)) and CONSOLE_WORD.search(text):
+        idt.accessory = m.lastgroup
+    elif not idt.accessory and BARE_BODY.search(text) and idt.brand not in CAMERAS:
+        idt.accessory = "corp"
+    elif not idt.accessory and TWO_IPADS.search(text):
+        idt.accessory = "mai multe modele"
     rx = MULTI_MODEL[0] if "iphone" in words else MULTI_MODEL[1] if idt.brand == "dyson" else MULTI_MODEL[2] if idt.brand == "samsung" else None
     if rx and not idt.accessory and len(set(rx.findall(" ".join(words[words.index("iphone"):]) if "iphone" in words else text))) >= 2:
         idt.accessory = "mai multe modele"
