@@ -93,3 +93,29 @@ def weekly(db, st, fmt, now=None, auctions=()) -> str:
         out.append("🧠 Ce am învățat: " + "; ".join(learned))
     out.append("💡 Oportunități\n\n" + opportunity.text(opportunity.report(db, now=now, limit=5, auctions=auctions), fmt))
     return "\n\n".join(out)
+
+
+MONTHS = ("ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie")
+
+
+def monthly(db, st, fmt, month: str) -> str:
+    """Pe 1 ale lunii: luna încheiată, în bani adevărați, apoi ce a făcut botul și ce strategii merg pe hârtie."""
+    from . import lab
+    y, m = int(month[:4]), int(month[5:7])
+    t0 = time.mktime((y, m, 1, 0, 0, 0, 0, 0, 0)) - 7200
+    t1 = time.mktime((y + (m == 12), m % 12 + 1, 1, 0, 0, 0, 0, 0, 0)) - 7200
+    r, out = capital.month_report(st.get("jurnal") or [], month), [f"🗓 Luna {MONTHS[m - 1]} {y}"]
+    if r["cumparate"] or r["vandute"]:
+        out.append(f"💰 Cumpărate: {r['cumparate']} ({fmt(r['cheltuit'])} lei) · vândute: {r['vandute']} · câștig net realizat: {fmt(r['net'])} lei" + (f" ({r['roi']}%)" if r["roi"] is not None else "")
+                   + "".join(f"\n• {n}: {fmt(net)} lei din {k}" for n, k, net, _, _ in r["categorii"][:5]))
+    else:
+        out.append("💰 Nu ai notat nicio cumpărare sau vânzare. Fără ele văd doar estimări: apasă 🛒 sub alerta din care cumperi, apoi /vandut 1 PREȚ.")
+    g = {x[0]: x[1] for x in db.c.execute("SELECT grade, COUNT(DISTINCT listing_id) FROM deal_analyses WHERE alerted=1 AND ts>=? AND ts<? AND grade IS NOT NULL GROUP BY grade", (t0, t1))}
+    v = {x[0]: x[1] for x in db.c.execute("SELECT action, COUNT(DISTINCT listing_id) FROM deal_feedback WHERE ts>=? AND ts<? AND action IN ('good','false') GROUP BY action", (t0, t1))}
+    if g:
+        out.append("📨 Alerte: " + ", ".join(f"{g[k]} clasa {k}" for k in "ABC" if k in g) + (f" · voturi 👍 {v.get('good', 0)}, 👎 {v.get('false', 0)}" if v else " · niciun vot"))
+    rows = [x for x in lab.results(db, "hartie") if x.get("done", 0) >= lab.MIN_TRADES]
+    base = next((x for x in rows if x["key"] == "acum"), {})
+    if better := [x["name"] for x in rows if "merită urmărită" in lab.verdict(x, base)]:
+        out.append(f"🧪 Pe hârtie merg mai bine decât regulile de azi: {', '.join(better)}. Detalii: /laborator. Nu le pornesc fără acordul tău.")
+    return "\n\n".join(out)

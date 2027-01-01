@@ -153,6 +153,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /cumparat 2500 iPhone 15 Pro · /cost 1 45 drum · /vandut 1 3100 · /pierdut 1
 /profit – jurnalul, cu profitul net · /stoc – ce ai nevândut și cât merită acum
 /capital 5000 – bani liberi, blocați, câștig real · /simulare 5000 – ce ar fi făcut banii tăi
+/alege 5000 – pe ce oferte de acum să pui banii · /bilant – câștigul real pe categorii și surse
 
 💡 ÎNVĂȚARE
 /propuneri – schimbări de praguri pe care le aprobi sau nu · /decizii – istoricul lor
@@ -1836,8 +1837,11 @@ def handle_feedback(st, cq):
     if action == "bought":
         price = meta.get("p") or 0
         pid = DBX.add_purchase(meta.get("l"), meta.get("t"), price, meta.get("r"), meta.get("pr")) if DBX else None
-        st.setdefault("jurnal", []).append({"ce": (meta.get("t") or name)[:60], "cumparat": int(price), "t_cumparat": time.time(),
-                                            "pid": pid, "estimat": meta.get("pr")})
+        t = topics.of(str(meta.get("n", "")), str(meta.get("t") or ""))
+        p = resale.pace(DBX, t, rident.identify(str(meta.get("t") or "")).fingerprint) if DBX else {}
+        st.setdefault("jurnal", []).append({"ce": (meta.get("t") or name)[:60], "cumparat": int(price), "t_cumparat": time.time(), "pid": pid, "estimat": meta.get("pr"), "cat": t,
+                                            "sursa": site_of(str(meta.get("u") or "")) or discover.crawler.host(str(meta.get("u") or "")) or "notat de tine", "tara": "UE" if name == "Europa" or name.startswith("Licitații UE") else "RO",
+                                            **({"zile_est": [round(resale.days_until(0.5, resale.ASKED, p["x"]), 1), round(resale.days_until(0.5, resale.ASKED, p["x"], True), 1)]} if p else {})})
         msg = f"🛒 Notat #{len(st['jurnal'])} cu {fmt(price)} lei. Dacă ai plătit altceva: /cumparat. La vânzare: /vandut {len(st['jurnal'])} PREȚ"
     tg("answerCallbackQuery", callback_query_id=cq["id"], text=msg[:190])
     _edit_markup(cq, [[{"text": FB_ACTIONS[code][1] + " ✓", "callback_data": "noop"}]])
@@ -2029,6 +2033,58 @@ def capital_text(st, args):
     flow = capital.cash_flow(st.get("jurnal", []))
     lines += ["Pe luni (ieșit / intrat):"] + [f"• {k}: {fmt(a)} / {fmt(b)} lei" for k, a, b in flow] if flow else []
     return "\n".join(lines)
+
+
+def choose_cmd(st, args) -> str:
+    """/alege: din ofertele de acum, pe care să pui banii. /alege 5000 1000/250/10 3000/600/60 compară ce scrii tu (cost/câștig/zile)."""
+    how = "Scrie așa:\n/alege 5000 – ce să cumperi acum cu 5.000 de lei, din ofertele trimise\n/alege 5000 1000/250/10 3000/600/60 – compară două oferte: cost / câștig / zile până la vânzare"
+    cash = money(args[0]) if args else (capital.summary(st.get("jurnal", []), st["settings"].get("capital"))["liber"] if st["settings"].get("capital") is not None else None)
+    if not cash or cash <= 0:
+        return how
+    mine = []
+    for i, a in enumerate(args[1:9]):
+        m = re.fullmatch(r"(\d[\d.]*)/(-?\d[\d.]*)/(\d+)", a)
+        if not m:
+            return how
+        mine.append(capital.Option(f"Oferta {chr(65 + i)}", money(m[1]), float(m[2].replace(".", "")), float(m[3])))
+    opts = mine or (capital.current(DBX) if DBX else [])
+    if not opts:
+        return "Nu e nicio ofertă bună trimisă în ultimele două zile și încă activă. Încearcă din nou după următoarele alerte."
+    held = {}
+    for x in st.get("jurnal", []):
+        if capital.gain(x) is None:
+            k = x.get("cat") or topics.of("", x["ce"])
+            held[k] = held.get(k, 0) + x["cumparat"] + capital.costs(x)
+    r = capital.choose(opts, cash, held=held)
+    line = lambda o: (f"{o.grade + ' · ' if o.grade else ''}{o.name[:60]}\n   pui {fmt(o.cost)} lei, câștigi ~{fmt(o.net)} în ~{o.days:.0f} zile · dacă merge prost: {'−' if o.low < 0 else '+'}{fmt(abs(o.low))}\n"
+                      f"   100 de lei aduc ~{fmt(o.rate)} lei pe lună cât stau în ea" + (f"\n   {o.url}" if o.url else ""))
+    out = [f"🧮 CU {fmt(cash)} LEI"] + ([f"Ia {'-o pe asta' if len(r['pick']) == 1 else '-le, în ordinea asta'}:"] + [f"{i}. {line(o)}" for i, o in enumerate(r["pick"], 1)] if r["pick"] else ["Nicio ofertă de acum nu merită banii ăștia."])
+    if r["pick"]:
+        out.append(f"💼 Folosești {fmt(r['spent'])} lei, rămân {fmt(r['free'])} liberi. Câștig total ~{fmt(r['net'])} lei; dacă merg toate prost, {'pierzi' if r['worst'] < 0 else 'rămâi cu'} {fmt(abs(r['worst']))}.")
+    if len(r["pick"]) > 1 and (a := r["pick"][0]).rate > 2 * (b := r["pick"][-1]).rate:
+        out.append(f"👉 „{a.name[:30]}” folosește banii de {a.rate / b.rate:.0f} ori mai bine decât „{b.name[:30]}”. Pe a doua ia-o doar dacă nu ai altceva de cumpărat în ~{b.days:.0f} zile.")
+    for t, share in r["heavy"]:
+        out.append(f"⚠️ {share:.0%} din bani ar sta în {topics.TOPICS.get(t, (t,))[0]}: dacă scade piața acolo, scade tot.")
+    if r["skip"]:
+        out.append("Lăsate pe dinafară:\n" + "\n".join(f"• {o.name[:50]}: {why}" for o, why in r["skip"][:6]))
+    return "\n\n".join(out) + "\n\nCâștigul e estimat din prețuri cerute, zilele din viteza categoriei. Hotărârea și banii sunt ale tale."
+
+
+def balance_text(st) -> str:
+    """/bilant: numai bani adevărați, din ce ai notat cumpărat și vândut."""
+    items = st.get("jurnal", [])
+    s = capital.summary(items, st["settings"].get("capital"))
+    if not items:
+        return "📒 Bilanțul pornește de la prima cumpărare notată: apasă 🛒 sub o alertă sau scrie /cumparat 2500 iPhone 15 Pro"
+    out = [f"📊 BILANȚ, doar bani adevărați\nVândute: {s['vandute']} · pierdute: {s['pierdute']} · în stoc: {s['in_stoc']} ({fmt(s['investit'])} lei)"
+           + (f"\nProfit brut {fmt(s['brut'])} · costuri {fmt(s['costuri'])} · net {fmt(s['net'])} lei · randament {s['roi']}%" if s["roi"] is not None else "\nNimic vândut încă, deci niciun profit realizat.")]
+    for key, title in (("categorie", "Pe categorii"), ("sursa", "Pe surse"), ("tara", "Pe țări")):
+        rows = capital.breakdown(items, key)
+        if rows and (key != "tara" or len(rows) > 1):
+            out.append(f"{title}:\n" + "\n".join(f"• {n}: {k} {'vândut' if k == 1 else 'vândute'}, {'+' if net >= 0 else '−'}{fmt(abs(net))} lei ({r}%)" + (f", ~{z} zile" if z is not None else "") for n, k, net, r, z in rows[:8]))
+    if a := capital.accuracy(items):
+        out.append(f"🎯 Estimat față de real, pe {a['n']} {'vânzare' if a['n'] == 1 else 'vânzări'}: {fmt(a['estimat'])} → {fmt(a['realizat'])} lei" + (f"; zile {a['zile'][0]} → {a['zile'][1]}" if a["zile"] else "") + ("" if a["n"] >= 10 else "\nPrea puține ca să tragem o concluzie (minimum 10)."))
+    return "\n\n".join(out)
 
 
 def simulate_text(st, args):
@@ -2500,6 +2556,10 @@ def handle_command(st, cfg, text):
         return stock_text(st)
     if cmd == "/capital":
         return capital_text(st, args)
+    if cmd in ("/alege", "/compara_oferte"):
+        return choose_cmd(st, args)
+    if cmd in ("/bilant", "/bilanț"):
+        return balance_text(st)
     if cmd in ("/simulare", "/simuleaza"):
         return simulate_text(st, args)
     if cmd == "/aduc":
@@ -2707,6 +2767,9 @@ def maybe_send_digest(st, cfg):
     if day.weekday() == 6 and h >= 18 and st.get("week") != today():
         st["week"] = today()
         send(st, reports.weekly(DBX, st, fmt, auctions=auction_ideas(st)))
+    if day.day == 1 and h >= 9 and st.get("luna") != today()[:7]:
+        st["luna"] = today()[:7]
+        send(st, reports.monthly(DBX, st, fmt, (day - datetime.timedelta(days=1)).isoformat()[:7]))
 
 
 def auction_ideas(st, days=7) -> list:

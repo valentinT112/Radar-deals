@@ -9,7 +9,6 @@ Zilele dinainte de pornirea unei strategii sunt „istoric”; cele de după, �
 from __future__ import annotations
 
 import statistics
-import time
 from dataclasses import dataclass
 
 from . import catalog, compare, identify as ident, resale, topics

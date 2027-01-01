@@ -4,9 +4,13 @@
 etichetate mereu ca atare; nu se amestecă niciodată cu profitul realizat."""
 from __future__ import annotations
 
+import itertools
+import json
+import math
 import statistics
 import time
 import zlib
+from dataclasses import dataclass
 
 DAY = 86400
 SLOW = 30                                        # după atâtea zile în stoc, produsul ține banii pe loc
@@ -42,6 +46,133 @@ def summary(items: list, capital: float | None = None, now=None) -> dict:
             "zile": round(statistics.mean(days), 1) if days else None, "in_stoc": len(stock), "investit": round(invested), "vechi": [x for x in stock if now - x["t_cumparat"] > SLOW * DAY],
             "liber": round(capital + net - invested) if capital is not None else None,
             "estimat": round(sum(x["estimat"] for x in est)) if est else None, "realizat_din_estimate": round(sum(gain(x) for x in est)) if est else None}
+
+
+def label(x: dict, key: str) -> str:
+    """Categoria, sursa sau țara unui produs din jurnal. Cele notate de mână, fără alertă, sunt „notat de tine”."""
+    from . import topics
+    if key == "categorie":
+        return topics.TOPICS.get(x.get("cat") or topics.of("", x["ce"]), ("altele",))[0]
+    return x.get(key) or ("RO" if key == "tara" else "notat de tine")
+
+
+def breakdown(items: list, key: str) -> list:
+    """Câștigul REALIZAT pe categorie, sursă sau țară: [(nume, vândute, net, randament, zile)], cele mai bune întâi. Stocul și estimările nu intră aici."""
+    g = {}
+    for x in items:
+        if gain(x) is not None:
+            g.setdefault(label(x, key), []).append(x)
+    out = []
+    for name, v in g.items():
+        spent, days = sum(x["cumparat"] + costs(x) for x in v), [(x["t_vandut"] - x["t_cumparat"]) / DAY for x in v if x.get("t_vandut") and not x.get("pierdut")]
+        net = sum(gain(x) for x in v)
+        out.append((name, len(v), round(net), round(100 * net / spent) if spent else 0, round(statistics.mean(days)) if days else None))
+    return sorted(out, key=lambda r: -r[2])
+
+
+def accuracy(items: list) -> dict:
+    """Cât de bine am estimat, pe produsele vândute din alerte: câștigul și zilele. Sub 10 vânzări nu dovedește nimic."""
+    v = [x for x in items if x.get("estimat") and gain(x) is not None and not x.get("pierdut")]
+    if not v:
+        return {}
+    timed = [(x["zile_est"], (x["t_vandut"] - x["t_cumparat"]) / DAY) for x in v if x.get("zile_est") and x.get("t_vandut")]
+    return {"n": len(v), "estimat": round(sum(x["estimat"] for x in v)), "realizat": round(sum(gain(x) for x in v)), "abatere": round(statistics.median(gain(x) - x["estimat"] for x in v)),
+            "zile": (round(statistics.median(a[1] for a, _ in timed)), round(statistics.median(b for _, b in timed))) if timed else None}
+
+
+def month_report(items: list, month: str) -> dict:
+    """O lună (AAAA-LL): ce ai cumpărat, ce ai vândut și cu ce câștig."""
+    key = lambda t: time.strftime("%Y-%m", time.gmtime(t + 7200))
+    sold = [x for x in items if gain(x) is not None and key(x.get("t_vandut") or x["t_cumparat"]) == month]
+    bought = [x for x in items if key(x["t_cumparat"]) == month]
+    net, spent = sum(gain(x) for x in sold), sum(x["cumparat"] + costs(x) for x in sold)
+    return {"cumparate": len(bought), "cheltuit": round(sum(x["cumparat"] for x in bought)), "vandute": len(sold), "net": round(net), "roi": round(100 * net / spent) if spent else None, "categorii": breakdown(sold, "categorie")}
+
+
+# ---------- care ofertă folosește mai bine banii ----------
+IDLE_DAYS = 3                                    # drumul, curățatul și anunțul: niciun ban nu se întoarce mai repede
+BEST, REAL, WORST = 0.25, 0.5, 0.25              # cât cântărește fiecare scenariu în câștigul așteptat (ipoteză)
+
+
+@dataclass
+class Option:
+    """O ofertă de comparat: cât pui, cât rămâne dacă merge normal, în câte zile, plus scenariile bun și rău, dacă le știm."""
+    name: str
+    cost: float
+    net: float
+    days: float
+    worst: float | None = None
+    best: float | None = None
+    topic: str = ""
+    url: str = ""
+    grade: str = ""
+
+    @property
+    def low(self) -> float:
+        """Câștigul dacă merge prost. Fără scenariu propriu: vinzi cu 20% mai ieftin."""
+        return self.worst if self.worst is not None else self.net - 0.2 * (self.cost + self.net)
+
+    @property
+    def expected(self) -> float:
+        return BEST * (self.best if self.best is not None else self.net) + REAL * self.net + WORST * self.low
+
+    @property
+    def month(self) -> float:
+        """Câștigul așteptat pe lună, cât timp banii lucrează în ea. Aici se vede diferența dintre 250 de lei în 10 zile și 600 în 60."""
+        return self.expected / max(IDLE_DAYS, self.days) * 30
+
+    @property
+    def rate(self) -> float:
+        """La fiecare 100 de lei puși, cât aduce pe lună."""
+        return 100 * self.month / self.cost if self.cost else 0.0
+
+
+def choose(options: list, cash: float, *, held=None, floor=3.0) -> dict:
+    """Combinația care pune banii cel mai bine la treabă: cel mai mare câștig așteptat pe lună care încape în `cash`. Nu se uită doar la randament.
+    Rămân pe dinafară cele pe minus și cele sub `floor` % pe lună (țin banii blocați degeaba). held: banii blocați deja, pe categorii."""
+    good = sorted((o for o in options if o.expected > 0 and o.rate >= floor and o.cost > 0), key=lambda o: -o.rate)
+    best, top = (), 0.0
+    if len(good) <= 14:
+        for k in range(1, len(good) + 1):
+            for c in itertools.combinations(good, k):
+                if sum(o.cost for o in c) <= cash and (v := sum(o.month for o in c)) > top:
+                    best, top = c, v
+    else:
+        left = cash
+        for o in good:
+            if o.cost <= left:
+                best, left = (*best, o), left - o.cost
+    spent, by = sum(o.cost for o in best), dict(held or {})
+    for o in best:
+        by[o.topic] = by.get(o.topic, 0) + o.cost
+    total = sum(by.values())
+    heavy = [(t, v / total) for t, v in by.items() if t and len(best) + len(held or {}) > 1 and v / total > 0.6]
+    return {"pick": sorted(best, key=lambda o: -o.rate), "skip": [(o, "pe minus în medie" if o.expected <= 0 else f"sub {floor:g}% pe lună" if o.rate < floor else "nu mai încape") for o in options if o not in best],
+            "spent": round(spent), "free": round(cash - spent), "net": round(sum(o.net for o in best)), "worst": round(sum(o.low for o in best)), "month": round(sum(o.month for o in best)), "heavy": heavy}
+
+
+def current(db, hours=48, now=None) -> list:
+    """Ofertele trimise de curând care nu au dispărut încă, gata de comparat între ele. Aceleași costuri ca în alertă; zilele, din viteza măsurată."""
+    from . import resale, topics
+    from .profit import Costs, compute
+    out, seen = [], set()
+    for r in db.c.execute("""SELECT a.*, l.title, l.url FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.alerted=1 AND a.ts>? AND a.grade IN ('A','B','C') AND a.profit_net>0 AND a.median>0
+            AND NOT EXISTS (SELECT 1 FROM alert_checks c WHERE c.listing_id=a.listing_id AND c.active=0) ORDER BY a.ts DESC""", (int(now or time.time()) - hours * 3600,)):
+        if r["listing_id"] in seen:
+            continue
+        seen.add(r["listing_id"])
+        try:
+            ip = json.loads(r["assumptions"] or "{}")
+        except ValueError:
+            ip = {}
+        t, risk = topics.of(r["search"] or "", r["title"] or ""), ip.get("rezerva_risc_pct", 0.05)
+        costs_ = Costs(**{k: ip.get(k, 0) for k in ("transport", "livrare_cumparare", "reparatii", "accesorii", "altele")})
+        p = resale.pace(db, t, r["fp"] or "", now)
+        days = resale.days_until(0.5, r["conservative"] / r["median"], p["x"], True) if p else math.inf
+        run = lambda price, k: compute(r["price"], price, costs=costs_, risk_pct=k).profit_net
+        out.append(Option(r["title"] or "", compute(r["price"], r["conservative"], costs=costs_).cost_achizitie, r["profit_net"], days if days < 120 else 30.0 if t in ("masini", "moto") else SELL_DAYS,
+                          run(resale.quick_price(r["median"], r["conservative"]), 2 * risk), run(max(r["conservative"], 0.9 * (r["upper"] or r["median"])), 0.0), t, r["url"], r["grade"]))
+    return out
 
 
 def cash_flow(items: list, months=6) -> list:

@@ -1,0 +1,113 @@
+"""Capital Optimizer și Profit Intelligence (Radar 3.0, fazele 9 și 11): ce ofertă folosește mai bine banii și câștigul real, pe categorii, surse și luni."""
+import itertools
+import random
+import time
+
+import pytest
+
+import scanner
+from radar import capital as C, reports
+from tests.test_bot_pipeline import bot  # noqa: F401
+
+DAY = 86400
+FMT = lambda n: f"{round(n):,}".replace(",", ".")  # noqa: E731
+A, B = C.Option("A", 1000, 250, 10), C.Option("B", 3000, 600, 60)
+
+
+def test_the_example_from_the_request():
+    """5.000 de lei; A: 1.000 pentru 250 în 10 zile; B: 3.000 pentru 600 în 60 de zile."""
+    assert A.low == 0 and B.low == -120                                       # vândute cu 20% mai ieftin: 1000×0,8 − 1000… = 250 − 250; 600 − 720
+    assert A.expected == 187.5 and B.expected == 420                          # 0,75 × normal + 0,25 × rău
+    assert A.month == pytest.approx(562.5) and B.month == pytest.approx(210)
+    r = C.choose([B, A], 5000)
+    assert [o.name for o in r["pick"]] == ["A", "B"] and (r["free"], r["net"], r["worst"]) == (1000, 850, -120)
+    r = C.choose([B, A], 3000)                                                # nu încap amândouă: cea cu câștig mai mic în lei, dar mai rapidă
+    assert [o.name for o in r["pick"]] == ["A"] and r["skip"] == [(B, "nu mai încape")]
+
+
+def test_high_roi_alone_does_not_win():
+    tiny, solid = C.Option("mică", 100, 60, 45), C.Option("solidă", 1000, 300, 10)
+    assert tiny.net / tiny.cost > solid.net / solid.cost                       # randament dublu, dar banii stau o lună și jumătate
+    assert C.choose([tiny, solid], 1050)["pick"] == [solid]
+
+
+def test_losses_and_dead_money_are_left_out():
+    bad, slow = C.Option("rea", 1000, 50, 5, worst=-600), C.Option("lentă", 2000, 120, 200, worst=0)
+    r = C.choose([bad, slow], 10000)
+    assert r["pick"] == [] and dict((o.name, w) for o, w in r["skip"]) == {"rea": "pe minus în medie", "lentă": "sub 3% pe lună"}
+
+
+def test_choice_is_the_best_possible_one():
+    rng = random.Random(4)
+    for _ in range(40):
+        opts = [C.Option(str(i), rng.randint(200, 3000), rng.randint(-100, 900), rng.randint(2, 70)) for i in range(7)]
+        cash = rng.randint(500, 6000)
+        r = C.choose(opts, cash, floor=0)
+        want = max((sum(o.month for o in c) for k in range(8) for c in itertools.combinations([o for o in opts if o.expected > 0], k) if sum(o.cost for o in c) <= cash), default=0)
+        assert sum(o.month for o in r["pick"]) == pytest.approx(want) and r["spent"] <= cash
+
+
+def test_many_offers_do_not_freeze_the_bot():
+    opts = [C.Option(str(i), 500 + i, 200, 10) for i in range(400)]
+    t = time.time()
+    r = C.choose(opts, 5000)
+    assert time.time() - t < 1 and r["spent"] <= 5000 and len(r["pick"]) >= 8
+
+
+def test_concentration_is_a_warning():
+    a, b = C.Option("a", 2000, 500, 10, topic="telefoane"), C.Option("b", 500, 150, 10, topic="scule")
+    assert C.choose([a, b], 3000)["heavy"][0][0] == "telefoane"
+    assert C.choose([a], 3000, held={"scule": 3000})["heavy"] == []
+
+
+def sold(ce, buy, sell, days=10, t=None, **kw):
+    t = t or time.time()
+    return {"ce": ce, "cumparat": buy, "vandut": sell, "t_cumparat": t - days * DAY, "t_vandut": t, **kw}
+
+
+def test_realised_profit_by_category_source_and_country():
+    items = [sold("iPhone 13", 1000, 1300, sursa="olx.ro", cat="telefoane"), sold("iPhone 12", 800, 700, sursa="olx.ro", cat="telefoane", costuri=[{"suma": 50, "ce": "drum", "ts": 0}]),
+             sold("PS5", 2000, 2500, sursa="Europa", tara="UE", cat="console"), {"ce": "Laptop Dell", "cumparat": 900, "t_cumparat": time.time(), "estimat": 400}]
+    assert C.breakdown(items, "categorie") == [("🎮 Console și jocuri", 1, 500, 25, 10), ("📱 Telefoane și ceasuri", 2, 150, 8, 10)]       # 150 / 1.850; laptopul din stoc nu e profit
+    assert [(n, net) for n, _, net, _, _ in C.breakdown(items, "sursa")] == [("Europa", 500), ("olx.ro", 150)]
+    assert [n for n, *_ in C.breakdown(items, "tara")] == ["UE", "RO"]
+
+
+def test_estimate_against_reality():
+    assert C.accuracy([sold("x", 100, 200)]) == {}                              # notat de mână, fără estimare: nu avem ce compara
+    a = C.accuracy([sold("x", 1000, 1200, days=12, estimat=300, zile_est=[4, 9]), sold("y", 1000, 1350, days=6, estimat=300, zile_est=[4, 8])])
+    assert (a["n"], a["estimat"], a["realizat"], a["abatere"], a["zile"]) == (2, 600, 550, -25, (8, 9))
+
+
+def test_month_report_counts_only_that_month():
+    t = time.mktime((2026, 12, 20, 12, 0, 0, 0, 0, 0))
+    items = [sold("iPhone 13", 1000, 1300, t=t, cat="telefoane"), sold("iPhone 14", 1000, 1900, t=t + 20 * DAY, cat="telefoane")]
+    r = C.month_report(items, "2026-12")
+    assert (r["cumparate"], r["vandute"], r["net"], r["roi"]) == (2, 1, 300, 30)
+
+
+def test_commands(bot):  # noqa: F811
+    st, ads, sent = bot
+    t = scanner.choose_cmd(st, ["5000", "1000/250/10", "3000/600/60"])
+    assert "1. Oferta A" in t and "2. Oferta B" in t and "de 8 ori mai bine" in t and "rămân 1.000 liberi" in t
+    assert scanner.choose_cmd(st, []).startswith("Scrie așa") and scanner.choose_cmd(st, ["5000", "abc"]).startswith("Scrie așa")
+    assert "Nu e nicio ofertă bună" in scanner.choose_cmd(st, ["5000"])
+    assert "pornește de la prima cumpărare" in scanner.balance_text(st)
+    st["jurnal"] = [sold("iPhone 13", 1000, 1300, cat="telefoane", sursa="olx.ro", estimat=250)]
+    b = scanner.balance_text(st)
+    assert "Pe categorii" in b and "+300 lei (30%)" in b and "Prea puține" in b
+    m = reports.monthly(scanner.DBX, st, FMT, time.strftime("%Y-%m", time.gmtime(time.time() + 7200)))
+    assert m.startswith("🗓 Luna ") and "câștig net realizat: 300 lei (30%)" in m
+
+
+def test_bought_button_remembers_category_source_and_expected_days(bot):  # noqa: F811
+    st, ads, sent = bot
+    now = int(time.time())
+    from radar import survey
+    for k in range(60):
+        survey.record(scanner.DBX, {"id": f"s{k}", "fp": "x", "brand": "x", "topic": "telefoane", "price": 900, "med": 1000, "first": now - 5 * DAY}, k < 30, now)
+    st["fb_ctx"] = {"7": {"n": "Țintă iPhone 13", "t": "iPhone 13 128GB", "p": 1000, "pr": 250, "u": "https://www.olx.ro/d/oferta/a-IDa.html", "l": "olx.ro:a"}}
+    code = next(k for k, v in scanner.FB_ACTIONS.items() if v[0] == "bought")
+    scanner.handle_feedback(st, {"id": "1", "data": f"fb|{code}|7", "message": {"message_id": 1, "chat": {"id": 1}}})
+    x = st["jurnal"][-1]
+    assert (x["cat"], x["sursa"], x["tara"], x["estimat"]) == ("telefoane", "olx.ro", "RO", 250) and 0 < x["zile_est"][0] < x["zile_est"][1] < 60
