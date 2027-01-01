@@ -3263,7 +3263,7 @@ def backlog(st) -> list:
     return [(x[3]["sc"] - 100 * (now - x[4]) / 3600, *x[1:4]) for x in out]
 
 
-def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True, near=None, aid=None, more=None):
+def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limits=None, sure=True, near=None, aid=None, more=None, doubt=""):
     """aid: analiza făcută la prima vedere, pe care verificarea de dinainte de trimitere o înlocuiește. more: ce s-a aflat între timp (vezi vehicle_grade)."""
     is_car = not name
     name = name or "Mașini " + wide.label(ad["mk"])
@@ -3294,7 +3294,7 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     again, aid = aid, aid or DBX.save_analysis(lst.id, name, name, lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"])
     tier = "aproape" if small else "" if an.passed and sure else "verificat"
     if not small:
-        d = vehicle_grade(an, lst, ad, cfg, tier, more)
+        d = vehicle_grade(an, lst, ad, cfg, tier, {**(more or {}), "doubt": doubt})
         tier = "" if d.grade in ("A", "B") else "verificat"
     if again:
         DBX.regrade(again, lst.price, an, None if small else d)
@@ -3398,6 +3398,7 @@ def car_second_look(cfg, meta, text, extra, page):
 def judge_moto(cfg, ad, comps, small=True, **kw):
     """Sigură doar dacă știm kilometrii și avem destule de aceeași vârstă sau mai vechi; cu mai noi doar, poate s-a schimbat modelul între timp."""
     known = bool(ad.get("km")) and sum(int(c["year"]) <= vehicle.num(ad["year"]) for c in comps) >= 3
+    kw["doubt"] = "" if known else "cele comparate sunt aproape toate mai noi" if ad.get("km") else "nu scrie kilometrii sau orele"
     return judge_car(cfg, ad, comps, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=known, near=cfg["defaults"].get("masini_sub_piata") if small else None, **kw)
 
 
@@ -3455,12 +3456,13 @@ def car_views(cfg, ad, i, desc):
 
 def vehicle_grade(an, lst, ad, cfg, tier, more=None):
     """La vehicule rămân pragurile lor; clasa nu poate fi mai bună decât „de verificat” când estimarea e nesigură și nici nu le oprește singură.
-    more: {page, warn, cap (de ce nu poate fi sigură), why, risks}, aflate la citirea fișei."""
+    more: {page, warn, cap (de ce nu poate fi sigură), why, risks}, aflate la citirea fișei, și doubt (ce lipsește din anunț la una care altfel trece tot)."""
     more = more or {}
     d = grade_deal(an, lst, ad, cfg, vehicle=True, page=more.get("page"), warn=more.get("warn"))
     if tier and d.grade in ("A", "B"):                         # ce lipsea pentru clasa A nu e motivul: scorul de vehicul sau încrederea au rămas sub prag
         low = an.score and "încredere scăzută" in an.score.motive_respins
-        d.grade, d.need = "C", ["prețul de piață e nesigur" if low else f"scorul de vehicul e {an.score.total}, sub {VEHICLE_SCORE}" if an.score else "estimarea de preț e nesigură"]
+        d.grade, d.need = "C", [more["doubt"] if an.passed and more.get("doubt") else "prețul de piață e nesigur" if low else
+                                f"are {an.score.total} de puncte din {VEHICLE_SCORE} cerute la cele sigure: întreabă de istoric și du-te cu un mecanic" if an.score else "estimarea de preț e nesigură"]
     elif d.grade in ("D", "REJECT"):
         d.grade, d.need = "C", d.need or ["estimarea de preț e nesigură"]
     if more.get("cap"):
