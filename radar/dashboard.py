@@ -89,7 +89,7 @@ def _settings(cfg, st) -> list:
     th, pr, d, s = merge(cfg.get("scor"))["praguri"], cfg.get("profit") or {}, cfg.get("defaults") or {}, st.get("settings") or {}
     return [["Profit net minim", f"{th['profit_net_min']:g} lei", "/setari profit 150"], ["Randament minim", f"{th['roi_min']:g}%", "/setari roi 30"], ["Scor minim", f"{th['scor_min']:g}", "/setari scor 65"], ["Încredere minimă", f"{th['incredere_min'] * 100:.0f}%", "/setari incredere 60"],
             ["Transport când nu știu orașul", f"{pr.get('transport', 50):g} lei", "/setari transport 80"], ["Rezervă de risc", f"{float(pr.get('rezerva_risc_pct', 0.05)) * 100:.0f}%", "/setari risc 5"], ["Scădere din prețurile cerute", f"{float(pr.get('reducere_preturi_cerute', 0.1)) * 100:.0f}%", "se schimbă din /propuneri"],
-            ["Alerte pe oră, cel mult", str(s.get("max_pe_ora", d.get("max_alerte_pe_ora", 20))), "/setari ora 10"], ["Randament flexibil la profit mare", "pornit" if (cfg.get("reguli") or {}).get("roi_flexibil") else "oprit", "se schimbă din /propuneri"], ["Verificarea AI", "pornită" if ai.enabled(cfg) else "oprită", "config.yaml"],
+            ["Alerte pe oră, cel mult", str(s.get("max_pe_ora", d.get("max_alerte_pe_ora", 20))), "/setari ora 10"], ["Randament flexibil la profit mare", "pornit" if (cfg.get("reguli") or {}).get("roi_flexibil") else "oprit", "/setari flexibil nu" if (cfg.get("reguli") or {}).get("roi_flexibil") else "/setari flexibil da"], ["Verificarea AI", "pornită" if ai.enabled(cfg) else "oprită", "config.yaml"],
             ["Zona", f"{s.get('zona') or 'toată țara'}" + (f", {s['raza_km']} km" if s.get("zona") and s.get("raza_km") else ""), "/zona pitesti 50"], ["Alertele", "pe pauză" if s.get("pauza") else "pornite", "/pauza · /porneste"]]
 
 

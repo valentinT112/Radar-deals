@@ -46,6 +46,7 @@ Sub fiecare alertă ai butoane: 👍 bun, 👎 fals, ⭐ salvez, 🛒 cumpărat,
 | `/dashboard` | tabloul complet, un fișier care se deschide în browser |
 | `/cauta bicicleta cube max 3000` | adaugă o căutare a ta |
 | `/setari` | pragurile: profit, randament, scor, încredere, transport |
+| `/setari flexibil nu` | oprește ofertele cu randament de 15–25% (le primești doar la un câștig de cel puțin 250 lei) |
 | `/pret iphone 13 128gb` | la cât se cere acum |
 | `/import LINK` | analizează un anunț găsit de tine |
 | `/aduc 300 eur germania iphone 14 128gb` | cât te costă adus de acolo |

@@ -105,9 +105,9 @@ def flexible_roi(an, rule) -> bool:
     return bool(rule) and an.profit.profit_net >= r["profit"] and an.profit.roi >= r["roi"] and an.estimate.sure >= r["sigure"] and an.estimate.confidence >= r["incredere"]
 
 
-def from_rejections(db, settings, now=None):
-    """Oferte respinse doar pentru randament sub prag, dar care dispar la fel de repede ca acelea bune."""
-    if settings.get("reguli", {}).get("roi_flexibil"):
+def from_rejections(db, settings, now=None, on=False):
+    """Oferte respinse doar pentru randament sub prag, dar care dispar la fel de repede ca acelea bune. Nu se mai propune dacă regula e pornită sau ai oprit-o tu."""
+    if on or "roi_flexibil" in settings.get("reguli", {}):
         return None
     now = int(now or time.time())
     rows = db.c.execute("""SELECT COUNT(DISTINCT a.listing_id) n, AVG(a.profit_net) p FROM deal_analyses a WHERE a.ts>? AND a.passed=0 AND a.roi>=? AND a.roi<25 AND a.profit_net>=? AND a.confidence>=? AND a.n_comparables>=?

@@ -7,7 +7,7 @@
 - **Botul a fost evoluat, nu rescris.** Comenzile și datele vechi merg la fel. Nicio funcție nu a fost scoasă, în afară de verdictul AI vechi, care nu era chemat de nicăieri.
 - **Ce s-a schimbat cel mai mult:** cum recunoaște produsul, cum află prețul de piață, clasele A, B, C, D și REJECT, costul complet la import, banii tăi, tabloul de bord, copiile de siguranță.
 - **Prețurile chiar sunt bune:** 75% din ofertele sigure au dispărut de pe OLX în cel mult 12 zile, față de 31% la anunțurile cu preț obișnuit de aceeași vechime.
-- **La ce să te aștepți:** pe anunțurile din decembrie ar fi ieșit cam 8–16 oferte sigure și vreo 10 de verificat pe zi. E o estimare, nu o promisiune.
+- **La ce să te aștepți:** pe anunțurile din decembrie ar fi ieșit cam 8–16 oferte sigure și vreo 10 de verificat pe zi. E o estimare, nu o promisiune. Regula de randament flexibil, pornită la 1 ianuarie, ar mai aduce cam 5 pe zi; o oprești cu `/setari flexibil nu`.
 - **Ce nu e dovedit încă:** precizia de 90% la alertele sigure. Am măsurat 88% pe 26 de oferte. Cifra reală o dau alertele din zilele următoare.
 - **Cost:** rularea e gratuită; AI-ul costă sub 1 $ pe lună.
 
@@ -27,7 +27,7 @@ Auditul complet a fost făcut înainte de orice modificare. Aici e fiecare probl
 | **CRITICAL** | | |
 | C1 | „iPhone 14 + husă” citit ca „iPhone 14 Plus” | Reparat |
 | C2 | Piese auto comparate cu mașini întregi | Reparat |
-| C3 | Praguri care lasă țepele și taie ofertele bune | Parțial: clasele noi opresc reducerile suspecte. Regula care primește ROI 15–25% la câștig mare e gata, dar oprită până o aprobi |
+| C3 | Praguri care lasă țepele și taie ofertele bune | Parțial: clasele noi opresc reducerile suspecte. Regula care primește ROI 15–25% la câștig mare e pornită din 1 ianuarie, cu acordul tău |
 | C4 | O singură copie de siguranță, netestată | Reparat: 3 copii zilnice și 2 săptămânale, fiecare deschisă de probă |
 | **HIGH** | | |
 | H1 | Capacitatea necunoscută tratată ca oricare | Reparat: se socotește varianta cea mai ieftină, iar oferta rămâne „de verificat” |
@@ -200,7 +200,7 @@ Am trecut prin motorul nou toate cele 56.715 anunțuri OLX din 20–31 decembrie
 | Grup | Dispărute în 0–12 zile |
 |---|---|
 | Oferte sigure (clasa B) | 166 din 222 (**75%**) |
-| Randament 15–25%, câștig de cel puțin 250 lei (regula oprită) | 30 din 44 (**68%**) |
+| Randament 15–25%, câștig de cel puțin 250 lei (regula pornită la 1 ianuarie) | 30 din 44 (**68%**) |
 | De verificat (clasa C) | 73 din 153 (48%) |
 | Anunțuri la prețul pieței, aceeași vechime | 69 din 222 (**31%**) |
 
@@ -214,17 +214,17 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1291` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1297` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
-| Integrare | 284 |
+| Integrare | 286 |
 | Regresie | 222 |
 | Contractul surselor | 125 |
 | Identificare și potrivire | 317 |
 | Preț de piață | 133 |
-| Profit, capital, import | 86 |
+| Profit, capital, import | 90 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 6 |
 | Viteză | 2 |
@@ -271,7 +271,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 | Când | Ce | Cum știm că a mers |
 |---|---|---|
 | 1–7 ianuarie | Verific fiecare alertă A și B reală | precizia pe cel puțin 30 de alerte |
-| 8–21 ianuarie | Repar greșelile găsite; decizi regula ROI 15–25% | precizie de cel puțin 90% |
+| 8–21 ianuarie | Repar greșelile găsite; văd cum merge regula ROI 15–25% | precizie de cel puțin 90% |
 | 22–31 ianuarie | Primele propuneri de praguri din voturile tale | măcar o propunere cu dovezi |
 | Februarie | Viteza de vânzare pe produs, după 30 de zile de urmărire; cât de des a avut dreptate AI-ul | zile până la dispariție pentru 50 de produse |
 | Martie | Recalibrarea prețului de revânzare cu vânzările tale reale | diferența dintre estimat și realizat sub 10% |
@@ -280,7 +280,6 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 11. Ce așteaptă decizia ta
 
-1. **Regula de randament.** Primești și oferte cu ROI 15–25%, dacă profitul e de cel puțin 250 lei? E gata, oprită.
-2. **Serverul.** Îl iei doar dacă îl vrei și pentru alte proiecte.
-3. **ANABI pe canalul public.** Acum apare doar la tine.
-4. **PFA sau firmă.** Cumpărarea repetată ca să revinzi e activitate comercială. Întreabă un contabil înainte să crești. Sursele sunt în [docs/ARBITRAGE.md](docs/ARBITRAGE.md).
+1. **Serverul.** Îl iei doar dacă îl vrei și pentru alte proiecte.
+2. **ANABI pe canalul public.** Acum apare doar la tine.
+3. **PFA sau firmă.** Cumpărarea repetată ca să revinzi e activitate comercială. Întreabă un contabil înainte să crești. Sursele sunt în [docs/ARBITRAGE.md](docs/ARBITRAGE.md).

@@ -60,6 +60,14 @@ O mașină e sigură doar după a doua verificare, cu aceeași cutie (vezi [PRIC
 `config.yaml` → `scor.praguri`: profit net 100 lei, ROI 25%, încredere 50%, scor 55 (pe scorul nou). Se schimbă cu `/setari`.
 Un prag de scor pus de tine înainte de versiunea 2 rămâne salvat, dar nu se aplică, fiindcă era pe altă scară.
 
+**Randament flexibil** (`reguli.roi_flexibil`), pornit la 1 ianuarie 2027 cu acordul tău. Un randament de 15–25% ajunge dacă:
+
+- profitul estimat e de cel puțin 250 lei;
+- avem minimum 8 anunțuri identice;
+- încrederea în preț e de cel puțin 60%.
+
+Alerta spune „câștig mare în lei, la randament de 18%”, iar „cel mult cât merită să dai” ține cont de regulă. Nu se aplică la mașini, motociclete, magazine și licitații. Pe anunțurile din 20–31 decembrie ar fi adus cam 5 oferte în plus pe zi, cu un câștig estimat de 420 lei la jumătatea listei. Se oprește cu `/setari flexibil nu`.
+
 ## Ce învață (`radar/learning.py`)
 
 Botul **propune**, tu hotărăști cu ✅ sau ❌. Nicio regulă de bani nu se schimbă singură.
@@ -68,6 +76,6 @@ Botul **propune**, tu hotărăști cu ✅ sau ❌. Nicio regulă de bani nu se s
 |---|---|---|
 | Voturi | cel puțin 3 👎 și 60% din voturi la același fel de alertă | reducere cerută cu 5 puncte mai mare acolo |
 | Vânzările tale | cel puțin 5 vânzări notate | corectarea reducerii aplicate prețurilor cerute |
-| Respinse | cel puțin 10 pe săptămână, doar pentru ROI 15–25%, cu profit ≥250 lei și 8 anunțuri identice | regula de randament flexibil |
+| Respinse | cel puțin 10 pe săptămână, doar pentru ROI 15–25%, cu profit ≥250 lei și 8 anunțuri identice | regula de randament flexibil (aprobată; nu se mai propune) |
 
 `/propuneri` arată ce așteaptă, `/decizii` istoricul, `/decizii anuleaza N` întoarce o schimbare. O propunere refuzată nu revine 14 zile.

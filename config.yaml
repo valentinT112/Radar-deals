@@ -70,6 +70,11 @@ ai:
 # cerere: mare 🟢 (se vinde în zile) · medie 🟡 · mica 🟠 (durează)
 # Top 10 zilnic e ordonat după profit × cerere.
 # ------------------------------------------------------------
+# Regula de randament flexibil, aprobată la 1 ianuarie 2027: la un câștig de cel puțin 250 lei ajunge și un randament de 15–25%, dacă avem
+# minimum 8 anunțuri identice și încredere 60%. Cam 5 oferte în plus pe zi. Se oprește din Telegram: /setari flexibil nu
+reguli:
+  roi_flexibil: {roi: 15, profit: 250, sigure: 8, incredere: 0.6}
+
 # ---------------- Deal Score și profit (vezi docs/SCORING_ENGINE.md) ----------------
 # Praguri calibrate pe 447 de anunțuri reale (19.12.2026): cu scor 80 + încredere 70% nu trecea niciun anunț,
 # fiindcă OLX are doar prețuri cerute și ~8 comparabile potrivite pe căutare. Se schimbă și din Telegram: /setari

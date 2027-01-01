@@ -210,3 +210,21 @@ def test_quick_pass_sends_the_best_now_and_keeps_the_rest(bot, monkeypatch):
     assert scanner.quick_pass(cfg, st) == 0
     st["settings"]["pauza"] = False
     assert scanner.quick_pass({**cfg, "defaults": {**cfg["defaults"], "trecere_rapida": False}}, st) == 0
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_big_gain_at_small_return_goes_all_the_way(bot, page, on):
+    """Regula de randament flexibil, de la pagina OLX până la mesaj: câștig peste 250 lei, randament sub 25%."""
+    st, ads, sent = bot
+    cfg = {**CFG, "reguli": {"roi_flexibil": {"roi": 15, "profit": 250, "sigure": 8, "incredere": 0.6}} if on else {}}
+    rows = [{**x, "price": x["price"] * 3} for x in market()]
+    ads["ads"] = rows
+    scanner.scan_once(cfg, st)
+    page["price"] = 1980
+    ads["ads"] = rows + [cheap(price=1980)]
+    scanner.scan_once(cfg, st)
+    got = alerts(sent)
+    assert len(got) == (1 if on else 0)
+    if on:
+        t, r = got[0]["text"], scanner.DBX.c.execute("SELECT grade, roi, profit_net FROM deal_analyses WHERE alerted=1").fetchone()
+        assert "clasa <b>B</b>" in t and "câștig mare în lei, la randament de" in t and r["grade"] == "B" and 15 <= r["roi"] < 25 and r["profit_net"] >= 250

@@ -16,18 +16,18 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1291 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1297 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
-| Integrare (tot drumul, de la anunț la mesaj) | 284 |
+| Integrare (tot drumul, de la anunț la mesaj) | 286 |
 | Regresie (greșeli vechi, să nu revină) | 222 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
 | Identificare și potrivire | 317 |
 | Preț de piață | 133 |
-| Profit, capital, import | 86 |
+| Profit, capital, import | 90 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 6 |
 | Viteză | 2 |
@@ -87,7 +87,7 @@ Motorul vechi trimisese 363 din aceleași anunțuri (30 pe zi), cu ~77% bune.
 | Grup | Dispărute |
 |---|---|
 | Clasa B | 166 din 222 (75%) |
-| Randament 15–25%, câștig de cel puțin 250 lei (regulă oprită) | 30 din 44 (68%) |
+| Randament 15–25%, câștig de cel puțin 250 lei (regulă pornită la 1 ianuarie) | 30 din 44 (68%) |
 | Clasa C | 73 din 153 (48%) |
 | Anunțuri la prețul pieței, cu aceeași vechime | 69 din 222 (31%) |
 

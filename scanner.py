@@ -100,7 +100,7 @@ AD_LINK = {
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
 MAX_READ = 40                                # pagini de anunț citite înainte de trimitere, pe scanare
-RULES = "2027-01-01.11"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
+RULES = "2027-01-01.12"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
@@ -1836,7 +1836,7 @@ def learn_step(st, cfg):
     if not DBX or st.get("learn_day") == today() or st["settings"].get("pauza"):
         return None
     st["learn_day"] = today()
-    pid = learning.from_sales(DBX, st["settings"], float((cfg.get("profit") or {}).get("reducere_preturi_cerute", 0.10))) or learning.from_rejections(DBX, st["settings"])
+    pid = learning.from_sales(DBX, st["settings"], float((cfg.get("profit") or {}).get("reducere_preturi_cerute", 0.10))) or learning.from_rejections(DBX, st["settings"], on=bool((eff_cfg(cfg, st).get("reguli") or {}).get("roi_flexibil")))
     if pid:
         send_proposal(st, pid)
     return pid
@@ -1972,6 +1972,14 @@ def settings_cmd(st, cfg, args):
     ec = eff_cfg(cfg, st)
     th = rscoring.merge(ec.get("scor"))["praguri"]
     pr = ec.get("profit", {})
+    rule = (ec.get("reguli") or {}).get("roi_flexibil")
+    if args and args[0].lower() == "flexibil":
+        want = {"da": True, "pornit": True, "nu": False, "oprit": False}.get(args[1].lower() if len(args) > 1 else "")
+        if want is None:
+            return "Scrie: /setari flexibil da sau /setari flexibil nu"
+        s.setdefault("reguli", {})["roi_flexibil"] = dict(learning.FLEX) if want else False
+        return (f"✅ Randament flexibil pornit: primești și oferte cu randament de la {learning.FLEX['roi']}%, dacă profitul estimat e de cel puțin {learning.FLEX['profit']} lei. " if want else
+                f"✅ Randament flexibil oprit: toate ofertele au din nou nevoie de randament de cel puțin {th['roi_min']:g}%. ") + "Se aplică la următoarea scanare."
     if len(args) >= 2 and args[0].lower() in SETTING_KEYS:
         grp, key, mult, label = SETTING_KEYS[args[0].lower()]
         try:
@@ -1993,8 +2001,9 @@ def settings_cmd(st, cfg, args):
             + "\n".join(f"• {SETTING_KEYS[k][3]}: {v:g}" if isinstance(v, (int, float)) else f"• {SETTING_KEYS[k][3]}: {v}"
                         for k, v in cur.items())
             + f"\n• Reducere minimă față de mediană (/prag): {s.get('deal_pct', cfg['defaults'].get('deal_pct', 25))}%"
+            + ("\n• Randament flexibil: " + (f"pornit, de la {rule['roi']:g}% la un profit de cel puțin {rule['profit']:g} lei" if rule else "oprit"))
             + "\n\nSchimbi cu: /setari profit 150 · /setari roi 30 · /setari scor 75 · /setari incredere 60 · "
-              "/setari transport 80 · /setari risc 5 · /setari ora 10"
+              "/setari transport 80 · /setari risc 5 · /setari ora 10 · /setari flexibil nu"
             + (f"\n\nℹ️ Pragul tău vechi de scor ({s['praguri']['scor_min']:g}) era pe scorul vechi, așa că nu se mai aplică. Dacă vrei altul, pune-l din nou."
                if "scor_min" in s.get("praguri", {}) and s.get("scor_versiune", 1) != rscoring.merge(cfg.get("scor"))["versiune"] else ""))
 
@@ -2099,7 +2108,11 @@ def import_cmd(st, cfg, args):
                                 rscoring.merge(ec.get("scor"))["versiune"])
         st["_last_import"] = {"n": "import manual", "l": lst.id, "a": aid, "t": title[:60], "p": price, "u": lst.url,
                               "r": an.estimate.conservative, "pr": an.profit.profit_net}
-    verdict = "✅ Trece filtrele de alertă" if an.passed else "❌ Nu trece: " + ", ".join(an.score.motive_respins)
+    rule = (ec.get("reguli") or {}).get("roi_flexibil")
+    flex = bool(rule) and not an.passed and learning.flexible_roi(an, rule) and all(m.startswith(("ROI sub", "scor sub")) for m in an.score.motive_respins)
+    if flex:
+        ranalyze.relax(an, rule)
+    verdict = "✅ Trece filtrele de alertă" if an.passed else f"✅ Trece: randament de {an.profit.roi:.0f}%, dar câștig mare în lei" if flex else "❌ Nu trece: " + ", ".join(an.score.motive_respins)
     return (ranalyze.alert_text(lst, an, search_name="import manual", marketplace="import", fmt=fmt)
             + f"\n\n{verdict}\nComparabile: {search_url}")
 

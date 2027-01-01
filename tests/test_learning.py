@@ -98,7 +98,7 @@ def test_daily_step_proposes_at_most_once(bot, monkeypatch):
     st, page, sent = bot
     calls = []
     monkeypatch.setattr(learning, "from_sales", lambda *a: calls.append(1) or None)
-    monkeypatch.setattr(learning, "from_rejections", lambda *a: None)
+    monkeypatch.setattr(learning, "from_rejections", lambda *a, **k: None)
     scanner.learn_step(st, CFG)
     scanner.learn_step(st, CFG)
     assert calls == [1]
@@ -166,3 +166,62 @@ def test_new_columns_do_not_break_the_previous_version(tmp_path):
     d.add_cost(pid, 10)
     d.add_sale(pid, 200, fees=20)
     assert d.stats()["profit_realizat"] == 50 + 70
+
+
+# ---------- randament flexibil, aprobat la 1 ianuarie 2027 ----------
+def real_config():
+    from pathlib import Path
+
+    import yaml
+    return yaml.safe_load((Path(scanner.__file__).parent / "config.yaml").read_text(encoding="utf-8"))
+
+
+def judged(cfg, st, price, n=12):
+    """Clasa și nivelul unui telefon, cu setările adevărate ale botului."""
+    from radar.models import normalize
+    from tests.test_price_intel import study
+    ad = {"url": "https://www.olx.ro/d/oferta/tinta-IDtt1.html", "title": "iPhone 17 Pro 256GB", "price": price, "location": "", "state": "folosit", "read": True}
+    an, ec = study(ad["title"], price, [(ad["title"], 4900 + 10 * i) for i in range(n)]), scanner.eff_cfg(cfg, st)
+    d = scanner.grade_deal(an, normalize(ad, "t"), ad, ec)
+    return d, scanner.tier_of(an, ec), an
+
+
+def test_flexible_return_is_on_and_stays_within_its_limits(bot):
+    st, page, sent = bot
+    cfg = real_config()
+    assert scanner.eff_cfg(cfg, st)["reguli"]["roi_flexibil"] == learning.FLEX                 # exact ce a fost aprobat
+    d, tier, an = judged(cfg, st, 3400)
+    assert 15 <= an.profit.roi < 25 and an.profit.profit_net >= 250 and d.grade == "B" and tier == "" and any("câștig mare în lei, la randament de" in w for w in d.why)
+    assert an.prices["cumparare"] >= 3400                                                      # „max. de plătit” ține cont de regulă
+    d, tier, an = judged(cfg, st, 3750)
+    assert an.profit.roi < 15 and d.grade == "REJECT" and tier is None                         # sub 15% nu pleacă nici acum
+    assert judged(cfg, st, 3400, n=6)[0].grade == "REJECT"                                     # cu mai puțin de 8 anunțuri la fel, nici atât
+
+
+def test_flexible_return_is_stopped_with_one_command(bot):
+    st, page, sent = bot
+    cfg, cmd = real_config(), lambda t: scanner.handle_command(st, real_config(), t)
+    assert "Randament flexibil: pornit, de la 15% la un profit de cel puțin 250 lei" in cmd("/setari")
+    assert "oprit" in cmd("/setari flexibil nu") and "Randament flexibil: oprit" in cmd("/setari")
+    d, tier, _ = judged(cfg, st, 3400)
+    assert d.grade == "REJECT" and tier is None
+    assert "pornit" in cmd("/setari flexibil da") and judged(cfg, st, 3400)[0].grade == "B"
+    assert "Scrie: /setari flexibil da" in cmd("/setari flexibil") and "Scrie: /setari flexibil da" in cmd("/setari flexibil poate")
+
+
+def test_a_rule_already_decided_is_not_proposed_again(bot):
+    st, page, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    for i in range(12):
+        db.c.execute("""INSERT INTO deal_analyses(listing_id, ts, price, n_comparables, confidence, profit_net, roi, passed, reasons, grade) VALUES(?,?,?,?,?,?,?,0,'["ROI sub 25%"]','REJECT')""", (f"o:{i}", now - 3600, 3000, 12, 0.8, 500, 18))
+    assert learning.from_rejections(db, {}, on=True) is None and learning.from_rejections(db, {"reguli": {"roi_flexibil": False}}) is None
+    assert learning.from_rejections(db, {})                                                    # fără nicio hotărâre, propunerea pleacă
+
+
+def test_manual_check_follows_the_same_rule(bot, monkeypatch):
+    st, page, sent = bot
+    comps = [{"url": f"https://www.olx.ro/d/oferta/c-ID{i}.html", "title": "iPhone 17 Pro 256GB", "price": 4900 + 10 * i, "location": "", "state": "folosit"} for i in range(12)]
+    monkeypatch.setattr(scanner, "olx_comparables", lambda cfg, q, *a, **k: (comps, "https://www.olx.ro/q"))
+    assert "✅ Trece: randament de" in scanner.handle_command(st, real_config(), "/import 3400 iPhone 17 Pro 256GB")
+    scanner.handle_command(st, real_config(), "/setari flexibil nu")
+    assert "❌ Nu trece: ROI sub" in scanner.handle_command(st, real_config(), "/import 3400 iPhone 17 Pro 256GB")
