@@ -16,20 +16,20 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1288 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1291 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
-| Integrare (tot drumul, de la anunț la mesaj) | 282 |
+| Integrare (tot drumul, de la anunț la mesaj) | 284 |
 | Regresie (greșeli vechi, să nu revină) | 222 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
 | Identificare și potrivire | 317 |
 | Preț de piață | 133 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
-| Securitate | 5 |
+| Securitate | 6 |
 | Viteză | 2 |
 | Recuperare după erori | 20 |
 

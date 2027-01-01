@@ -100,7 +100,7 @@ AD_LINK = {
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
 MAX_READ = 40                                # pagini de anunț citite înainte de trimitere, pe scanare
-RULES = "2027-01-01.10"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
+RULES = "2027-01-01.11"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
@@ -2898,6 +2898,11 @@ def wide_cars(cfg, st):
     ads = new_pages(st, "Mașini OLX", olx_category(wide.CARS_OLX, 6000), cfg, n)
     ads += new_pages(st, "Mașini Autovit", lambda p: "https://www.autovit.ro/autoturisme?search%5Border%5D=created_at_first%3Adesc" + (f"&page={p}" if p > 1 else ""), cfg, n)
     ads = [a for a in ads if not is_junk(a, CAR_JUNK, cfg["defaults"], False)]
+    for site in ("olx.ro", "autovit.ro"):
+        mine = [a for a in ads if site in a["url"]]
+        if len(mine) >= 20 and not any(a.get("mk") for a in mine) and st.get("no_model_day") != today():      # pagina se citește, dar marca și modelul nu: fără asta nicio mașină nu se judecă
+            st["no_model_day"] = today()
+            send(st, f"⚠️ Mașinile de pe {site} vin fără marcă și model, deci nu le pot compara. Probabil s-a schimbat pagina; până la reparare nu primești mașini de acolo.")
     new = wide.save(DBX, ads)
     budget = {"left": int(cfg["defaults"].get("piata_masini_pe_scanare", 30))}
     todo, names = wide.cheap_first(DBX, wide.waiting(DBX)), wide.models(DBX)
@@ -3521,13 +3526,15 @@ def item_text(lst, an, name, *, tier="", note="", shop="", price_drop=None) -> s
     return head + (note + "\n\n" if note else "") + text
 
 
-def again(hours=48) -> int:
-    """Când se schimbă regulile, anunțurile din ultimele două zile care nu au fost trimise se judecă din nou, din memorie, fără cereri în plus.
+def again(st, hours=48) -> int:
+    """Când se schimbă regulile, anunțurile din ultimele două zile care nu au fost trimise se judecă din nou, din memorie, iar primele pagini de mașini și motociclete se recitesc.
     Altfel o ofertă pe care regulile vechi nu o vedeau ar fi rămas pierdută. Întoarce câte se reiau."""
     if not DBX or DBX.keep_get("reguli", 10 ** 9) == RULES:
         return 0
     cut = int(time.time()) - hours * 3600
     n = sum(DBX.c.execute(f"UPDATE {t} SET ev=0 WHERE ev=1 AND first>=?", (cut,)).rowcount for t in ("cars", "motos")) + DBX.c.execute("DELETE FROM looks").rowcount
+    for k in [k for k in st.get("wide_seen") or {} if k.startswith(("Mașini", "Moto "))]:
+        del st["wide_seen"][k]
     DBX.keep_put("reguli", RULES)
     if n:
         log(f"Reguli noi: {n} anunțuri din ultimele {hours} de ore se judecă din nou.")
@@ -3786,7 +3793,7 @@ def scan_once(cfg, st):
     dedicated = {"left": int(defaults.get("cautari_dedicate_pe_scanare", 30))}
     run = {"listings": 0, "new_listings": 0, "price_drops": 0, "analyses": 0, "errors": 0}
     rid = DBX.run_start() if DBX else None
-    again()
+    again(st)
     ctx = {"per": {}, "sent": 0, "near": {}, "dropped": Counter(), "keys": set()}
     for search in plan_searches(cfg, st):
         pulse(st)

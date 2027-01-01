@@ -144,3 +144,29 @@ def test_limita_pe_scanare(web, monkeypatch):
     scanner.scan_once(N, st)
     scanner.scan_once(N, st)
     assert st["near"]["n"] == 2
+
+
+def test_masina_olx_are_marca_din_categorie(monkeypatch, tmp_path):
+    """Drumul adevărat, de la pagina OLX la tabelul de mașini: marca vine doar din numărul categoriei."""
+    import json
+    ad = {"url": "https://www.olx.ro/d/oferta/skoda-octavia-IDzz1.html", "title": "Skoda Octavia 2.0 TDI", "category": {"id": 203}, "description": "Mașina merge perfect.", "itemCondition": "used", "price": {"regularPrice": {"value": 8000, "currencyCode": "EUR"}},
+          "params": [{"key": k, "value": v, "normalizedValue": v} for k, v in {"petrol": "diesel", "rulaj_pana": "190000", "engine_power": "150", "enginesize": "1968", "year": "2017", "model": "octavia", "gearbox": "automatic"}.items()]}
+    state = json.dumps(json.dumps({"listing": {"listing": {"ads": [ad]}}}))
+    a = {"url": ad["url"], "title": ad["title"], "price": 42800, "location": "Pitesti", "promoted": False}
+    scanner.add_state([a], f"<script>window.__PRERENDERED_STATE__ = {state};</script>")
+    assert a["mk"] == "skoda/octavia" and a["hp"] == 150
+    from radar import wide
+    from radar.db import DB
+    db = DB(tmp_path / "m.db")
+    assert wide.save(db, [a]) == 1 and db.c.execute("SELECT mk FROM cars").fetchone()[0] == "skoda/octavia"
+
+
+def test_avertizare_cand_masinile_vin_fara_model(web, monkeypatch):  # noqa: F811
+    st, pages, _, _ = web
+    said = []
+    monkeypatch.setattr(scanner, "send", lambda st_, text, **k: said.append(text))
+    pages["olx.ro"] = [{**car(f"f{i}", 30000 + i), "mk": ""} for i in range(25)]
+    scanner.wide_cars(C, st)
+    st["wide_seen"] = {}
+    scanner.wide_cars(C, st)
+    assert len(said) == 1 and "olx.ro" in said[0] and "marcă și model" in said[0]

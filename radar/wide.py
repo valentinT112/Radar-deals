@@ -123,9 +123,9 @@ def cheap_first(db, ads) -> list:
     return sorted(ads, key=lambda a: a["price"] / med.get((a["year"], a["hp"] // 30), a["price"] / 0.9))
 
 
-MAKES = {w: mk for mk, v in {"volkswagen": "volkswagen vw wv wolkswagen volswagen", "mercedes-benz": "mercedes", "hyundai": "hyundai hyunday", "land-rover": "rover", "alfa-romeo": "alfa",
+SAID_MAKES = {w: mk for mk, v in {"volkswagen": "volkswagen vw wv wolkswagen volswagen", "mercedes-benz": "mercedes", "hyundai": "hyundai hyunday", "land-rover": "rover", "alfa-romeo": "alfa",
                              **{x: x for x in "bmw audi renault dacia skoda ford peugeot volvo toyota nissan opel kia mazda porsche seat citroen mitsubishi tesla jeep jaguar suzuki lexus fiat honda cupra subaru chevrolet infiniti".split()}}.items() for w in v.split()}
-MAKE = re.compile(r"\b(" + "|".join(MAKES) + r")\b")
+MAKE = re.compile(r"\b(" + "|".join(SAID_MAKES) + r")\b")
 
 
 def models(db) -> dict:
@@ -140,8 +140,8 @@ def models(db) -> dict:
 def misfiled(names: dict, mk: str, title: str) -> str:
     """Ce mașină spune titlul, când vânzătorul a ales alta din listă („VW Arteon” trecut la Audi A6): prețul s-ar compara cu altceva. "" când se potrivesc."""
     t, (make, _, model) = norm_text(title), mk.partition("/")
-    said = {MAKES[x] for x in MAKE.findall(t)}
-    if said and make in MAKES.values() and make not in said:
+    said = {SAID_MAKES[x] for x in MAKE.findall(t)}
+    if said and make in SAID_MAKES.values() and make not in said:
         return " ".join(sorted(said))
     own = norm_text(model.replace("-", " ").lstrip("~"))
     if make in ("bmw", "mercedes-benz") or not own or all(re.search(rf"\b{re.escape(w)}", t) for w in own.split()):     # „320d” și „C220” nu spun „Seria 3” sau „Clasa C”

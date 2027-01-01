@@ -174,12 +174,13 @@ def test_new_rules_judge_recent_ads_again_once(monkeypatch, tmp_path):
         for url, first in (("nou", now - 3600), ("vechi", now - 5 * 86400)):
             db.c.execute(f"INSERT INTO {t}(url, first, ts, ev{', mk' if 'mk' in cols else ''}) VALUES(?,?,?,1{', ?' if 'mk' in cols else ''})", (url, first, first, *(["x/y"] if "mk" in cols else [])))
     db.looked(["p1", "p2"])
-    assert scanner.again() == 4                                          # două vehicule și două produse
+    st = {"wide_seen": {"Mașini OLX": ["a"], "Moto ATV": ["b"], "Categorie Telefoane": ["c"]}}
+    assert scanner.again(st) == 4 and list(st["wide_seen"]) == ["Categorie Telefoane"]                                          # două vehicule și două produse
     assert [r[0] for r in db.c.execute("SELECT url FROM cars WHERE ev=0")] == ["nou"] and not db.looked_recently("p1")
     db.c.execute("UPDATE cars SET ev=1")
-    assert scanner.again() == 0 and not db.c.execute("SELECT 1 FROM cars WHERE ev=0").fetchone()
+    assert scanner.again({}) == 0 and not db.c.execute("SELECT 1 FROM cars WHERE ev=0").fetchone()
     monkeypatch.setattr(scanner, "RULES", "alta")
-    assert scanner.again() == 1                                          # mașina judecată între timp; motocicleta era deja la rând
+    assert scanner.again({}) == 1                                          # mașina judecată între timp; motocicleta era deja la rând
 
 
 @pytest.mark.parametrize("text, part", [

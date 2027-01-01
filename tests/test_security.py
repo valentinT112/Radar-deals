@@ -65,3 +65,20 @@ def test_dashboard_escapes_what_sellers_write(tmp_path):
     from radar.db import DB
     html = dashboard.render(DB(tmp_path / "s.db"), {}, st={"settings": {}, "jurnal": [{"ce": "</script><img src=x onerror=alert(1)>", "cumparat": 100, "t_cumparat": 1}]}, cfg=CFG)
     assert "<img src=x" not in html and "Content-Security-Policy" in html
+
+
+def test_no_constant_is_silently_replaced():
+    """Un nume scris a doua oară în același fișier îl înlocuiește pe primul fără nicio eroare. La pasul 10 a oprit așa, 15 minute, mașinile de pe OLX."""
+    import ast
+    from pathlib import Path
+    root, bad = Path(__file__).resolve().parents[1], []
+    for f in [root / "scanner.py", *sorted((root / "radar").glob("*.py"))]:
+        seen = {}
+        for n in ast.parse(f.read_text(encoding="utf-8")).body:
+            names = [t.id for t in n.targets if isinstance(t, ast.Name)] if isinstance(n, ast.Assign) else [n.name] if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else []
+            for name in names:
+                own = {x.id for x in ast.walk(n.value) if isinstance(x, ast.Name)} if isinstance(n, ast.Assign) else set()
+                if name in seen and name not in own:                       # „X = {… din X}” e o prelucrare, nu o înlocuire
+                    bad.append(f"{f.name}:{n.lineno} {name}")
+                seen[name] = n.lineno
+    assert not bad, bad

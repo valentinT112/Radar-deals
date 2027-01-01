@@ -214,19 +214,19 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1288` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1291` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
-| Integrare | 282 |
+| Integrare | 284 |
 | Regresie | 222 |
 | Contractul surselor | 125 |
 | Identificare și potrivire | 317 |
 | Preț de piață | 133 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
-| Securitate | 5 |
+| Securitate | 6 |
 | Viteză | 2 |
 | Recuperare după erori | 20 |
 
