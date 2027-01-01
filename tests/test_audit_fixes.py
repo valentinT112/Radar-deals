@@ -161,3 +161,19 @@ def test_no_call_to_a_module_function_that_does_not_exist():
         bad += [f"{f.name}:{n.lineno} {n.value.id}.{n.attr}" for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
                 and n.value.id in mods and n.value.id not in other and not hasattr(mods[n.value.id], n.attr)]
     assert not bad, bad
+
+
+def test_long_replies_are_split_not_cut():
+    """/laborator și /oportunitati treceau de 4.000 de semne, iar sfârșitul se pierdea fără niciun semn."""
+    text = "\n\n".join(f"{i}. " + "rând " * 60 for i in range(30))
+    parts = scanner.pieces(text)
+    assert len(parts) > 1 and all(len(p) <= 3900 for p in parts) and "".join("".join(p.split()) for p in parts) == "".join(text.split())
+    assert all(p[0].isdigit() for p in parts) and scanner.pieces("scurt") == ["scurt"] and scanner.pieces("") == [] and len(scanner.pieces("x" * 9000)) == 3
+
+
+def test_a_long_plain_message_keeps_its_buttons_on_the_last_piece(monkeypatch):
+    sent = []
+    monkeypatch.setattr(scanner, "TOKEN", "x")
+    monkeypatch.setattr(scanner, "_send_topic", lambda st, topic, data, friend=None: sent.append(data) or {"ok": True, "result": {"message_id": 1}})
+    scanner.send({"owner": "1"}, "a " * 3000, {"inline_keyboard": [[{"text": "ok", "callback_data": "noop"}]]})
+    assert len(sent) == 2 and "reply_markup" not in sent[0] and "reply_markup" in sent[1]

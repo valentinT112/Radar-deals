@@ -120,3 +120,13 @@ def test_lab_never_touches_alerts():
     import pathlib
     src = pathlib.Path(lab.__file__).read_text(encoding="utf-8")
     assert not any(w in src for w in ("send(", "telegram", "settings", "deal_analyses", "mark_alerted"))
+
+
+def test_few_results_are_listed_without_any_numbers(db):
+    """3 din 3 pe plus nu înseamnă nimic: până la 30 de rezultate nu se vede niciun câștig."""
+    for i in range(3):
+        db.c.execute("INSERT INTO paper VALUES('roi',?,?,'istoric','fp','folosit','telefoane',500,900,300,5,900,1379,1)", (f"a{i}", T - 9))
+    db.c.execute("INSERT INTO paper VALUES('acum','z',?,'hartie','fp','folosit','telefoane',500,900,300,5,NULL,NULL,0)", (T - 1,))
+    t = lab.text(db, FMT, T * DAY + 9 * 3600)
+    assert "Randament mare: 3 cumpărate, 3 cu rezultat" in t and "Regulile de azi: 1 cumpărat, 0 cu rezultat" in t and "Prea devreme" in t
+    assert "1379" not in t and "1.379" not in t and "% pe plus" not in t and "de la pornirea laboratorului" in t

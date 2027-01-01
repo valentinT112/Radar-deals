@@ -498,11 +498,25 @@ def topic_id(st, key, friend=None):
     return ids[key]
 
 
+def pieces(text, n=3900) -> list:
+    """Un mesaj prea lung pentru Telegram (4.096 de semne), împărțit între paragrafe, apoi între rânduri. Înainte se tăia și nu se vedea."""
+    out = []
+    while len(text) > n:
+        cut = next((i for i in (text.rfind("\n\n", 0, n), text.rfind("\n", 0, n)) if i > n // 3), n)
+        out.append(text[:cut].rstrip())
+        text = text[cut:].lstrip("\n")
+    return out + [text] if text else out
+
+
 def send(st, text, buttons=None, html=False, topic="rezumat", preview=""):
     chat = os.environ.get("TELEGRAM_CHAT_ID") or st.get("owner")
     if not TOKEN or not chat:
         log("(Telegram nesetat) " + text.replace("\n", " | "))
         return
+    if not html and len(text) > 4000:
+        *first, text = pieces(text)
+        for part in first:
+            send(st, part, topic=topic)
     data = {"chat_id": chat, "text": text[:4000], "disable_web_page_preview": False}
     if html:        # nu tăiem textul: s-ar putea rupe un tag, iar Telegram ar refuza mesajul
         data.update(text=text, parse_mode="HTML", disable_web_page_preview=True)
@@ -1743,8 +1757,8 @@ def friend_message(st, cfg, owner, chat, msg):
             reply = f"Scrie și produsul, de exemplu: {cmd} iphone 13 128gb"
     else:
         reply = friends.ONLY_OWNER
-    if reply:
-        tg("sendMessage", chat_id=chat, text=reply[:4000])
+    for part in pieces(reply or ""):
+        tg("sendMessage", chat_id=chat, text=part)
 
 
 def invite_text(st):
@@ -2686,8 +2700,9 @@ def _process_updates(st, cfg):
             st.pop("_last_import", None)
             reply = handle_command(st, cfg, text)
             imp = st.pop("_last_import", None)
-            if reply:       # unele comenzi își trimit singure mesajul
-                tg("sendMessage", chat_id=owner, text=reply[:4000], **({"reply_markup": deal_buttons(st, imp)} if imp else {}))
+            parts = pieces(reply or "")                          # unele comenzi își trimit singure mesajul
+            for i, part in enumerate(parts, 1):
+                tg("sendMessage", chat_id=owner, text=part, **({"reply_markup": deal_buttons(st, imp)} if imp and i == len(parts) else {}))
     if st.get("channel") and not st.get("welcome_posted"):
         if post_channel(st, WELCOME, kind="welcome"):
             st["welcome_posted"] = True
@@ -2841,6 +2856,25 @@ def stock_risks(st, drop=0.10) -> int:
     return n
 
 
+def price_fell(url, price) -> bool:
+    """Un preț mai mic, văzut la o recitire: intră în istoric, iar anunțul se judecă din nou. O scădere nu urcă anunțul în listă, deci altfel nu s-ar vedea."""
+    if not DBX or not price:
+        return False
+    hit = sum(DBX.c.execute(f"UPDATE {t} SET price=? WHERE url=? AND price*0.98>=?", (round(price), url, price)).rowcount for t in ("cars", "motos"))
+    x = DBX.c.execute("SELECT id, title, last_price, location, condition, facts, search FROM listings WHERE url=? ORDER BY last_seen DESC LIMIT 1", (url,)).fetchone()
+    if x and price <= 0.98 * x["last_price"] and (lst := normalize({"url": url, "title": x["title"], "price": round(price), "location": x["location"], "state": x["condition"], "facts": x["facts"]}, x["search"])):
+        DBX.upsert_listing(lst)
+        DBX.c.execute("DELETE FROM looks WHERE id=?", (x["id"],))
+        hit += 1
+    return hit > 0
+
+
+def page_price(url, html):
+    """Prețul în lei de pe pagina unui anunț OLX sau Autovit; None când nu se citește."""
+    d = (carcheck.parse_autovit if site_of(url) == "autovit.ro" else adcheck.parse_detail)(html) or {}
+    return d.get("price") and (d["price"] * DBX_EUR["v"] if d.get("cur") == "EUR" else d["price"])
+
+
 def listing_state(url):
     """1 = activ, 0 = scos, None = nu știm. „Scos” doar pe dovadă clară (404/410 sau redirecționare de la anunț)."""
     if not allowed_by_robots(url):
@@ -2857,7 +2891,11 @@ def listing_state(url):
     if site and not AD_LINK[site].search(r.url):
         return 0
     # OLX pune oferta în JSON-LD; Autovit ține anunțul în __NEXT_DATA__. Până la 3.0, orice mașină activă de pe Autovit ieșea „nu știm”
-    return 1 if re.search(r'"@type"\s*:\s*"(?:Offer|AggregateOffer)"', r.text) or site == "autovit.ro" and carcheck.parse_autovit(r.text) else None
+    if not (re.search(r'"@type"\s*:\s*"(?:Offer|AggregateOffer)"', r.text) or site == "autovit.ro" and carcheck.parse_autovit(r.text)):
+        return None
+    if site:
+        safe("Preț recitit", lambda: price_fell(url, page_price(url, r.text)))
+    return 1
 
 
 def check_alerted(st, limit=6):
@@ -3120,6 +3158,13 @@ def segment(cfg, mk, year, fuel_, hp, budget):
     return True
 
 
+def turn(st, key) -> int:
+    """A câta felie din memorie vine la rând: la 24 de felii, fiecare vehicul se judecă din nou cam o dată la opt ore."""
+    box = st.setdefault("felii", {})
+    box[key] = (box.get(key, -1) + 1) % wide.PARTS
+    return box[key]
+
+
 def wide_cars(cfg, st):
     """Mașinile noi de orice marcă, de pe OLX și Autovit, fiecare judecată față de aceeași mașină. Întoarce alerte pentru coadă."""
     if not DBX or not cfg["defaults"].get("cautare_larga"):
@@ -3164,8 +3209,25 @@ def wide_cars(cfg, st):
             (near if q[3]["v"] == "aproape" else out).append(q)
     wide.done(DBX, judged_)
     near_add(st, near)
-    log(f"Mașini, toate mărcile: {len(ads)} anunțuri noi ({new} cu date complete), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu prețuri aduse și de la alți ani), {asked} căutări de piață, {len(out)} candidate, {len(near)} sub piață cu marjă mică.")
+    late = late_vehicles(cfg, [a for a in wide.second(DBX, "cars", turn(st, "cars")) if not wide.misfiled(names, a["mk"], a["title"])], lambda a: vehicle.market(a, around(a)), judge_car, "Mașină văzută")
+    out += late
+    log(f"Mașini, toate mărcile: {len(ads)} anunțuri noi ({new} cu date complete), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu prețuri aduse și de la alți ani), {asked} căutări de piață, {len(out)} candidate ({len(late)} la a doua privire), {len(near)} sub piață cu marjă mică.")
     return out
+
+
+def late_vehicles(cfg, rows, market, judge, what) -> list:
+    """A doua privire la vehicule. Fiecare se judeca o singură dată, la prima vedere, când în memorie erau poate patru la fel; acum sunt zece.
+    Măsurat pe 1 ianuarie 2027: 51 treceau pragurile fără să fi fost vreodată candidate, iar 27 au rămas bune și după citirea anunțului."""
+    out = []
+    for ad in rows:
+        comps = market(ad)
+        if len(comps) < 6 or ad["price"] > 0.81 * robust_median([c["price"] for c in comps]):
+            continue
+        if (q := judge(cfg, ad, comps)) and q[3]["v"] != "aproape":
+            days = max(1, round((time.time() - ad["first"]) / 86400))
+            q[3]["note"] = f"🔁 {what} prima dată acum {days} zile, când aveam prea puține la fel ca să compar. E încă la vânzare: întreabă de ce."
+            out.append(q)
+    return sorted(out, key=lambda q: -q[0])[:8]                # cele mai bune; restul se întorc la rând peste opt ore
 
 
 def near_left(cfg, st, bike) -> int:
@@ -3333,10 +3395,10 @@ def car_second_look(cfg, meta, text, extra, page):
     return False, "după verificare: " + why_not, text, meta
 
 
-def judge_moto(cfg, ad, comps, **kw):
+def judge_moto(cfg, ad, comps, small=True, **kw):
     """Sigură doar dacă știm kilometrii și avem destule de aceeași vârstă sau mai vechi; cu mai noi doar, poate s-a schimbat modelul între timp."""
     known = bool(ad.get("km")) and sum(int(c["year"]) <= vehicle.num(ad["year"]) for c in comps) >= 3
-    return judge_car(cfg, ad, comps, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=known, near=cfg["defaults"].get("masini_sub_piata"), **kw)
+    return judge_car(cfg, ad, comps, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=known, near=cfg["defaults"].get("masini_sub_piata") if small else None, **kw)
 
 
 def moto_second_look(cfg, meta, text, extra, page):
@@ -3542,7 +3604,9 @@ def wide_motos(cfg, st):
             (near if q[3]["v"] == "aproape" else out).append(q)
     near_add(st, near)
     moto.done(DBX, judged_)
-    log(f"Moto și ATV: {len(ads)} anunțuri noi ({new} cu date complete, {len(broken)} defecte), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu prețuri aduse și de la alți ani), {len(out)} candidate, {len(near)} sub piață cu marjă mică.")
+    late = late_vehicles(cfg, wide.second(DBX, "motos", turn(st, "motos")), lambda a: moto.market(a, around(a)), lambda c, a, cs: judge_moto(c, a, cs, small=False), "Vehicul văzut")
+    out += late
+    log(f"Moto și ATV: {len(ads)} anunțuri noi ({new} cu date complete, {len(broken)} defecte), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu prețuri aduse și de la alți ani), {len(out)} candidate ({len(late)} la a doua privire), {len(near)} sub piață cu marjă mică.")
     return out
 
 
@@ -3801,14 +3865,10 @@ def follow_step(cfg, st, n=5) -> int:
         except requests.RequestException:
             continue
         gone = r.status_code in (404, 410) or r.status_code == 200 and not AD_LINK["olx.ro"].search(r.url)
-        d = adcheck.parse_detail(r.text) if r.status_code == 200 and not gone else {}
-        price = d.get("price") and (d["price"] * DBX_EUR["v"] if d["cur"] == "EUR" else d["price"])
+        price = page_price(x["url"], r.text) if r.status_code == 200 and not gone else None
         if gone or price:
             DBX.c.execute("INSERT OR REPLACE INTO follow VALUES(?,?,?)", (x["id"], int(time.time()), int(gone)))
-        if price and price <= 0.98 * x["price"] and (lst := normalize({"url": x["url"], "title": x["title"], "price": round(price), "location": x["location"], "state": x["state"], "facts": x["facts"]}, x["search"])):
-            DBX.upsert_listing(lst)
-            DBX.c.execute("DELETE FROM looks WHERE id=?", (x["id"],))
-            fell += 1
+        fell += price_fell(x["url"], price)
     if rows:
         log(f"Aproape de prag: {len(rows)} anunțuri recitite, {fell} cu preț scăzut.")
     return fell
@@ -3967,6 +4027,8 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
         if not ok:
             ctx["dropped"][extra] += 1
             continue
+        if meta.get("note") and meta["note"] not in text:       # calculul s-a refăcut după citire; de unde vine oferta rămâne scris
+            text = meta["note"] + "\n\n" + text
         if extra:
             text = text + "\n" + extra if extra.startswith("ℹ️") else extra + "\n\n" + text
             if not rep and REPAIR.search(extra) and not extra.startswith("ℹ️"):

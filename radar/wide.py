@@ -113,6 +113,18 @@ def waiting(db, hours=168, now=None, limit=12000) -> list:
     return _rows(db.c.execute("SELECT * FROM cars WHERE ev=0 AND first>=? ORDER BY first DESC LIMIT ?", (int(now or time.time()) - hours * 3600, limit)))
 
 
+PARTS = 24
+
+
+def second(db, table: str, part: int, parts=None, days=30, now=None) -> list:
+    """O felie din vehiculele deja judecate (sau care au așteptat degeaba o săptămână), ca să le comparăm cu ce s-a strâns între timp.
+    Cine a mai fost candidat nu se întoarce decât cu un preț mai mic."""
+    now = int(now or time.time())
+    cur = db.c.execute(f"""SELECT v.* FROM {table} v WHERE v.rowid % ? = ? AND v.first>=? AND (v.ev=1 OR v.first<?)
+        AND NOT EXISTS (SELECT 1 FROM listings l JOIN deal_analyses a ON a.listing_id=l.id WHERE l.url=v.url AND a.price<=v.price*1.03)""", (parts or PARTS, part, now - days * 86400, now - 168 * 3600))
+    return _rows(cur) if table == "cars" else [dict(r) for r in cur]
+
+
 def cheap_first(db, ads) -> list:
     """Cele care par ieftine față de mașini de același an și putere, de orice marcă: pentru ele merită o căutare în plus."""
     import statistics

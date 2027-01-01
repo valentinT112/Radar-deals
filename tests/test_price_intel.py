@@ -147,8 +147,10 @@ def test_lowest_and_mean_price_ignore_the_absurd_ones():
 def test_price_trend_needs_a_week_of_data(db):
     now, d = time.time(), catalog.day()
     for k, med in enumerate((2000, 2000, 1950, 1900, 1800, 1700)):
-        db.c.execute("INSERT INTO product_prices VALUES('apple 14 128gb',?,'folosit',5,1,?,1)", (d - 10 + 2 * k, med))
+        db.c.execute("INSERT INTO product_prices VALUES('apple 14 128gb',?,'folosit',12,1,?,1)", (d - 10 + 2 * k, med))
+        db.c.execute("INSERT INTO product_prices VALUES('apple 14 256gb',?,'folosit',5,1,?,1)", (d - 10 + 2 * k, med))
     assert catalog.trend(db, "apple 14 128gb", now=now) == -12.5          # de la 2000 la 1750
+    assert catalog.trend(db, "apple 14 256gb", now=now) == 0               # pe date reale, cu 5–7 anunțuri „scădeau” cu 36% în 8 zile produse care nu se mișcaseră
     assert catalog.trend(db, "altceva", now=now) is None and catalog.trend(db, "", now=now) is None
 
 

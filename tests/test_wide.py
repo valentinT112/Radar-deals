@@ -170,3 +170,63 @@ def test_avertizare_cand_masinile_vin_fara_model(web, monkeypatch):  # noqa: F81
     st["wide_seen"] = {}
     scanner.wide_cars(C, st)
     assert len(said) == 1 and "olx.ro" in said[0] and "marcă și model" in said[0]
+
+
+# ---------- a doua privire (Radar 3.0) ----------
+def test_a_car_judged_too_early_gets_a_second_look(web, monkeypatch):
+    """La prima vedere erau patru mașini la fel, nu destule ca să fie ofertă; după o zi sunt nouă. Înainte, nu se mai întorcea nimeni la ea."""
+    monkeypatch.setattr(w, "PARTS", 1)
+    st, pages, _, _ = web
+    db, now = scanner.DBX, int(scanner.time.time())
+    w.save(db, [car("bun", 24000), car("scump", 37000), car("vechi", 23000)], now=now - 8 * 86400)
+    w.done(db, [car("bun", 1)["url"], car("scump", 1)["url"], car("vechi", 1)["url"]])
+    db.c.execute("UPDATE cars SET first=? WHERE url=?", (now - 40 * 86400, car("vechi", 1)["url"]))        # pus acum 40 de zile: nu-l mai reluăm
+    assert scanner.wide_cars(C, st) == []                                                               # tot fără comparabile
+    w.save(db, [car(f"c{i}", 38000 + i * 300, site="av") for i in range(9)])
+    q = scanner.wide_cars(C, st)
+    assert [x[3]["u"] for x in q] == [car("bun", 1)["url"]] and "prima dată acum 8 zile" in q[0][3]["note"] and "întreabă de ce" in q[0][3]["note"]
+    assert scanner.wide_cars(C, st) == []                                                               # a fost candidată: nu se repetă la același preț
+    db.c.execute("UPDATE cars SET price=21000 WHERE url=?", (car("bun", 1)["url"],))
+    assert [x[3]["p"] for x in scanner.wide_cars(C, st)] == [21000]                                     # cu un preț mai mic, da
+
+
+def test_second_look_goes_round_in_slices(web):
+    st = {}
+    assert [scanner.turn(st, "cars") for _ in range(w.PARTS + 1)] == [*range(w.PARTS), 0] and scanner.turn(st, "motos") == 0
+    db = scanner.DBX
+    w.save(db, [car(i, 30000 + i) for i in range(60)])
+    w.done(db, [car(i, 1)["url"] for i in range(60)])
+    got = [r["url"] for p in range(w.PARTS) for r in w.second(db, "cars", p)]
+    assert len(got) == len(set(got)) == 60
+
+
+def test_the_note_survives_the_recalculation_and_shows_in_the_card(web, monkeypatch):
+    st, pages, _, sent = web
+    monkeypatch.setattr(scanner, "check_before_send", lambda m: (True, ""))
+    monkeypatch.setattr(scanner, "final_deal", lambda st, cfg, meta, text, extra: (True, extra, "🟢 Bună · clasa B · scor 80/100\nMazda 6 2.2\n🏪 OLX\n💰 Preț: 24.000 lei", {**meta, "g": "B"}))
+    got = []
+    monkeypatch.setattr(scanner, "send_deal", lambda st, text, meta: got.append(text))
+    meta = {"n": "Mașini Mazda 6", "l": "x1", "t": "Mazda 6", "p": 24000, "u": car("bun", 1)["url"], "v": "", "g": "B", "a": None, "pr": 3000, "note": "🔁 Mașină văzută prima dată acum 8 zile"}
+    scanner.dispatch(st, C, [(900, meta["n"], "text vechi", meta)], {"per": {}, "sent": 0, "near": {}, "dropped": scanner.Counter(), "keys": set()}, final=True)
+    assert len(got) == 1 and got[0].startswith("🔁 Mașină văzută prima dată acum 8 zile\n\n🟢 Bună")
+    from radar import topics
+    assert "🔁 Mașină văzută" in topics.card(got[0], meta).split("<blockquote")[0]
+
+
+def test_any_reread_page_brings_back_the_lower_price(web, monkeypatch):
+    """Citim pagini și ca să vedem dacă anunțul mai există: dacă prețul a scăzut, aflăm pe gratis."""
+    import json
+    from types import SimpleNamespace as N
+    from radar.models import normalize
+    db, u = scanner.DBX, car("bun", 1)["url"]
+    w.save(db, [car("bun", 30000)])
+    lst = normalize({"url": u, "title": "Mazda 6 2.2", "price": 30000, "location": "", "state": "folosit"}, "Categorie x")
+    db.upsert_listing(lst)
+    db.looked([lst.id])
+    page = {"price": 29800}
+    monkeypatch.setattr(scanner.requests, "get", lambda url, **k: N(status_code=200, url=url, text='<script type="application/ld+json">' + json.dumps(
+        {"@type": "Product", "name": "Mazda", "offers": {"@type": "Offer", "price": page["price"], "priceCurrency": "RON"}}) + "</script>"))
+    price = lambda: (db.c.execute("SELECT price FROM cars").fetchone()[0], db.c.execute("SELECT last_price FROM listings").fetchone()[0], db.looked_recently(lst.id))
+    assert scanner.listing_state(u) == 1 and price() == (30000, 30000, True)            # 0,7% mai jos nu e o scădere
+    page["price"] = 27000
+    assert scanner.listing_state(u) == 1 and price() == (27000, 27000, False)

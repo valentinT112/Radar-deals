@@ -179,17 +179,20 @@ def verdict(x: dict, base: dict) -> str:
 
 
 def text(db, fmt, now=None) -> str:
-    """Raportul /laborator. Arată care regulă e mai bună decât cea de azi, nu cât ai câștiga: pe hârtie prinzi fiecare anunț, în realitate nu."""
+    """Raportul /laborator. Arată care regulă e mai bună decât cea de azi, nu cât ai câștiga: pe hârtie prinzi fiecare anunț, în realitate nu.
+    Cifrele unei reguli apar abia de la MIN_TRADES rezultate; 3 din 3 pe plus nu înseamnă nimic."""
     out = []
     for mode, title in (("hartie", "📄 PE HÂRTIE, de la pornirea laboratorului"), ("istoric", "🗂 PE ISTORIC, cu prețurile știute în fiecare zi")):
         rows = [x for x in results(db, mode, now=now) if x["n"]]
         if not rows:
             continue
-        base = next((x for x in rows if x["key"] == "acum"), {})
+        base, known = next((x for x in rows if x["key"] == "acum"), {}), [x for x in rows if x["done"] >= MIN_TRADES]
         out.append(title)
-        for x in sorted(rows, key=lambda x: -(x.get("month") or 0)):
-            out.append(f"• {x['name']} ({x['why']})\n   {x['n']} {'cumpărat' if x['n'] == 1 else 'cumpărate'} pe hârtie" + (f", {x['done']} cu rezultat: {x['win']}% pe plus, {fmt(x['net'])} lei la mijloc, cea mai slabă zecime sub {fmt(x['bad'])}" if x["done"] else "")
-                       + (f"; banii lucrează de {x['month'] / base['month']:.1f} ori față de regulile de azi" if x.get("month") and base.get("month") and x["key"] != "acum" else "") + f"\n   → {verdict(x, base)}")
+        for x in sorted(known, key=lambda x: -(x.get("month") or 0)):
+            out.append(f"• {x['name']} ({x['why']})\n   {x['n']} cumpărate pe hârtie, {x['done']} cu rezultat: {x['win']}% pe plus, {fmt(x['net'])} lei la mijloc, cea mai slabă zecime sub {fmt(x['bad'])}"
+                       + (f"; banii lucrează de {x['month'] / base['month']:.1f} ori față de regulile de azi" if x.get("month") and base.get("month") and base["done"] >= MIN_TRADES and x["key"] != "acum" else "") + f"\n   → {verdict(x, base)}")
+        if new := sorted((x for x in rows if x not in known), key=lambda x: -x["done"]):
+            out.append(f"Prea devreme pentru o concluzie (trebuie {MIN_TRADES} de rezultate; vin după {WAIT} zile):\n" + "\n".join(f"• {x['name']}: {x['n']} {'cumpărat' if x['n'] == 1 else 'cumpărate'}, {x['done']} cu rezultat" for x in new))
     if not out:
         return "🧪 Laboratorul pornește după prima zi cu prețuri notate."
     return ("🧪 LABORATORUL DE STRATEGII\nReguli încercate pe anunțuri reale, fără bani și fără alerte.\n\n" + "\n".join(out)

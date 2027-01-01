@@ -162,8 +162,8 @@ def clean(prices) -> list:
 
 
 def moved(db, fp: str, state="folosit", days=21, now=None):
-    """(procente, prețul de la început, prețul de acum, zile). None când avem sub 4 zile notate, sub o săptămână, sau când mișcarea încape în împrăștierea
-    prețurilor: cu 7 anunțuri, o mediană sare ușor cu 30% fără ca piața să se fi mișcat. Laptopurile nu au tendință: prețul lor ține de configurație."""
+    """(procente, prețul de la început, prețul de acum, zile); 0% când mișcarea încape în împrăștierea prețurilor sau când la un capăt erau sub 10 anunțuri:
+    cu 7 anunțuri, o mediană sare cu 30% fără ca piața să se fi mișcat. None când avem sub 4 zile notate sau sub o săptămână. Laptopurile nu au tendință: prețul lor ține de configurație."""
     if fp.endswith(" laptop"):
         return None
     rows = db.c.execute("SELECT day, n, p25, med, p75 FROM product_prices WHERE fp=? AND state=? AND day>=? ORDER BY day", (fp, state, day(now) - days)).fetchall() if fp else []
@@ -171,7 +171,7 @@ def moved(db, fp: str, state="folosit", days=21, now=None):
         return None
     k = max(1, len(rows) // 3)
     (a, ea), (b, eb) = ((statistics.median(r["med"] for r in part), statistics.median(0.93 * (r["p75"] - r["p25"]) / math.sqrt(r["n"]) for r in part)) for part in (rows[:k], rows[-k:]))
-    if abs(b - a) < 2.5 * math.hypot(ea, eb) or statistics.median(r["n"] for r in rows[-k:]) < 5:
+    if abs(b - a) < 2.5 * math.hypot(ea, eb) or min(statistics.median(r["n"] for r in part) for part in (rows[:k], rows[-k:])) < 10:
         return (0.0, round(a), round(b), rows[-1]["day"] - rows[0]["day"])
     return round((b / a - 1) * 100, 1), round(a), round(b), rows[-1]["day"] - rows[0]["day"]
 
