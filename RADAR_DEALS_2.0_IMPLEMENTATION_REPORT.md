@@ -146,7 +146,7 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 
 - Fiecare alertă are toate cele 11 informații cerute. Detaliile lungi sunt pliate.
 - **Limită contra aglomerării:** cel mult 20 de mesaje pe oră, din care 4 „de verificat”. Ce nu încape așteaptă la rând, cele mai bune întâi: 6 ore cele sigure, 12 cele „de verificat”.
-- **Ce am găsit în funcționare:** pe 1 ianuarie, 26 de vehicule „de verificat” din 29 nu plecaseră, pentru că limita era atinsă și nu așteptau la rând. 16 erau încă active și bune. Acum nu se mai pierd.
+- **Ce am găsit în funcționare:** pe 1 ianuarie, 26 de vehicule „de verificat” din 29 nu plecaseră, pentru că limita era atinsă și nu așteptau la rând. 16 erau încă active și bune. Acum așteaptă la rând; verificat în botul pornit, unde o mașină pierdută la 08:02 a plecat la 11:53.
 - Noi: `/oportunitati`, `/evolutie`, `/subevaluate`, `/aduc`, `/capital`, `/simulare`, raport săptămânal duminica, alertă când scade prețul la un produs salvat cu ⭐, avertizare când o sursă tace.
 
 ### Faza 10 – tabloul de bord
@@ -236,7 +236,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 7. Probleme rămase
 
-1. **O singură alertă B reală până acum.** Un telefon cu 41% sub șase identice; am deschis anunțurile și e corectă. Una nu dovedește nimic: următoarele trebuie verificate la fel. Versiunea nouă a pornit în noaptea de Anul Nou, cu puține anunțuri.
+1. **Doar două alerte B reale până acum.** Un telefon cu 41% sub șase identice și un kit de memorie cu 50% sub opt. Am deschis anunțurile: ambele sunt corecte. Două nu dovedesc precizia; următoarele trebuie verificate la fel. Versiunea nouă a pornit în noaptea de Anul Nou, cu puține anunțuri.
 2. **Precizia de 90% nu e dovedită pe date noi.** Cele 26 de oferte provin în mare parte din zile folosite și la reparații.
 3. **Recall-ul e mai mic decât precizia.** Multe titluri nu spun modelul; acolo oferta se pierde sau ajunge la „de verificat”.
 4. **Prețurile sunt cerute, nu de vânzare.** Nicio sursă legală nu arată vânzările încheiate. Corectăm cu vânzările tale, după ce notezi cel puțin 5.
@@ -275,6 +275,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 | 22–31 ianuarie | Primele propuneri de praguri din voturile tale | măcar o propunere cu dovezi |
 | Februarie | Viteza de vânzare pe produs, după 30 de zile de urmărire; cât de des a avut dreptate AI-ul | zile până la dispariție pentru 50 de produse |
 | Martie | Recalibrarea prețului de revânzare cu vânzările tale reale | diferența dintre estimat și realizat sub 10% |
+| Ianuarie–februarie | Urmărirea anunțurilor aproape de prag, până scade prețul (măsurat: cam o ofertă pe zi) | oferte găsite așa, pe zi |
 | Oricând | Surse care cer acordul tău sau al magazinului | fiecare citită real înainte de pornire |
 
 ## 11. Ce așteaptă decizia ta

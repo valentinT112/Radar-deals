@@ -190,7 +190,16 @@ Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import ș
 - Repetiție la pasul 10, tot cu baza reală: două scanări complete, 0 erori.
 - În funcționare, la 1 ianuarie între 03:52 și 11:00 UTC: 22 de cicluri și 13 treceri rapide (114–145 s), maximum 803 MB de memorie (înainte de 2.0: ~290 MB). O singură eroare: un flux RSS care nu a răspuns la timp.
 - **O greșeală a mea, în funcționare:** între 10:42 și 11:01 UTC, pasul 10 a oprit mașinile de pe OLX. Două liste din același fișier aveau același nume, iar testele de atunci nu treceau pe drumul acela. L-am găsit la verificarea de după publicare. Acum două teste îl prind, botul te anunță dacă mașinile vin fără marcă, iar paginile din intervalul acela au fost recitite.
-- Alerte trimise după pasul 10, deschise din nou una câte una: un telefon de clasa B, cu 41% sub șase identice; o mașină și o motocicletă „de verificat”, ambele cu defectul din descriere trecut în alertă. Toate corecte.
+- **Lista de așteptare, verificată în botul pornit:** o mașină găsită la 08:02 UTC și pierdută atunci a fost găsită din nou după pasul 10, a stat la rând și a plecat la 11:53. La fel o consolă, la 11:52.
+- **Primele două alerte sigure reale**, ambele clasa B și ambele corecte la deschiderea anunțurilor: un telefon cu 41% sub șase identice și un kit de memorie cu 50% sub opt identice. A doua a plecat la 4 minute după ce a apărut anunțul la noi. Două alerte nu dovedesc încă precizia.
+- AI-ul în botul pornit: 13 anunțuri citite, 0 erori, probleme găsite la 5.
+
+### Idei măsurate, dar neconstruite
+
+| Ideea | Ce am măsurat | Cât ar aduce |
+|---|---|---|
+| Urmărirea anunțurilor aproape de prag, până scade prețul | 330 deschise după 1–9 zile: 8 coborâseră sub prag și erau active, 187 dispăruseră | cam o ofertă pe zi |
+| Calculatoare de gaming, după prețul pieselor | 580 de anunțuri: prețul calculat greșește cu 18%; cu peste 30% sub el au dispărut 13 din 32, față de 24% la celelalte | 1–2 pe zi, doar „de verificat” |
 
 ## Ce nu e dovedit
 
