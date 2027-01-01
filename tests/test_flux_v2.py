@@ -344,6 +344,7 @@ def test_older_ads_are_judged_again_once_there_is_something_to_compare(bot, monk
         put(k, p, 1)
     out = scanner.second_look(CFG, st)
     assert [x[3]["p"] for x in out] == [800] and "🔁 Anunț mai vechi (văzut prima dată acum 3 zile)" in out[0][2]
+    assert out[0][3]["late"] and out[0][0] == pytest.approx(scanner.RANK.get(out[0][3]["g"], 0) + out[0][3]["s"] * 100 + out[0][3]["pr"] / 100 - scanner.LATE)      # după cele proaspete din aceeași clasă
     lid, url = out[0][3]["l"], out[0][3]["u"]
     db.c.execute("UPDATE looks SET ts=ts-400000")
     assert len(scanner.second_look(CFG, st)) == 1                                       # netrimis încă: se întoarce

@@ -3242,7 +3242,8 @@ def late_vehicles(cfg, rows, market, judge, what) -> list:
         if (q := judge(cfg, ad, comps)) and q[3]["v"] != "aproape":
             days = max(1, round((time.time() - ad["first"]) / 86400))
             q[3]["note"] = f"🔁 {what} prima dată acum {days} zile, când aveam prea puține la fel ca să compar. E încă la vânzare: întreabă de ce."
-            out.append(q)
+            q[3]["late"] = 1
+            out.append((q[0] - LATE, *q[1:]))
     return sorted(out, key=lambda q: -q[0])[:8]                # cele mai bune; restul se întorc la rând peste opt ore
 
 
@@ -3774,6 +3775,7 @@ def tier_of(an, cfg):
 
 
 RANK = {"A": 30000, "B": 10000}
+LATE = 1500                              # ofertele din a doua privire stau la rând după cele proaspete din aceeași clasă: au rezistat deja zile, cele noi dispar în ore
 VEHICLE_SCORE = 70                       # pragul vechi de scor rămâne la vehicule: acolo precizia măsurată era deja de 92%
 
 
@@ -3928,7 +3930,8 @@ def second_look(cfg, st, limit=2000):
         aid = DBX.save_analysis(lst.id, x["search"], x["search"], lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"], deal=d, fp=idt.fingerprint)
         old = DBX.c.execute("SELECT MAX(s.price) FROM listing_snapshots s JOIN follow f ON f.id=s.listing_id WHERE s.listing_id=?", (x["id"],)).fetchone()[0] or 0
         note = f"📉 Îl urmăream: vânzătorul a lăsat prețul de la {fmt(old)} la {fmt(x['price'])} lei." if old > 1.01 * x["price"] else f"🔁 Anunț mai vechi (văzut prima dată {ago(max(60, round((time.time() - x['first_seen']) / 60)))}), evaluat acum cu mai multe date."
-        out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=note))
+        item = alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=note)
+        out.append(item if x["first_seen"] > time.time() - 30 * 3600 else (item[0] - LATE, *item[1:3], {**item[3], "late": 1}))
     DBX.looked([x["id"] for x in rows])
     return sorted(out, key=lambda q: -q[0])[:60]                # câte pleacă hotărăște limita pe oră; restul așteaptă la rând
 
@@ -4070,7 +4073,7 @@ def dispatch(st, cfg, queue, ctx, final=False) -> list:
                 continue
         if meta.get("v") and not low:
             if good or was:
-                score = (meta.get("s") or 0) * 100 + (meta.get("pr") or 0) / 100
+                score = (meta.get("s") or 0) * 100 + (meta.get("pr") or 0) / 100 - LATE * bool(meta.get("late"))
             if len(q[box]) >= q["max"][box]:
                 back.append((score, nm, text, {**meta, "sc": score}))
                 ctx["keys"] -= keys
