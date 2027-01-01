@@ -47,8 +47,9 @@ RISKS = {
     "închiriere/serviciu": r"\b(inchiriez|inchiriere|reparatii|(?<!store )service|cumpar|ofer (?:pana la )?\d{2,5}(?: ?(?:ron|lei|euro|eur))?)\b",
 }
 HIGH_RISK = {"posibil fals", "blocat/cont", "închiriere/serviciu"}
-ACCESSORIES = {"cutie": r"\b(cutie|ambalaj)\b", "factură": r"\bfactur\w*\b", "garanție": r"\bgarant\w*\b",
+ACCESSORIES = {"cutie": r"\b(cutie|ambalaj)\b", "factură": r"\bfactur\w*\b", "garanție": r"\bgaranti(?:e|a|ei|i)\b",
                "încărcător": r"\b(incarcator|incarcatoare)\b", "acumulator": r"\b(acumulator\w*|baterii?)\b"}
+NOT_HAVE = re.compile(r"\b(?:fara|nu (?:mai )?(?:are|am)|nici)(?: \w+ (?:si|sau|ori|nici))* $")      # „fără garanție”, „fără cutie și factură”
 MISSING = r"\bfara (incarcator|acumulator\w*|baterie|cutie|telecomanda|cablu|maneta|manete|controller\w*)\b"
 MODEL_RE = re.compile(r"\b(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*\b|\b\d{2,5}\b")
 # variante care schimbă produsul (Pro ≠ Pro Max ≠ standard; OLED ≠ Lite; Digital ≠ Disc)
@@ -826,7 +827,7 @@ def _state(idt: Identity, t: str):
     idt.risks = [k for k, rx in RISKS.items() if re.search(rx, t)]
     if idt.condition == "defect" and "piese/defect" not in idt.risks:
         idt.risks.append("piese/defect")
-    idt.accessories = [k for k, rx in ACCESSORIES.items() if re.search(rx, t)]
+    idt.accessories = [k for k, rx in ACCESSORIES.items() if any(not NOT_HAVE.search(t[:m.start()]) and not re.match(r" (?:a )?(?:expirat|iesit)", t[m.end():]) for m in re.finditer(rx, t))]
     idt.missing = [m.group(1) for m in re.finditer(MISSING, t)]
     miss_map = {"incarcator": "încărcător", "cutie": "cutie", "baterie": "acumulator"}
     gone = {miss_map.get(m, "acumulator" if m.startswith("acumulator") else m) for m in idt.missing}

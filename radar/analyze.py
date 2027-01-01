@@ -106,6 +106,17 @@ def cheapest_version(me, obs, need=5) -> tuple[list, dict]:
     return obs, got
 
 
+WARRANTY = 1.09                                  # cu cât cere mai mult cine dă garanție la un telefon folosit: amaneturi și magazine
+
+
+def without_warranty(o, me):
+    """Un telefon folosit „cu garanție 12 luni” vine de la un magazin și se cere mai scump. Tu vinzi fără garanție, deci prețul lui se aduce la unul fără.
+    Măsurat pe 1.658 de anunțuri din 292 de modele: +10% la telefoane (1,07 și 1,10 pe două jumătăți separate de modele). La alte categorii diferența e sub 4%, deci nu o atingem. Corectura doar coboară."""
+    if o.condition == "folosit" and o.idt.brand in ident.PHONES and "garanție" in o.idt.accessories and "garanție" not in me.accessories:
+        return replace(o, price=round(o.price / WARRANTY, 2), asked=o.price, why="cu garanție")
+    return o
+
+
 def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict | None = None,
             history_prices=(), query: str = "", now=None, max_below: float = 85.0, vehicle: bool = False, offers=(), identity=None, gone=()) -> Analysis:
     """comparables: listă de dict {url, title, price, source}.
@@ -139,9 +150,9 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
                                                 condition=compare.state_of(c.get("title", ""), c.get("state", "")) or "folosit", asked=float(c["price"])))
             continue
         seen.add(c.get("url"))
-        exact.append(pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""),
-                                         observed_at=now, match_conf=conf, idt=other,
-                                         condition="" if vehicle else compare.state_of(c.get("title", ""), c.get("state", "")) or "folosit"))
+        o = pricing.Observation(price=float(c["price"]), url=c.get("url", ""), source=c.get("source", ""), observed_at=now, match_conf=conf, idt=other,
+                                condition="" if vehicle else compare.state_of(c.get("title", ""), c.get("state", "")) or "folosit")
+        exact.append(o if vehicle else without_warranty(o, me))
     exact = [o for o in exact if o.condition != "defect"]
     if not vehicle:
         exact = one_per_seller(exact)
@@ -298,5 +309,5 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
     ev = sorted([e for e in est.evidence if e.get("url")], key=lambda e: (bool(e.get("gb")), abs(e["price"] - (est.median or 0))))[:3]
     if ev:   # după linkul anunțului, ca previzualizarea Telegram să rămână a anunțului
         lines.append("🔗 Mașini la fel (versiune, motor, putere, cutie), folosite la preț:" if car else "🔗 Produse identice folosite la preț:")
-        lines += [f"• {fmt(e['price'])} lei – " + (f"cerut {fmt(e['asked'])} la {e['gb']} – " if e.get("gb") else "") + (f"{cars[e['url']]}\n" if (cars or {}).get(e["url"]) else "") + e["url"] for e in ev]
+        lines += [f"• {fmt(e['price'])} lei – " + (f"cerut {fmt(e['asked'])} la {e['gb']} – " if e.get("gb") else f"cerut {fmt(e['asked'])} {e['why']} – " if e.get("why") else "") + (f"{cars[e['url']]}\n" if (cars or {}).get(e["url"]) else "") + e["url"] for e in ev]
     return "\n".join(lines)

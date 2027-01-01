@@ -23,7 +23,8 @@ class Observation:
     evidence: str = ACTIVE
     match_conf: float = 0.7
     idt: object = None                               # identitatea anunțului comparat, ca să știm ce variantă e
-    asked: float = 0.0                               # prețul cerut, când `price` e adus la memoria anunțului judecat
+    asked: float = 0.0                               # prețul cerut, când `price` e adus la condițiile anunțului judecat
+    why: str = ""                                    # de ce a fost adus; gol = altă memorie
 
 
 @dataclass
@@ -93,7 +94,7 @@ def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
     vals = remove_outliers([o.price for o in base])
     est.used = len(vals)
     est.sure = min(est.used, sum(o.match_conf >= 0.75 for o in base))
-    est.brought = min(est.used, sum(bool(o.asked) for o in base))
+    est.brought = min(est.used, sum(bool(o.asked) and not o.why for o in base))
     if len(vals) < 3:
         return est
     est.median, est.mean = round(statistics.median(vals), 2), round(statistics.fmean(vals), 2)
@@ -113,6 +114,6 @@ def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
     est.confidence = round(max(0.0, min(1.0, (0.4 * c_n + 0.35 * c_disp + 0.25 * c_match) * c_type)), 2)
     est.low_confidence = len(vals) < min_n or est.confidence < min_confidence
     est.evidence = [{"url": o.url, "price": o.price, "source": o.source, "evidence": o.evidence,
-                     "observed_at": int(o.observed_at), "match": o.match_conf, **({"asked": o.asked, "gb": " ".join(sorted(o.idt.storage)).upper()} if o.asked else {})}
+                     "observed_at": int(o.observed_at), "match": o.match_conf, **({"asked": o.asked, "why": o.why} if o.why else {"asked": o.asked, "gb": " ".join(sorted(o.idt.storage)).upper()} if o.asked else {})}
                     for o in sorted(base, key=lambda o: abs(o.price - est.median))[:10]]
     return est

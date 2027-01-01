@@ -10,7 +10,10 @@
 5. Un vânzător contează o singură dată pentru același produs: trei culori ale aceluiași magazin nu sunt trei dovezi.
 6. Dacă titlul nu spune capacitatea, prețul se ia de la **cea mai ieftină** variantă întâlnită clar în cel puțin 5 anunțuri, iar alerta spune asta.
    La o bicicletă fără an se compară cu jumătatea mai ieftină: poate fi din 2012 sau din 2025.
-7. Copiile (`radar/fakes.py`): AirPods, Dyson Airwrap, ceasuri și altele au prețuri separate pentru original și copie. „Probabil copie” nu se trimite.
+7. Un telefon folosit „cu garanție” vine de obicei de la un amanet sau un magazin și se cere cu ~10% mai scump (1.658 de anunțuri, 292 de modele; +7% și +10% pe două jumătăți separate de modele). Tu vinzi fără garanție, deci prețul lui se aduce la unul fără (÷1,09). Corectura doar coboară.
+   La alte categorii diferența e sub 4% și nu o atingem. Cutia (+1,5%) și factura (+2,6%) contează prea puțin.
+   Efectul, pe 1.765 de telefoane ieftine din memorie: 125 de oferte în loc de 139; cele 14 pierdute erau la limită.
+8. Copiile (`radar/fakes.py`): AirPods, Dyson Airwrap, ceasuri și altele au prețuri separate pentru original și copie. „Probabil copie” nu se trimite.
 
 ## Cele șapte prețuri
 

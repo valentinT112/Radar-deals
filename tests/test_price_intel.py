@@ -188,3 +188,34 @@ def test_survey_picks_ordinary_ads_at_ordinary_prices(db):
     for x in got:
         survey.record(db, x, False, now)
     assert survey.pick(db, 20, now) == [] and len(survey.pick(db, 20, now + 5 * DAY)) == 0        # cele active se verifică din nou abia când prețul e proaspăt
+
+
+# ---------- garanția (măsurată pe 1.658 de telefoane, 1 ianuarie 2027) ----------
+def _phone_market(title_extra="", n=10, shops=5, base=1500):
+    from radar.analyze import analyze
+    from radar.models import normalize
+    lst = normalize({"url": "https://www.olx.ro/d/oferta/x-IDx.html", "title": "iPhone 13 128GB" + title_extra, "price": 900, "location": "Pitesti", "state": "folosit"}, "t")
+    comps = [{"url": f"https://www.olx.ro/d/oferta/c-ID{i}.html", "title": f"iPhone 13 128GB {'garanție 12 luni' if i < shops else 'stare bună'} nr {i}", "price": base + 20 * i, "source": "olx.ro", "state": "folosit"} for i in range(n)]
+    return analyze(lst, comps, cfg={"profit": {"transport": 20, "curier": 20}})
+
+
+def test_a_shop_warranty_is_taken_out_of_the_market_price():
+    from radar import analyze as A
+    plain, mixed = _phone_market(shops=0), _phone_market(shops=5)
+    assert plain.estimate.median == 1590 and 0.90 * 1590 < mixed.estimate.median < 1590
+    shown = [e for e in mixed.estimate.evidence if e.get("why")]
+    assert shown and all(e["why"] == "cu garanție" and e["price"] == pytest.approx(e["asked"] / A.WARRANTY, abs=0.01) for e in shown) and mixed.estimate.brought == 0
+    assert "cu garanție – https" in A.alert_text(__import__("radar.models", fromlist=["normalize"]).normalize({"url": "https://www.olx.ro/d/oferta/x-IDx.html", "title": "iPhone 13 128GB", "price": 900, "location": "", "state": "folosit"}, "t"), mixed)
+    assert _phone_market(" cu garanție 2 ani", shops=5).estimate.median == 1590          # și al tău are garanție: se compară ca atare
+
+
+@pytest.mark.parametrize("title, has", [("iPhone 13 128GB garanție 12 luni", True), ("iPhone 13 128GB fără garanție", False), ("iPhone 13 128GB garantat original", False), ("iPhone 13 fără cutie și factură", False),
+                                        ("iPhone 13 fără încărcător, cu cutie și factură", False), ("Samsung S23 garanție expirată", False), ("iPhone 13, nu are garanție", False), ("iPhone 13 cu garanția valabilă", True)])
+def test_no_warranty_is_not_a_warranty(title, has):
+    from radar.identify import identify
+    assert ("garanție" in identify(title).accessories) is has
+
+
+def test_a_missing_box_is_not_listed_as_included():
+    from radar.identify import identify
+    assert identify("iPhone 13 fără cutie și factură").accessories == [] and identify("iPhone 13 fără încărcător, cu cutie și factură").accessories == ["cutie", "factură"]
