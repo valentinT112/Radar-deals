@@ -72,7 +72,7 @@ def card(text: str, meta: dict) -> str:
     if car:
         out.append(("🏍 " if "🏍" in text else "🚗 ") + escape(car))
     for i, x in enumerate(lines):                      # ce trebuie citit înainte să suni rămâne la vedere
-        if x.startswith(("⚠️ Din descriere", "🔧 Profitul", "ℹ️", "📝 Din anunț", "⚠️ Fără acte", "⚠️ Reparație", "🔁", "⚠️ Riscuri", "⏳", "🎲", "🤖", "✅ De ce", "📋 De lămurit")):
+        if x.startswith(("⚠️ Din descriere", "🔧 Profitul", "ℹ️", "📝 Din anunț", "⚠️ Fără acte", "⚠️ Reparație", "🔁", "📉 Îl urmăream", "⚠️ Riscuri", "⏳", "🎲", "🤖", "✅ De ce", "📋 De lămurit")):
             out.append(escape(x))
             used.add(i)
         elif x.startswith(("📍", "🚗 Mașina", "🏍", "🔧 DE REPARAT", "💰", "🧰")) or x.strip() == url:

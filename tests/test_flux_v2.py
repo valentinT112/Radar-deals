@@ -243,3 +243,65 @@ def test_age_of_an_ad_taken_again_from_memory(bot):
     for ts, p in ((now - 6 * 86400, 900), (now - 86400, 500)):
         db.c.execute("INSERT INTO listing_snapshots(listing_id, ts, price) VALUES(?,?,?)", (lst.id, ts, p))
     assert 0.9 < scanner.price_age(lst, ad) < 1.1                          # preț scăzut ieri: e o ofertă proaspătă
+
+
+# ---------- aproape de prag: urmărite până scade prețul ----------
+def almost(db, k, price, now, title="iPhone 14 128GB", n=12, conf=0.7, reasons=("profit net sub 100 lei",), grade="REJECT", days=1):
+    from types import SimpleNamespace as N
+    lst = normalize({"url": f"https://www.olx.ro/d/oferta/f-IDf{k}.html", "title": title, "price": price, "location": "", "state": "folosit"}, "Telefoane")
+    db.upsert_listing(lst, now=now - days * 86400)
+    back = 1500.0
+    net = 0.95 * back - price - 95
+    est = N(median=1700, conservative=back, upper=1800, used=n, confidence=conf, evidence_type="x", evidence=[])
+    pr = N(profit_net=net, roi=net / (price + 95) * 100, ipoteze={})
+    db.save_analysis(lst.id, "Telefoane", "Telefoane", price, est, pr, None, 1, now=now - days * 86400, reasons=list(reasons), deal=N(grade=grade, score=50, extra={}))
+    return lst
+
+
+def test_only_ads_close_to_the_threshold_are_followed(bot):
+    st, ads, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    # 0,95 × 1500 = 1425; pentru randament de 25% totalul e cel mult 1140, deci prețul cel mult 1045
+    almost(db, "a", 1100, now)                                              # mai trebuie 5%
+    almost(db, "b", 1200, now)                                              # mai trebuie 12,9%
+    almost(db, "c", 1300, now)                                              # prea departe
+    almost(db, "d", 1000, now)                                              # deja bun la preț: a fost respins din alt motiv
+    almost(db, "e", 1100, now, reasons=("profit net sub 100 lei", "produs stricat"))
+    almost(db, "f", 1100, now, n=5)
+    almost(db, "g", 1100, now, days=9)
+    got = db.almost(5, now=now)
+    assert [(x["id"][-2:], x["need"]) for x in got] == [("fa", 0.05), ("fb", round(1 - 1045 / 1200, 3))]
+
+
+def test_a_followed_ad_that_gets_cheaper_is_judged_again(bot, monkeypatch):
+    from types import SimpleNamespace as N
+    st, ads, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    for k, p in enumerate((1650, 1680, 1700, 1700, 1710, 1720, 1730, 1740, 1750, 1760)):
+        db.upsert_listing(normalize({"url": f"https://www.olx.ro/d/oferta/p-IDp{k}.html", "title": "iPhone 14 128GB" + " alb" * (k % 2), "price": p, "location": "", "state": "folosit"}, "t"), now=now)
+    lst = almost(db, "a", 1100, now)
+    db.looked([lst.id])
+    page = {"price": 1100}
+    monkeypatch.setattr(scanner.requests, "get", lambda u, **k: N(status_code=200, url=u, text='<script type="application/ld+json">' + json.dumps(
+        {"@type": "Product", "name": "iPhone 14", "description": "Merge perfect.", "offers": {"price": page["price"], "priceCurrency": "RON"}}) + "</script>"))
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    monkeypatch.setattr(scanner.time, "sleep", lambda s: None)
+    assert scanner.follow_step(st) == 0 and scanner.second_look(CFG, st) == []          # același preț: nimic nou
+    db.c.execute("UPDATE follow SET ts=ts-90000")
+    page["price"] = 850
+    assert scanner.follow_step(st) == 1
+    out = scanner.second_look(CFG, st)
+    assert len(out) == 1 and "📉 Îl urmăream: vânzătorul a lăsat prețul de la 1.100 la 850 lei." in out[0][2] and out[0][3]["p"] == 850
+    assert db.almost(5, now=now) == []                                                  # recitit azi, deci nu se mai ia
+
+
+def test_a_followed_ad_that_disappears_is_forgotten(bot, monkeypatch):
+    from types import SimpleNamespace as N
+    st, ads, sent = bot
+    db, now = scanner.DBX, int(time.time())
+    almost(db, "a", 1100, now)
+    monkeypatch.setattr(scanner.requests, "get", lambda u, **k: N(status_code=410, url=u, text=""))
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    scanner.follow_step(st)
+    db.c.execute("UPDATE follow SET ts=ts-900000")
+    assert db.almost(5, now=now) == []

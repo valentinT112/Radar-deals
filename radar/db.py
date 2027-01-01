@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS sales(purchase_id INTEGER, price REAL, ts INTEGER);
 CREATE TABLE IF NOT EXISTS comp_cache(q TEXT PRIMARY KEY, ts INTEGER, data TEXT);
 CREATE TABLE IF NOT EXISTS alert_checks(listing_id TEXT, hours INTEGER, active INTEGER, ts INTEGER, PRIMARY KEY(listing_id, hours));
 CREATE TABLE IF NOT EXISTS looks(id TEXT PRIMARY KEY, ts INTEGER);
+CREATE TABLE IF NOT EXISTS follow(id TEXT PRIMARY KEY, ts INTEGER, gone INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS channel_posts(ts INTEGER, kind TEXT, ok INTEGER, ref TEXT, error TEXT);
 """
 
@@ -275,6 +276,23 @@ class DB:
                 WHERE l.source='olx.ro' AND l.last_seen>=? AND l.alerted_price IS NULL AND l.last_price>=? AND (k.ts IS NULL OR k.ts<?)
                 {f'AND l.search NOT IN ({marks})' if skip_searches else ''} AND l.search NOT LIKE 'Mașini %' AND l.search NOT LIKE 'OLX %' AND l.search NOT LIKE 'Autovit %' AND l.search NOT LIKE 'Moto %' AND l.search NOT LIKE 'De reparat%' AND COALESCE(l.condition,'')<>'defect' ORDER BY k.ts IS NOT NULL, k.ts, l.last_seen DESC LIMIT ?""",
             (now - fresh_h * 3600, min_price, now - every_h * 3600, *skip_searches, limit))]
+
+    def almost(self, n=5, days=7, every_h=20, most=0.15, now=None) -> list:
+        """Anunțuri bune, dar cu puțin prea scumpe: dacă vânzătorul mai lasă cel mult `most` din preț, trec pragurile. Cele mai apropiate de prag întâi.
+        Un preț scăzut nu urcă anunțul în listă, deci fără asta scăderea nu s-ar vedea. [{id, url, title, search, price, location, state, facts, need}]"""
+        now, out, money = int(now or time.time()), [], ("profit net sub", "ROI sub")
+        for r in self.c.execute("""SELECT a.price, a.conservative, a.profit_net, a.reasons, MAX(a.id), l.id, l.url, l.title, l.search, l.location, l.condition state, l.facts, l.last_price FROM deal_analyses a JOIN listings l ON l.id=a.listing_id
+                LEFT JOIN follow f ON f.id=l.id WHERE a.ts>? AND a.grade='REJECT' AND l.source='olx.ro' AND l.alerted_price IS NULL AND a.price>=300 AND a.n_comparables>=8 AND a.confidence>=0.55 AND a.profit_net IS NOT NULL
+                AND (f.id IS NULL OR f.gone=0 AND f.ts<?) GROUP BY a.listing_id""", (now - days * 86400, now - every_h * 3600)).fetchall():
+            why = json.loads(r["reasons"] or "[]")
+            if not why or not all(w.startswith(money) for w in why) or r["last_price"] != r["price"]:
+                continue
+            back = 0.95 * r["conservative"]                                    # ce rămâne din revânzare după rezerva de risc
+            other = back - r["profit_net"] - r["price"]                         # drum, curățat
+            need = 1 - (min(back / 1.25, back - 100) - other) / r["price"]      # cât ar trebui să lase din preț
+            if 0 < need <= most:
+                out.append({**dict(r), "need": round(need, 3)})
+        return sorted(out, key=lambda x: x["need"])[:n]
 
     def looked(self, ids, now=None):
         now = int(now or time.time())

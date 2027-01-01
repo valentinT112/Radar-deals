@@ -3774,6 +3774,34 @@ def again(st, hours=48) -> int:
     return n
 
 
+def follow_step(st, n=5) -> int:
+    """Anunțurile la care lipsește puțin ca să fie bune: o dată pe zi recitim pagina. Dacă prețul a scăzut, anunțul se judecă din nou la scanarea următoare."""
+    if not DBX or st["settings"].get("pauza"):
+        return 0
+    fell, rows = 0, DBX.almost(n)
+    for i, x in enumerate(rows):
+        if i:
+            time.sleep(random.uniform(1, 2))
+        if not allowed_by_robots(x["url"]):
+            continue
+        try:
+            r = requests.get(x["url"], headers={"User-Agent": UA, "Accept-Language": "ro-RO,ro;q=0.9"}, timeout=30)
+        except requests.RequestException:
+            continue
+        gone = r.status_code in (404, 410) or r.status_code == 200 and not AD_LINK["olx.ro"].search(r.url)
+        d = adcheck.parse_detail(r.text) if r.status_code == 200 and not gone else {}
+        price = d.get("price") and (d["price"] * DBX_EUR["v"] if d["cur"] == "EUR" else d["price"])
+        if gone or price:
+            DBX.c.execute("INSERT OR REPLACE INTO follow VALUES(?,?,?)", (x["id"], int(time.time()), int(gone)))
+        if price and price <= 0.98 * x["price"] and (lst := normalize({"url": x["url"], "title": x["title"], "price": round(price), "location": x["location"], "state": x["state"], "facts": x["facts"]}, x["search"])):
+            DBX.upsert_listing(lst)
+            DBX.c.execute("DELETE FROM looks WHERE id=?", (x["id"],))
+            fell += 1
+    if rows:
+        log(f"Aproape de prag: {len(rows)} anunțuri recitite, {fell} cu preț scăzut.")
+    return fell
+
+
 def second_look(cfg, st, limit=2000):
     """Anunțuri deja văzute, pe care nu le puteam evalua la prima vedere: le reluăm cu istoricul de acum, fără cereri în plus către OLX."""
     if not DBX or st["settings"].get("pauza"):
@@ -3802,7 +3830,9 @@ def second_look(cfg, st, limit=2000):
             continue
         aid = DBX.save_analysis(lst.id, x["search"], x["search"], lst.price, an.estimate, an.profit, an.score, rscoring.merge(cfg.get("scor"))["versiune"], deal=d, fp=idt.fingerprint)
         h = max(1, round((time.time() - x["first_seen"]) / 3600))
-        out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=f"🔁 Anunț mai vechi (văzut acum {h} h), evaluat acum cu mai multe date."))
+        old = DBX.c.execute("SELECT MAX(s.price) FROM listing_snapshots s JOIN follow f ON f.id=s.listing_id WHERE s.listing_id=?", (x["id"],)).fetchone()[0] or 0
+        note = f"📉 Îl urmăream: vânzătorul a lăsat prețul de la {fmt(old)} la {fmt(x['price'])} lei." if old > 1.01 * x["price"] else f"🔁 Anunț mai vechi (văzut acum {h} h), evaluat acum cu mai multe date."
+        out.append(alert_item(lst, an, x["search"], aid, cfg, tier=tier, note=note))
     DBX.looked([x["id"] for x in rows])
     return sorted(out, key=lambda q: -q[0])[:60]                # câte pleacă hotărăște limita pe oră; restul așteaptă la rând
 
@@ -4030,7 +4060,7 @@ def final_deal(st, cfg, meta, text, extra):
     if tier is None:
         return False, "după citire: " + (d.need or ["scor mic"])[0].split("(")[0].strip(), text, meta
     new = {**meta, **alert_item(lst, an, name, meta.get("a"), cfg, tier=tier)[3]}
-    note = "🔁 " + m[1] if (m := re.search(r"🔁 (Anunț mai vechi[^\n]*)", text)) else ""
+    note = m[0] if (m := re.search(r"🔁 Anunț mai vechi[^\n]*|📉 Îl urmăream[^\n]*", text)) else ""
     return True, extra, item_text(lst, an, name, tier=tier, note=note, price_drop=meta.get("old")), new
 
 
@@ -5168,6 +5198,7 @@ def daemon(cfg, minutes):
             except Exception as e:
                 log("Licitații UE: eroare", why(e))
             log(f"Preț pe pagina magazinului: {st['pg_n'] or 'nimic de verificat'}")
+            safe("Aproape de prag", follow_step, st)
             safe("Catalog", product_step, st)
             safe("Învățare", learn_step, st, ecfg)
             try:
