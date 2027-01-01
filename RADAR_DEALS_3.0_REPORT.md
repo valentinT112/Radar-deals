@@ -41,6 +41,7 @@ Nu erau în niciun document. Toate au teste.
 - **Viteza unui produs** era socotită din 8 verificări, deși produsele din aceeași categorie diferă doar cu ±15%: era mai mult zgomot.
 - **`/simulare` promitea câștiguri de două ori mai mari decât banii puși**, fiindcă folosea și alertele din decembrie, cu prețuri greșite. Acum folosește doar ofertele judecate cu regulile de azi.
 - **Mesajele lungi își pierdeau sfârșitul**, fără niciun semn.
+- **Un anunț reluat din memorie scăpa de verificarea contului.** Un telefon la jumătate de preț, vândut de pe un cont făcut acum zece zile, ieșea „sigur”. Acum contul se citește de pe pagina anunțului.
 - **Două teste cădeau în anumite zile** (duminica sau după o săptămână). Le-am rulat pe patru date viitoare; acum trec oricând.
 
 ## Livrabilele cerute
