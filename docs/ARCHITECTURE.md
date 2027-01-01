@@ -55,7 +55,7 @@ flowchart LR
 1. Căutările tale, plus cele automate, prin rotație; căutările dedicate merg întâi la ce pare mai ieftin.
 2. O sursă cu 3 erori la rând stă pe pauză (1 h, 2 h… cel mult 24 h); celelalte continuă.
 3. Citire doar unde permite robots.txt, cu pauză între cereri.
-4. Anunț nou, dublură sau preț scăzut (≥5%)? Doar acestea se judecă.
+4. Anunț nou, dublură sau preț scăzut? Doar acestea se judecă. Nouă din zece anunțuri din capul listei OLX sunt vechi, „reactualizate”; dacă au reapărut cu cel puțin 3% mai ieftine, se judecă pe loc.
 5. Produs → anunțuri identice → șapte prețuri → profit, trei scenarii → scor, clasă și cinci riscuri.
 6. Ofertele A și B pleacă **în timpul scanării**: se deschide anunțul, se citește descrierea și se refac toate calculele. C pleacă la sfârșit, cu limită separată.
 7. Se trimite o singură dată la același preț. Ce nu încape în limita pe oră rămâne la rând: cele sigure cel mult 6 ore, cele „de verificat” și „de reparat” 12 ore, iar noaptea stau pe loc. Cu fiecare oră trec mai în spate.

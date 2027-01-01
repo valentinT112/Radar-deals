@@ -18,7 +18,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1523 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1525 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
@@ -27,7 +27,7 @@ Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 
 |---|---|
 | Identificare și potrivire | 397 |
 | Regresie (greșeli găsite în anunțuri reale) | 333 |
-| Integrare (de la anunț la mesaj) | 313 |
+| Integrare (de la anunț la mesaj) | 315 |
 | Preț de piață | 176 |
 | Contractul surselor | 169 |
 | Profit, capital, import | 92 |
@@ -263,6 +263,8 @@ Dispariția nu dovedește o vânzare, dar diferența spune ceva despre alegerea 
 | La prețul obișnuit (95–110%) | 57 | 23% |
 
 Ce trece pragurile dispare de trei ori mai des decât un anunț la preț normal. De aceea contează minutele, nu orele, de la publicare la alertă.
+
+**De ce nu putem fi mult mai rapizi.** Cele mai noi anunțuri din lista OLX au deja 7–17 minute: atât ține verificarea lor. Jumătate din alertele noastre pleacă în 28 de minute de la publicare, iar categoriile se citesc la fiecare 10 minute. Nouă din zece apariții din capul listei sunt anunțuri vechi, reactualizate (197 din 217 în șase minute).
 
 **Scăderile de preț la vehicule** sunt rare: din 430 de anunțuri aproape de prag, recitite după 2–9 zile, 9 scăzuseră cu cel puțin 2%, iar 2 deveniseră oferte. Nu merită citite special; în schimb, orice pagină recitită pentru alt motiv aduce acum și prețul nou.
 
