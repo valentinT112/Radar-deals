@@ -33,7 +33,7 @@ class Web:
 
 
 def site(d, terms=OK_TERMS, robots="User-agent: *\nDisallow: /cos\nSitemap: https://MAG/sitemap.xml", **more):
-    p = {"/robots.txt": (200, robots), "/": (200, HOME), "/termeni-si-conditii": (200, terms), "/sitemap.xml": (200, MAP), "/p/telefon-0": (200, PROD), "/p/telefon-1": (200, PROD), **more}
+    p = {"/robots.txt": (200, robots), "/": (200, HOME), "/termeni-si-conditii": (200, terms), "/sitemap.xml": (200, MAP), **{f"/p/telefon-{i}": (200, PROD) for i in range(30)}, **more}
     return {f"https://{d}{k}": (c, t.replace("MAG", d)) for k, (c, t) in p.items()}
 
 

@@ -101,8 +101,31 @@ def test_report_mixes_kinds_and_has_every_part(bot):
     for i in range(4):
         analysis(db, f"a{i}")
     t = O.text(O.report(db, now=NOW), F)
-    for part in ("Dovezi:", "câștig posibil", "capital", "efort", "⚠️", "👉"):
+    for part in ("Dovezi:", "câștig posibil", "capital", "randament", "dificultate", "🛒", "🏷", "⚠️", "👉"):
         assert part in t
+
+
+def test_regional_gap_says_where_to_buy_where_to_sell_and_gives_the_links(bot):
+    db = scanner.DBX
+    def ad(i, price, city):
+        db.c.execute("INSERT INTO listings(id, source, url, title, last_price, location, condition, first_seen, last_seen) VALUES(?,?,?,?,?,?,?,?,?)", (f"z{i}", "olx.ro", f"https://u/{i}", "iPhone 13 128GB", price, city, "folosit", NOW - D, NOW - 3600))
+    for i in range(6):
+        ad(i, 1000 + i, "Cluj-Napoca")
+    for i in range(6, 18):
+        ad(i, (1500 if i % 2 else 1400) + i, "Bucuresti - Sectorul 3" if i % 2 else "Iasi")
+    x, = O.regional(db, now=NOW)
+    assert x["buy"].startswith("OLX Cluj, ~") and "km de tine" in x["buy"] and x["sell"].startswith("OLX București și Ilfov, unde se cere 15")
+    assert x["links"] == ["https://u/0", "https://u/1", "https://u/2"] and x["roi"] == round(100 * x["profit"] / x["capital"])
+
+
+def test_repairs_say_how_much_room_is_left_not_a_profit(bot):
+    db, day = scanner.DBX, int(NOW // D)
+    prices(db, "apple 13 128gb", [1200], n=20)
+    for i, (t, p) in enumerate((("iPhone 13 128GB ecran spart", 400), ("iPhone 13 128GB defect, nu porneste", 300), ("iPhone 13 128GB pentru piese", 350), ("iPhone 13 128GB", 1100), ("iPhone 13 128GB display spart", 1000))):
+        db.c.execute("INSERT INTO listings(id, source, url, title, last_price, location, condition, first_seen, last_seen) VALUES(?,?,?,?,?,?,?,?,?)", (f"q{i}", "olx.ro", f"https://u/q{i}", t, p, "Iasi", "folosit", NOW - D, NOW - 3600))
+    x, = O.broken(db, now=NOW)
+    assert x["capital"] == 350 and x["n"] == 3 and x["profit"] is None and x["links"][0] == "https://u/q1"      # cel de 1.000 de lei nu lasă loc de reparație
+    assert f"{(0.855 * 1200 - 350) * 0.6:.0f} lei" in x["advice"] and "3 defecte" in x["evidence"]
 
 
 def test_evolution_has_a_small_chart(bot):

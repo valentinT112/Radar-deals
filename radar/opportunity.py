@@ -137,9 +137,11 @@ def broken(db, days=21, now=None, need=3) -> list:
     now, g = int(now or time.time()), defaultdict(list)
     good = {r["fp"]: (r["med"], r["n"]) for r in db.c.execute("SELECT fp, med, n FROM product_prices WHERE state='folosit' AND n>=6 AND day>=? GROUP BY fp HAVING day=MAX(day)", (catalog.day(now) - 3,))}
     for r in db.c.execute("SELECT title, last_price, facts, url, last_seen, condition FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=100", (now - days * DAY,)):
-        idt = ident.identify(full(r["title"] or "", r["facts"]))
-        if idt.fingerprint in good and idt.broken and repair.worth(r["last_price"], 0.855 * good[idt.fingerprint][0], 0.855 * good[idt.fingerprint][0] - r["last_price"]):
-            g[idt.fingerprint].append((r["last_price"], r["url"] if r["last_seen"] >= now - 2 * DAY else ""))
+        if not ident.identify(full(r["title"] or "", r["facts"])).broken:
+            continue
+        fp = ident.identify(full(repair.clean_title(r["title"] or ""), r["facts"])).fingerprint
+        if fp in good and repair.worth(r["last_price"], 0.855 * good[fp][0], 0.855 * good[fp][0] - r["last_price"]):
+            g[fp].append((r["last_price"], r["url"] if r["last_seen"] >= now - 2 * DAY else ""))
     out = []
     for fp, v in g.items():
         if len(v) < need:
@@ -206,7 +208,7 @@ def text(items: list, fmt) -> str:
     icon = {"sub piață des": "🎯", "rotație rapidă": "⚡", "diferență între zone": "🗺", "preț în creștere": "📈", "preț în scădere": "📉", "categorie": "📦", "licitații": "🏛", "sezon": "📅", "reparații": "🔧"}
     out = []
     for i, x in enumerate(items, 1):
-        nums = " · ".join(([f"câștig posibil ~{fmt(x['profit'])} lei"] if x["profit"] else []) + ([f"capital ~{fmt(x['capital'])} lei"] if x["capital"] else []) + ([f"randament {x['roi']}%"] if x.get("roi") else []) + [f"dificultate {x['effort']}"])
+        nums = " · ".join(([f"câștig posibil ~{fmt(x['profit'])} lei"] if x["profit"] else []) + ([f"capital ~{fmt(x['capital'])} lei"] if x["capital"] else []) + ([f"randament {x['roi']}%"] if x.get("roi") else []) + [f"dificultate {dict(mic='mică', mediu='medie').get(x['effort'], x['effort'])}"])
         where = f"\n   🛒 {x['buy']} → 🏷 {x['sell']}" if x.get("buy") and x["kind"] not in ("sezon", "categorie") else ""
         out.append(f"{i}. {icon.get(x['kind'], '💡')} {x['title']} ({x['kind']})\n   Dovezi: {x['evidence']}{where}\n   {nums}" + (f"\n   👥 Concurență {x['rivals']}" if x.get("rivals") else "") + f"\n   ⚠️ {x['risk']}\n   👉 {x['advice']}"
                    + "".join(f"\n   {u}" for u in x.get("links", [])[:2]))
