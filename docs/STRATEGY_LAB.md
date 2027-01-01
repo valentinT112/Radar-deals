@@ -19,7 +19,7 @@
 | Produse rapide, marjă mică | la ce se vinde în câteva zile ajunge 12%, pentru că banii se învârt |
 | Randament mare | peste 50%, chiar la câștig mic în lei |
 | Produse scumpe | peste 2.500 lei, 12% înseamnă sute de lei |
-| Anunțuri care au scăzut prețul | cine a tăiat 10% se grăbește |
+| Anunțuri care au scăzut prețul | cine a tăiat 10% se grăbește. Încercarea începe în ziua scăderii |
 | Piață foarte clară | cu 20 de anunțuri la fel ajunge 18% |
 | Noi și resigilate | un produs nou se vinde mai ușor |
 
@@ -38,3 +38,14 @@ Arată care regulă merită urmărită, nu cât ai câștiga: pe hârtie prinzi 
 Opt zile din preajma Crăciunului nu sunt o dovadă. Verdictul vine din rezultatele pe hârtie, după ~1 februarie.
 
 Nicio strategie nu intră singură în alerte. O regulă nouă de bani cere acordul tău.
+
+## Ce ai cerut și nu se poate încerca încă
+
+| Strategia | Ce lipsește |
+|---|---|
+| Produse defecte cu reparații rentabile | prețul pieselor și al manoperei. Nicio sursă legală nu le dă pe modele. Până atunci, `/oportunitati` spune doar cât rămâne pentru reparație |
+| Loturi împărțite în bucăți | liste de loturi cu conținut. Platformele mari (Merkandi) refuză citirea automată; pentru un lot găsit de tine există `/palet` |
+| Arbitraj între țări | încercat separat: 840 de oferte europene, niciuna nu acoperă costurile |
+| Arbitraj între orașe | măsurat: prețurile diferă cu 0–3%, mai puțin decât transportul |
+| Produse sezoniere | un an de prețuri. Le strângem din 24 decembrie |
+| Lichidări și licitații | prețul la care se adjudecă; sursele publică doar prețul de pornire |
