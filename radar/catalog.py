@@ -5,6 +5,7 @@
   și după ce anunțurile lui au ieșit din baza de lucru."""
 from __future__ import annotations
 
+import math
 import re
 import statistics
 import time
@@ -114,6 +115,43 @@ def update(db, now=None, fresh_days=3) -> int:
     return n
 
 
+WIDE = 20811                                     # 24 decembrie 2026: de atunci se citesc categorii întregi. Înainte erau doar căutări cu preț minim, deci mediana era prea mare
+
+
+def backfill(db, now=None, fresh_days=3, tick=None, since=WIDE) -> int:
+    """O singură dată: prețul pe zile dinainte să existe catalogul, refăcut din anunțurile păstrate, cu prețul pe care îl aveau atunci.
+    Zilele deja notate nu se ating. Fără asta, tendința s-ar fi văzut abia după o săptămână de la pornire."""
+    now = int(now or time.time())
+    if db.keep_get("preturi_din_urma", 10 ** 9, now):
+        return 0
+    ads, past, names = {}, {}, {}
+    for r in db.c.execute("SELECT listing_id, ts, price FROM listing_snapshots ORDER BY ts"):
+        past.setdefault(r["listing_id"], []).append((int(r["ts"]) // 86400, r["price"]))
+    for k, r in enumerate(db.c.execute("SELECT id, title, first_price, condition, facts, first_seen, last_seen FROM listings WHERE source='olx.ro' AND last_price>=100").fetchall()):
+        if tick and k % 2000 == 0:
+            tick()
+        idt = ident.identify(full(r["title"] or "", r["facts"]))
+        fp = "" if idt.broken or idt.high_risk else idt.fingerprint
+        state = compare.state_of(r["title"], r["condition"] or "") or "folosit"
+        if not fp or state == "defect" or ident.vehicle(r["title"] or "", idt):
+            continue
+        names.setdefault(fp, (idt.brand, " ".join([idt.brand, *sorted(idt.codes), *sorted(idt.variants)]), r["title"][:80]))
+        snaps = past.get(r["id"]) or [(r["first_seen"] // 86400, r["first_price"])]
+        for d in range(max(since, r["first_seen"] // 86400), min(day(now), r["last_seen"] // 86400 + fresh_days)):
+            if p := next((p for at, p in reversed(snaps) if at <= d), None):
+                ads.setdefault((fp, d, state), []).append(p)
+    n = 0
+    for (fp, d, state), prices in ads.items():
+        v = clean(prices)
+        if len(v) < MIN_ADS:
+            continue
+        q = statistics.quantiles(v, n=4, method="inclusive")
+        n += db.c.execute("INSERT OR IGNORE INTO product_prices VALUES(?,?,?,?,?,?,?)", (fp, d, state, len(v), round(q[0]), round(statistics.median(v)), round(q[2]))).rowcount
+        db.c.execute("INSERT INTO products VALUES(?,?,?,?,?,?,?) ON CONFLICT(fp) DO UPDATE SET first_day=MIN(first_day, excluded.first_day)", (fp, *names[fp], d, d, len(v)))
+    db.keep_put("preturi_din_urma", {"randuri": n}, now)
+    return n
+
+
 def clean(prices) -> list:
     """Fără prețuri absurde: sub 40% sau peste 250% din mediană sunt aproape mereu alt produs sau o greșeală."""
     v = sorted(p for p in prices if p and p > 0)
@@ -121,16 +159,25 @@ def clean(prices) -> list:
     return [p for p in v if 0.4 * med <= p <= 2.5 * med]
 
 
-def trend(db, fp: str, state="folosit", days=21, now=None):
-    """Cu cât s-a mișcat prețul produsului (%), dacă avem cel puțin 4 zile notate; altfel None."""
-    if not fp:
+def moved(db, fp: str, state="folosit", days=21, now=None):
+    """(procente, prețul de la început, prețul de acum, zile). None când avem sub 4 zile notate, sub o săptămână, sau când mișcarea încape în împrăștierea
+    prețurilor: cu 7 anunțuri, o mediană sare ușor cu 30% fără ca piața să se fi mișcat. Laptopurile nu au tendință: prețul lor ține de configurație."""
+    if fp.endswith(" laptop"):
         return None
-    rows = db.c.execute("SELECT day, med FROM product_prices WHERE fp=? AND state=? AND day>=? ORDER BY day", (fp, state, day(now) - days)).fetchall()
+    rows = db.c.execute("SELECT day, n, p25, med, p75 FROM product_prices WHERE fp=? AND state=? AND day>=? ORDER BY day", (fp, state, day(now) - days)).fetchall() if fp else []
     if len(rows) < 4 or rows[-1]["day"] - rows[0]["day"] < 7:
         return None
     k = max(1, len(rows) // 3)
-    a, b = statistics.median(r["med"] for r in rows[:k]), statistics.median(r["med"] for r in rows[-k:])
-    return round((b / a - 1) * 100, 1)
+    (a, ea), (b, eb) = ((statistics.median(r["med"] for r in part), statistics.median(0.93 * (r["p75"] - r["p25"]) / math.sqrt(r["n"]) for r in part)) for part in (rows[:k], rows[-k:]))
+    if abs(b - a) < 2.5 * math.hypot(ea, eb) or statistics.median(r["n"] for r in rows[-k:]) < 5:
+        return (0.0, round(a), round(b), rows[-1]["day"] - rows[0]["day"])
+    return round((b / a - 1) * 100, 1), round(a), round(b), rows[-1]["day"] - rows[0]["day"]
+
+
+def trend(db, fp: str, state="folosit", days=21, now=None):
+    """Cu cât s-a mișcat prețul produsului (%); None când nu avem destule zile."""
+    m = moved(db, fp, state, days, now)
+    return m[0] if m else None
 
 
 def history(db, fp: str, state="folosit", days=60, now=None) -> list:

@@ -107,12 +107,13 @@ def moving(db, now=None, days=21, step=8) -> list:
     """Produse al căror preț se mișcă: cele care cresc sunt căutate, cele care scad sunt de evitat în stoc."""
     out = []
     for (fp,) in db.c.execute("SELECT fp FROM product_prices WHERE state='folosit' AND n>=5 GROUP BY fp HAVING COUNT(*)>=5").fetchall():
-        t = catalog.trend(db, fp, days=days, now=now)
-        if t is None or abs(t) < step:
+        m = catalog.moved(db, fp, days=days, now=now)
+        if m is None or abs(m[0]) < step:
             continue
+        t, a, b, over = m
         h = catalog.history(db, fp, days=days, now=now)
         up = t > 0
-        out.append(item("preț în creștere" if up else "preț în scădere", label(db, fp), f"prețul cerut {'a crescut' if up else 'a scăzut'} cu {abs(t):.0f}% în {h[-1][0] - h[0][0]} zile ({h[0][2]:.0f} → {h[-1][2]:.0f} lei, {h[-1][1]} anunțuri)", capital=h[-1][2], risk="o parte din mișcare poate veni din alte anunțuri, nu din piață", advice="merită căutat activ" if up else "nu ține pe stoc; cumpără doar mult sub piață", score=abs(t) / 10 * min(1, h[-1][1] / 15), n=h[-1][1]))
+        out.append(item("preț în creștere" if up else "preț în scădere", label(db, fp), f"prețul cerut {'a crescut' if up else 'a scăzut'} cu {abs(t):.0f}% în {over} zile ({a} → {b} lei, {h[-1][1]} anunțuri)", capital=h[-1][2], risk="o parte din mișcare poate veni din alte anunțuri, nu din piață", advice="merită căutat activ" if up else "nu ține pe stoc; cumpără doar mult sub piață", score=abs(t) / 10 * min(1, h[-1][1] / 15), n=h[-1][1]))
     return sorted(out, key=lambda x: -x["score"])
 
 

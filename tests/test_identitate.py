@@ -57,3 +57,16 @@ def test_a_bar_code_names_the_product(tmp_path):
     shopdb.record(db, "tp:1", "magazin", "Bosch GSR 12V-15 solo", "https://m.ro/1", 300, ean="4006381333931")
     assert catalog.valid_ean("4006381333931") and not catalog.valid_ean("4006381333932") and not catalog.valid_ean("0712345678")
     assert catalog.by_ean(db, "2 x 4006381333931 bucati") == "Bosch GSR 12V-15 solo" and catalog.by_ean(db, "4006381333932") == "" and catalog.by_ean(db, "fara cod") == ""
+
+
+def test_a_pallet_list_with_bar_codes(tmp_path, monkeypatch):
+    import scanner
+    from radar import shopdb
+    from radar.db import DB
+    db = DB(tmp_path / "p.db")
+    shopdb.record(db, "tp:1", "magazin", "Bosch GSR 12V-15 solo", "https://m.ro/1", 300, ean="4006381333931")
+    monkeypatch.setattr(scanner, "DBX", db)
+    asked = []
+    monkeypatch.setattr(scanner, "estimate_price", lambda st, cfg, q: asked.append(q) or (200, 9))
+    out = scanner.palet_text({}, {}, "/palet 500\n4006381333931;3\n2 x Makita DHP484")
+    assert "Bosch" in asked[0] and "Makita" in asked[1] and "3× Bosch GSR 12V-15 solo" in out

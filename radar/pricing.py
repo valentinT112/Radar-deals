@@ -31,6 +31,8 @@ class MarketEstimate:
     n: int = 0
     used: int = 0
     median: float | None = None
+    low: float | None = None                         # cel mai mic preț cerut, fără valorile aberante
+    mean: float | None = None
     conservative: float | None = None
     upper: float | None = None
     confidence: float = 0.0
@@ -45,7 +47,7 @@ class MarketEstimate:
     evidence: list = field(default_factory=list)  # max 10 observații, pentru trasabilitate
 
     def as_dict(self):
-        return {k: getattr(self, k) for k in ("n", "used", "median", "conservative", "upper", "confidence",
+        return {k: getattr(self, k) for k in ("n", "used", "low", "median", "mean", "conservative", "upper", "confidence",
                                               "low_confidence", "dispersion", "evidence_type")}
 
 
@@ -57,15 +59,19 @@ def _quantile(sorted_vals, q):
     return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
 
 
-def remove_outliers(vals):
-    """Elimină valorile aberante cu regula IQR (1.5×), apoi tăiem 10% de la capete dacă sunt multe."""
+def plausible(vals) -> list:
+    """Fără valorile aberante (regula IQR, 1.5×): un preț de 1 leu sau de zece ori mai mare nu e o ofertă la produsul acela."""
     v = sorted(x for x in vals if x and x > 0)
     if len(v) < 4:
         return v
     q1, q3 = _quantile(v, 0.25), _quantile(v, 0.75)
     iqr = q3 - q1
-    lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-    v = [x for x in v if lo <= x <= hi]
+    return [x for x in v if q1 - 1.5 * iqr <= x <= q3 + 1.5 * iqr]
+
+
+def remove_outliers(vals):
+    """Fără valorile aberante, apoi tăiem 10% de la capete dacă sunt multe."""
+    v = plausible(vals)
     if len(v) >= 10:
         k = len(v) // 10
         v = v[k:len(v) - k]
@@ -89,7 +95,8 @@ def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
     est.brought = min(est.used, sum(bool(o.asked) for o in base))
     if len(vals) < 3:
         return est
-    est.median = round(statistics.median(vals), 2)
+    est.median, est.mean = round(statistics.median(vals), 2), round(statistics.fmean(vals), 2)
+    est.low = round(min(plausible([o.price for o in base])), 2)
     p25, p75 = _quantile(vals, 0.25), _quantile(vals, 0.75)
     est.dispersion = round((p75 - p25) / est.median, 3) if est.median else None
     disc = 0.0 if est.evidence_type == SOLD else active_discount

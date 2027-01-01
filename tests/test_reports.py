@@ -83,7 +83,9 @@ def test_regions(bot):
 
 def test_price_moves_need_several_days(bot):
     db = scanner.DBX
-    prices(db, "a b", [1000, 1000, 1010, 1050, 1080, 1100, 1120, 1150, 1180])
+    prices(db, "a b", [1000, 1000, 1010, 1050, 1080, 1100, 1120, 1150, 1180], n=60)
+    prices(db, "e f", [1000, 1000, 1010, 1050, 1080, 1100, 1120, 1150, 1180], n=6)   # aceeași mișcare pe 6 anunțuri încape în împrăștierea prețurilor
+    prices(db, "lenovo 3 laptop", [1000, 1000, 1010, 1050, 1080, 1100, 1120, 1150, 1180], n=60)   # laptopurile diferă prin configurație, nu prin dată
     prices(db, "c d", [1000, 1200])                                        # două zile nu sunt o tendință
     x, = O.moving(db, now=NOW)
     assert x["kind"] == "preț în creștere" and "1.0" not in x["evidence"] and "9 zile" not in x["evidence"]

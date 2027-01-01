@@ -1562,15 +1562,17 @@ def palet_text(st, cfg, text):
             cost = int(re.sub(r"\D", "", head[1]))
         except ValueError:
             pass
-    items = [x for x in (parse_manifest_line(l) for l in lines[1:]) if x]
+    items = []
+    for l in lines[1:]:
+        x, named = parse_manifest_line(l), catalog.by_ean(DBX, l) if DBX else ""      # listele de lot au adesea doar coduri de bare
+        few = re.search(r"(?<!\d)\d{1,3}(?!\d)", catalog.EAN.sub(" ", l)) if named else None
+        items += [(clean_query(named), int(few[0]) if few else 1, named[:60])] if named else [x] if x else []
     if not items:
         return ("📦 CALCULATOR PALET\nTrimite costul în lei și lista de produse, câte unul pe rând:\n\n"
                 "/palet 5200\n2 x Bosch GSR 12V\nCTEK MXS 5.0\nDisc frana Brembo 09.A\n\n"
                 "Sau atașează fișierul (CSV/TXT) cu legenda „/palet 5200”. Verific primele 40 de produse.")
     rows, unknown, total = [], [], 0
     for q, qty, orig in items[:40]:
-        if DBX and (named := catalog.by_ean(DBX, orig)):       # listele de lot au adesea doar coduri de bare
-            q, orig = clean_query(named), f"{named[:60]} ({orig[:20]})"
         med, n = estimate_price(st, cfg, q)
         if med:
             rows.append((med * qty, qty, orig, med))
