@@ -180,6 +180,19 @@ def test_second_look_reads_the_warnings(last):
     assert last(sheet(), exact, "Mici defecte estetice, normale pentru vârstă. Revizie cu schimb de ulei și filtre. Accept schimb cu auto mai ieftin.")[3]["g"] in ("A", "B")
 
 
+def test_second_look_listens_to_the_ai(last, monkeypatch):
+    """AI-ul poate doar să coboare o mașină, cu un citat din anunț; fără cheie nu e întrebat."""
+    exact = [car(f"e{i}", 37000 + i * 300, site="av", km=185000 + 1000 * i) for i in range(7)]
+    asked = []
+    monkeypatch.setattr(scanner.ai, "ask", lambda *a, **k: asked.append(a) or {"kept": [("defect", "turbina fluiera")], "dropped": 0, "tin": 900, "tout": 40, "error": ""})
+    assert last(sheet(), exact, "Masina merge bine, turbina fluiera putin")[3]["g"] in ("A", "B") and not asked
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setitem(C, "ai", {"enabled": True})
+    ok, _, text, meta = last(sheet(), exact, "Masina merge bine, turbina fluiera putin")
+    assert ok and meta["g"] == "C" and "„turbina fluiera” (observat de AI)" in text and len(asked) == 1
+    assert scanner.DBX.c.execute("SELECT changed FROM ai_log").fetchone()[0] == 1
+
+
 def test_second_look_adds_the_vat(last):
     exact = [car(f"e{i}", 37000 + i * 300, site="av", km=185000 + 1000 * i) for i in range(7)]
     eur = round(21000 / scanner.DBX_EUR["v"])

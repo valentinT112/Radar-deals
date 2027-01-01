@@ -3052,10 +3052,11 @@ def car_second_look(cfg, meta, text, extra, page):
             body = ""
     says = AUTOVIT_SAYS.get(next((x["ind"] for x in same if x["url"] == meta["u"]), ""), "")
     warn = [w for w in carcheck.serious(carcheck.judge(page["desc"], ad["title"], ad["price"], "", ad["km"] or 0, rate)[1]) if not (vat and "TVA" in w)]
+    warn += (seen := ai.notes(DBX, meta["l"], vehicle.label(ad), ad["title"], page["desc"], cfg, sure=meta.get("g") in ("A", "B")))      # doar coboară; oprit dacă nu e pusă cheia
     few = "" if len(comps) >= 5 else f"{'doar ' + str(len(comps)) if comps else 'nicio'} mașin{'ă' if len(comps) < 2 else 'i'} cu aceeași cutie și rulaj apropiat, deci prețul nu e verificat a doua oară"
     more = {"page": True, "warn": warn, "cap": few or (f"Autovit îi trece prețul „{says}”" if says in ("în medie", "peste medie") else ""),
             "why": ([f"verificată cu {len(comps)} mașini cu aceeași cutie{' și caroserie' if body else ''}"] if not few else []) + (["și Autovit o trece „sub medie”"] if says == "sub medie" else []),
-            "risks": (["nebifat în fișă: " + ", ".join(i["no"])] if i.get("no") else []) + (["prețul e fără TVA; aici l-am socotit cu TVA"] if vat else [])}
+            "risks": seen + (["nebifat în fișă: " + ", ".join(i["no"])] if i.get("no") else []) + (["prețul e fără TVA; aici l-am socotit cu TVA"] if vat else [])}
     if few:                                                   # rămâne comparația de la prima vedere, dar cu ce am aflat din fișă
         comps = vehicle.market(ad, wide.pool(DBX, ad["mk"], ad["year"], back=2)) if vehicle.complete(ad) else []
         if len(comps) < 4:
@@ -4098,6 +4099,8 @@ def scan_anabi(cfg, st, every=6 * 3600, show=5, details=10):
             note_auctions(st, [(x["title"], anabi.cost(x), k[0], x["url"]) for x, k in rows[:show] if k and not x.get("broken")], "ANABI")
             for x, _ in rows[:show]:
                 seen[x["id"]] = [x["price"], int(now)]
+    if rows and not sent and ro_hour() < 8:                  # găsite noaptea: le trimitem după ora 8, nu peste 6 ore
+        m["ts"] = int(now) - every + (8 - ro_hour()) * 3600
     log(f"ANABI: {len(got)} licitații deschise, {len(new)} noi, {len(rows)} sub piață sau fără comparație, {sent} trimise.")
     return sent
 

@@ -16,17 +16,17 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1100 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1120 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
 | Integrare (tot drumul, de la anunț la mesaj) | 262 |
-| Regresie (greșeli vechi, să nu revină) | 173 |
-| Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 124 |
+| Regresie (greșeli vechi, să nu revină) | 191 |
+| Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
 | Identificare și potrivire | 248 |
-| Preț de piață | 84 |
+| Preț de piață | 85 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |
@@ -108,6 +108,10 @@ Măsurat la 1 ianuarie pe tabelul de 38.627 de mașini, pe 3.136 de etichete de 
 
 Avertismentele din descriere apăreau la 23% din mașini, aproape toate false (schimb de ulei făcut, „acceptăm schimb”, scuze pentru greșeli de scriere). Acum apar la 8%.
 
+## AI-ul, cu cheie reală
+
+79 de anunțuri nevăzute, etichetate înainte: 23 din 24 de probleme găsite, o alarmă falsă la 45 de anunțuri curate, un citat inventat (aruncat), 0 erori. Detalii și comparația cu regulile: [AI_ENGINE.md](AI_ENGINE.md).
+
 ## Bani
 
 Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import și flux de bani: toate cazurile din teste dau rezultatul calculat de mână (`test_engines`, `test_capital`, `test_learning`, `test_landed`).
@@ -116,11 +120,10 @@ Formulele de profit, ROI, prag de rentabilitate, preț maxim, capital, import ș
 
 - 2.000 de titluri citite în ~1 s, 200.000 de potriviri în ~0,3 s, un anunț judecat în ~0,03 s. Testele pică dacă durează de câteva ori mai mult.
 - Repetiție cu baza reală, pe GitHub Actions: două scanări complete, 0 erori, 15,5 și 9,7 minute.
-- În funcționare, la 1 ianuarie între 03:52 și 06:00 UTC: 6 cicluri și 3 treceri rapide (132–145 s), 0 erori, maximum 794 MB de memorie (înainte de 2.0: ~290 MB).
+- În funcționare, la 1 ianuarie între 03:52 și 07:56 UTC: 12 cicluri și 8 treceri rapide (114–145 s), 0 erori, maximum 803 MB de memorie (înainte de 2.0: ~290 MB).
 
 ## Ce nu e dovedit
 
 - Precizia de 90% la alertele sigure, pe date noi.
-- Verificarea cu AI: testată doar cu răspunsuri pregătite, nu cu o cheie reală.
 - Instalarea pe un server: scriptul nu a rulat pe unul real.
 - Viteza de vânzare, tendința și oportunitățile: au nevoie de câteva zile sau săptămâni de date.

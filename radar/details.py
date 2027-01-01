@@ -63,8 +63,9 @@ def facts(title: str, desc: str = "", params: dict | None = None) -> tuple[str, 
         no = re.search(r"\b(?:doar |numai |versiunea |varianta |model )(?:wi-?fi|gps|bluetooth|bt)\b|\bfara (?:sim|lte|cellular)\b", t)
         add += ["wifi"] if no else ["lte"] if sim else []
     if "ps5" in a.codes and not a.variants & {"disc", "digital", "pro"}:
-        disc, digi = re.search(r"\b(?:cu (?:disc|disk|unitate|cititor|blu-?ray)|disc edition|disk edition|versiunea (?:cu )?dis[ck]|unitate (?:de )?disc|cititor (?:de )?dis[ck])", t), re.search(r"\bdigital\w*\b|\bfara (?:disc|disk|unitate)\b", t)
-        add += ["disc"] if disc and not digi else ["digital"] if digi and not disc else []
+        disc, digi = re.search(r"\b(?:cu (?:disc|disk|unitate|cititor|blu-?ray)|disc edition|disk edition|versiunea (?:cu )?dis[ck]|unitate (?:de )?disc|cititor (?:de )?dis[ck])", t), re.search(r"\bdigital\w*\b|\b(?:fara|nu are|nu include) (?:disc|disk|unitate|cititor)\b", t)
+        no = re.search(r"\b(?:fara|nu are|nu include) (?:unitate|cititor)\b", t)      # „nu are unitate de disc” conține și „unitate de disc”
+        add += ["digital"] if no else ["disc"] if disc and not digi else ["digital"] if digi and not disc else []
     if a.brand == "xbox" and "seriesx" in a.codes and _capacity(t) == "512gb":
         clash.append("Xbox Series X are 1 TB; cu 512 GB e Series S")
     if "ps5" in a.codes and "disc" in a.variants and re.search(r"\bfara (?:unitate\w*|cititor\w*|dis[ck])\b", t):

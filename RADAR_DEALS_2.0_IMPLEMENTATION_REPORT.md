@@ -1,6 +1,6 @@
 # Radar Deals 2.0 – raport de implementare
 
-1 ianuarie 2027. Publicat pe `main` în șase pași („Radar 2.0, pasul 1–6”). Înainte de 2.0 rula versiunea `2380268`.
+1 ianuarie 2027. Publicat pe `main` în șapte pași („Radar 2.0, pasul 1–7”). Înainte de 2.0 rula versiunea `2380268`.
 
 ## Pe scurt
 
@@ -9,7 +9,7 @@
 - **Prețurile chiar sunt bune:** 75% din ofertele sigure au dispărut de pe OLX în cel mult 12 zile, față de 31% la anunțurile cu preț obișnuit de aceeași vechime.
 - **La ce să te aștepți:** pe anunțurile din decembrie ar fi ieșit cam 8–16 oferte sigure și vreo 10 de verificat pe zi. E o estimare, nu o promisiune.
 - **Ce nu e dovedit încă:** precizia de 90% la alertele sigure. Am măsurat 88% pe 26 de oferte. Cifra reală o dau alertele din zilele următoare.
-- **Cost:** 0 lei pe lună, ca înainte.
+- **Cost:** rularea e gratuită; AI-ul costă sub 1 $ pe lună.
 
 | Ținta ta | Rezultat măsurat | Atinsă? |
 |---|---|---|
@@ -114,7 +114,7 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 - **Soluția:** scor din 10 componente, cu punctele scrise în alertă. A și B se trimit imediat, C merge la „de verificat”, D se vede doar în tablou. Voturile, cumpărările și vânzările tale devin propuneri, pe care le aprobi sau le respingi din buton. Istoricul se păstrează.
 - **Riscuri:** praguri prea stricte pierd oferte; se vede în cele 6 pierdute din secțiunea 5.
 - **Verificat:** 56 de oferte reale judecate din nou și 229 citite una câte una.
-- **AI-ul:** citește descrierea și caută probleme. Orice problemă trebuie să aibă un citat care chiar există în anunț, altfel e ignorată. Nu vede prețuri și poate doar să coboare o ofertă. **E oprit: cere cheia ta și nu a fost încercat cu una reală.**
+- **AI-ul:** citește descrierea și caută probleme. Orice problemă trebuie să aibă un citat care chiar există în anunț, altfel e ignorată. Nu vede prețuri și poate doar să coboare o ofertă. **Pornit la 1 ianuarie, cu cheia ta.** Pe 79 de anunțuri nevăzute a găsit 23 din 24 de probleme și a dat o alarmă falsă la 45 de anunțuri curate.
 
 ### Faza 6 – surse noi
 
@@ -208,23 +208,23 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1100` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1120` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
 | Integrare | 262 |
-| Regresie | 173 |
-| Contractul surselor | 124 |
+| Regresie | 191 |
+| Contractul surselor | 125 |
 | Identificare și potrivire | 248 |
-| Preț de piață | 84 |
+| Preț de piață | 85 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |
 | Viteză | 2 |
 | Recuperare după erori | 20 |
 
-În plus, pe GitHub: două scanări complete cu baza reală, fără trimitere, apoi două ore de funcționare reală (6 cicluri și 3 treceri rapide). 0 erori.
+În plus, pe GitHub: două scanări complete cu baza reală, fără trimitere, apoi patru ore de funcționare reală (12 cicluri și 8 treceri rapide). 0 erori.
 
 ## 7. Probleme rămase
 
@@ -233,7 +233,7 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 3. **Recall-ul e mai mic decât precizia.** Multe titluri nu spun modelul; acolo oferta se pierde sau ajunge la „de verificat”.
 4. **Prețurile sunt cerute, nu de vânzare.** Nicio sursă legală nu arată vânzările încheiate. Corectăm cu vânzările tale, după ce notezi cel puțin 5.
 5. **Viteza de vânzare, tendința și oportunitățile** au nevoie de zile sau săptămâni de urmărire. Sezonul rămâne ipoteză.
-6. **AI-ul nu a fost încercat cu o cheie reală**, iar scriptul de server nu a rulat pe un server real.
+6. **Scriptul de server** nu a rulat pe un server real.
 7. **18 magazine nu răspund** la adresele GitHub. Nu ocolim refuzul.
 8. **O funcție de 221 de linii** (scanarea) trebuie împărțită; merge corect, dar se modifică greu.
 
@@ -243,8 +243,8 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 |---|---|---|
 | Rulare (GitHub Actions, depozit public) | 0 lei | server propriu: 4,49–5,99 € fără TVA ([OVHcloud](https://www.ovhcloud.com/en/vps/), [Hetzner](https://www.vpsbenchmarks.com/hosters/hetzner/plans/cx23)) |
 | Telegram | 0 lei | – |
-| AI pentru descrieri | oprit | sub 1 $ pe lună la limita de 60 de verificări pe zi (calcul, nu măsurat; [prețuri](https://platform.claude.com/docs/en/about-claude/pricing)), cu o încărcare minimă de 5 $ |
-| **Total** | **0 lei** | **sub 10 € pe lună** |
+| AI pentru descrieri | cel mult ~0,8 $ pe lună, din creditul tău (0,0002 $ pe anunț, măsurat) | – |
+| **Total** | **sub 1 $ pe lună** | **sub 10 € pe lună**, cu server |
 
 ## 9. Instalare și deploy
 
@@ -265,14 +265,13 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 | 1–7 ianuarie | Verific fiecare alertă A și B reală | precizia pe cel puțin 30 de alerte |
 | 8–21 ianuarie | Repar greșelile găsite; decizi regula ROI 15–25% | precizie de cel puțin 90% |
 | 22–31 ianuarie | Primele propuneri de praguri din voturile tale | măcar o propunere cu dovezi |
-| Februarie | Viteza de vânzare pe produs, după 30 de zile de urmărire; prima încercare cu AI, dacă vrei | zile până la dispariție pentru 50 de produse |
+| Februarie | Viteza de vânzare pe produs, după 30 de zile de urmărire; cât de des a avut dreptate AI-ul | zile până la dispariție pentru 50 de produse |
 | Martie | Recalibrarea prețului de revânzare cu vânzările tale reale | diferența dintre estimat și realizat sub 10% |
 | Oricând | Surse care cer acordul tău sau al magazinului | fiecare citită real înainte de pornire |
 
 ## 11. Ce așteaptă decizia ta
 
 1. **Regula de randament.** Primești și oferte cu ROI 15–25%, dacă profitul e de cel puțin 250 lei? E gata, oprită.
-2. **AI-ul.** Cheia o pui tu în GitHub Secrets, ca `ANTHROPIC_API_KEY`.
-3. **Serverul.** Îl iei doar dacă îl vrei și pentru alte proiecte.
-4. **ANABI pe canalul public.** Acum apare doar la tine.
-5. **PFA sau firmă.** Cumpărarea repetată ca să revinzi e activitate comercială. Întreabă un contabil înainte să crești. Sursele sunt în [docs/ARBITRAGE.md](docs/ARBITRAGE.md).
+2. **Serverul.** Îl iei doar dacă îl vrei și pentru alte proiecte.
+3. **ANABI pe canalul public.** Acum apare doar la tine.
+4. **PFA sau firmă.** Cumpărarea repetată ca să revinzi e activitate comercială. Întreabă un contabil înainte să crești. Sursele sunt în [docs/ARBITRAGE.md](docs/ARBITRAGE.md).

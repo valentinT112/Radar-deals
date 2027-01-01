@@ -43,7 +43,7 @@ HARD = [(n, re.compile(NEG + "(?:" + rx + ")")) for n, rx in [      # negația p
 PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )?(s2\d))\b")
 BATTERY_WORD = re.compile(r"\b(?:bater\w*|sanatat\w* (?:a )?bater\w*|capacitat\w* (?:a )?bater\w*|battery(?: health)?)(?: \w+){0,4}? (\d{2,3})\b(?! ?(?:mah|ore|h|ah|wh|w|v|luni|ani|zile|lei|gb|cicl))|\b(\d{2,3}) ?(?:la suta |procent\w* )?(?:din |de )?(?:sanatat\w* |viata |capacitat\w* )?(?:a )?bater\w*\b")
 BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
-SOFT = re.compile(NEG + r"\b(eroare|erori|ciobi\w*|spartur\w*|(?:display|ecran|sticl|bater|spate)\w*(?: \w+){0,2} (?:schimbat|inlocuit|compatibil|neoriginal)\w*|schimbat\w* (?:display|ecran|sticl|bater)\w*|fara (?:lama|lant|telecomanda|obiectiv|cablu|teava|perie|suport)|nu mai (?:are|tine)|defect\w*|accident\w*|dauna|daune|stricat\w*|problem[ae]|spart\w*|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
+SOFT = re.compile(NEG + r"\b(stare (?:\w+ ){0,2}(?:rea|proasta|deplorabila)|eroare|erori|ciobi\w*|spartur\w*|(?:display|ecran|sticl|bater|spate)\w*(?: \w+){0,2} (?:schimbat|inlocuit|compatibil|neoriginal)\w*|schimbat\w* (?:display|ecran|sticl|bater)\w*|fara (?:lama|lant|telecomanda|obiectiv|cablu|teava|perie|suport)|nu mai (?:are|tine)|defect\w*|(?<!teren )(?<!terenuri )accident\w*|dauna|daune|stricat\w*|problem[ae]|spart(?:a|e|i|ur\w*)?|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp|maneta|manete|controller\w*)|rate|leasing|avans|schimb)\b")
 
 
@@ -68,6 +68,12 @@ def parse_detail(html: str) -> dict:
 
 NEGATE = re.compile(r"\b(fara|nu (?:prezinta|are|exista|au|este|e|sunt)|nici un\w*|niciun\w*|zero)\b")
 BUT = re.compile(r"\b(dar|doar|insa|singur\w*|decat|in afara|cu exceptia)\b")
+AGAIN = re.compile(r"(?<!nu )\b(?:este|e|are|prezinta) (?:un |o |putin |usor |cam )?$")      # „fără defecte fizice, este crăpat în spate”: verbul spune din nou ceva
+
+
+def _undone(between: str) -> bool:
+    """Negația de dinainte nu mai ține: urmează „dar…” sau o afirmație nouă."""
+    return bool(BUT.search(between) or AGAIN.search(between))
 
 
 def _phones(t):
@@ -145,9 +151,18 @@ def _denied(desc: str, rx) -> bool:
         p = norm_text(part)
         for m in rx.finditer(p):
             neg = [x.end() for x in NEGATE.finditer(p[:m.start()])]
-            if not neg or m.start() - neg[-1] > 60 or BUT.search(p[neg[-1]:m.start()]):
+            if not neg or m.start() - neg[-1] > 60 or _undone(p[neg[-1]:m.start()]):
                 return False
     return True                                              # negat peste tot, sau „găsit” doar peste granița dintre două propoziții
+
+
+SPARE = re.compile(r"\b(?:bonus\w*|cadou|la pachet|motorul vechi|bateria veche|ecranul vechi|display ?ul vechi)\b")
+
+
+def _only_the_gift(desc: str, rx) -> bool:
+    """„Bonus: motorul vechi, bun pentru piese”: se vinde o trotinetă întreagă, iar piesele sunt pe lângă."""
+    hits = [p for part in re.split(r"[.!?;\n•*]+", desc or "") if rx.search(p := norm_text(part))]
+    return bool(hits) and all(SPARE.search(p) for p in hits)
 
 
 def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
@@ -176,7 +191,7 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
     if FOREIGN.search(desc or ""):
         return "contact din străinătate", []
     for name, rx in HARD:
-        if rx.search(t) and not (name in DAMAGE and _denied(desc, rx)):
+        if rx.search(t) and not (name in DAMAGE and _denied(desc, rx)) and not (name == "pentru piese" and _only_the_gift(desc, rx)):
             return name, []
     mine, theirs = _phones(norm_text(title)), _phones(t[:130])
     # „S26 Ultra” în titlu, dar descrierea începe cu „vând S23 Ultra”; modelele cerute la schimb apar mai târziu sau alături de cel vândut
@@ -184,6 +199,10 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
         return "descrierea spune alt model", []
     b = battery(desc)
     return "", ([f"{BATTERY_NOTE} {b}% (de schimbat)"] if 0 < b < 80 else []) + soft(desc)[:3]
+
+
+INSTALMENTS = re.compile(r"\b(?:posibil\w*|se poate|achizition\w*|cumpar\w*|finantare|credit|unicredit|tbi|klarna|buletin\w*|rate (?:fixe|egale|lunare|fara|prin)|(?:si |sau )?(?:in|prin) rate)\b")
+OWED = re.compile(r"\brate(?:le)? (?:ramase|neplatite|restante|de plata|de achitat)|\b(?:preiau|preluare|mai are|mai sunt)\b.{0,20}\brate\b")
 
 
 def soft(desc: str) -> list:
@@ -194,12 +213,14 @@ def soft(desc: str) -> list:
         for m in SOFT.finditer(p):
             before = p[:m.start()]
             neg = [x.end() for x in NEGATE.finditer(before)]
-            if neg and not m[0].startswith(("fara", "nu ")) and not BUT.search(before[neg[-1]:]):
+            if neg and not m[0].startswith(("fara", "nu ")) and not _undone(before[neg[-1]:]):
                 continue                                         # „nu prezintă urme de utilizare, zgârieturi sau alte defecte”
             if re.search(r"\b(nu|nici)$", before.strip()) and re.match(r"necesita|trebuie|are ceva", m[0]):
                 continue
             if m.start() - last < 40:
                 continue
+            if m[0] == "rate" and not OWED.search(p) and INSTALMENTS.search(p[max(0, m.start() - 60):m.end() + 40]):
+                continue                                         # „posibilitate de achiziționare în rate”: reclama magazinului, nu o datorie
             last = m.start()
             a, z = max(0, p.rfind(" ", 0, max(0, m.start() - 22)) + 1), p.find(" ", min(len(p), m.end() + 22))
             warn.append(p[a:z if z > 0 else len(p)].strip())

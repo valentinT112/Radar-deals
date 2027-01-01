@@ -56,7 +56,7 @@ Sub fiecare alertă ai butoane: 👍 bun, 👎 fals, ⭐ salvez, 🛒 cumpărat,
 
 ## Opțional: verificarea descrierii cu AI
 
-E oprită. O pornești cu secretul `ANTHROPIC_API_KEY` și `enabled: true` la `ai:` în `config.yaml`. AI-ul citește descrierea și semnalează problemele, cu citat din anunț. Nu vede și nu dă prețuri, și poate doar să coboare o ofertă. Detalii: [docs/AI_ENGINE.md](docs/AI_ENGINE.md).
+Merge doar dacă pui secretul `ANTHROPIC_API_KEY` pe GitHub (cheie de pe [platform.claude.com](https://platform.claude.com/keys/api-keys), credit de minimum 5 $). AI-ul citește descrierea și semnalează problemele, cu citat din anunț. Nu vede și nu dă prețuri, și poate doar să coboare o ofertă. Costă cel mult ~0,8 $ pe lună. Detalii: [docs/AI_ENGINE.md](docs/AI_ENGINE.md).
 
 ## Pe calculator, în loc de GitHub
 

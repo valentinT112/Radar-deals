@@ -76,3 +76,12 @@ def test_changed_page_is_reported(ready, monkeypatch, capsys):
 
 def test_off_in_config(ready):
     assert scanner.scan_anabi({"defaults": {}}, {"settings": {}}) == 0
+
+
+def test_found_at_night_goes_out_after_eight(ready, monkeypatch):
+    """O licitație găsită la 6 dimineața aștepta următoarea citire, peste 6 ore."""
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 6)
+    monkeypatch.setattr(scanner, "fetch", lambda u: page() if "/auction/" in u else card(1, "VW PASSAT", "12,084.50") if u.endswith("licitatiionline/") else "")
+    st = {"settings": {}}
+    assert scanner.scan_anabi({"defaults": {"anabi": True}}, st) == 0
+    assert abs(st["anabi"]["ts"] + 6 * 3600 - (time.time() + 2 * 3600)) < 60 and not st["anabi"]["seen"]
