@@ -8,6 +8,8 @@
 - **Prețul la care vinzi hotărăște viteza.** Cu 5% sub prețul obișnuit, un anunț pleacă de ~2,6 ori mai repede decât cu 5% peste. Vehiculele stau luni, la orice preț.
 - **Fiecare ofertă are trei scenarii și cinci riscuri**, cu motivul scris lângă fiecare.
 - **Recunoașterea a crescut pe titluri nevăzute:** precizie 87,8% (era 80,6% la 2.0), recall 89,7% (era 75,1%). Ținta de 90% la precizie nu e atinsă.
+- **Ofertele alese dispar de trei ori mai des decât anunțurile obișnuite:** 75% în 3–7 zile, față de 23%. Nu dovedește că s-au vândut, dar arată că nu le vede bine doar botul.
+- **Am găsit de ce se pierdeau oferte:** un anunț se judeca o singură dată, la prima vedere, când în memorie erau prea puține la fel. În memoria de azi erau 27 de vehicule și cel puțin 12 produse încă active și bune, netrimise niciodată. Acum se compară din nou, vehiculele la opt ore, produsele o dată pe zi.
 - **Ce nu a ieșit:** magazinele second-hand găsite automat nu au prețuri bune de revânzare, iar arbitrajul cu Europa tot nu dă profit. Scriu asta ca să nu le mai căutăm degeaba.
 
 ## Fazele
@@ -18,9 +20,9 @@
 | 2. Product Intelligence | nume lipite, coduri de bare, familii noi, trei runde de greșeli reale | 87,8% / 89,7% pe 218 titluri nevăzute; zero perechi greșite din 48 |
 | 3. Market Price | șapte prețuri, istoricul refăcut, tendințe doar peste zgomot | din 85 de „mișcări” de preț au rămas 11 reale |
 | 4. Resale Predictor | șansă, zile, concurență, trei scenarii cu câștig net | vezi mai sus; calibrarea se reface zilnic pe verificări noi |
-| 5. Marketplace Discovery | caută singur surse, citește termenii în 8 limbi, compară prețurile cu OLX, propune | 97 de site-uri verificate în 2 minute: 16 se pot citi, 0 cu câștig acum |
+| 5. Marketplace Discovery | caută singur surse, citește termenii în 8 limbi, compară prețurile cu OLX, propune | 97 de site-uri verificate: 16 se pot citi, 0 cu câștig acum |
 | 6. Arbitraj | România → UE, costul timpului, diferențe între orașe cu linkuri | 840 de oferte europene, 0 profitabile în ambele sensuri |
-| 7. Opportunity Hunter | piață de cumpărare și de vânzare, concurență, dificultate; reparații rentabile | 4 modele de telefon cu loc de reparație, 1 diferență între orașe |
+| 7. Opportunity Hunter | piață de cumpărare și de vânzare, concurență, dificultate; reparații rentabile | 4 modele de telefon cu loc de reparație; nicio diferență între orașe cu destule dovezi |
 | 8. Strategy Lab | 8 strategii pe istoric și pe hârtie, fără date din viitor | „produse rapide, marjă mică” pune banii la treabă de 1,5 ori mai bine pe istoric; verdictul, după rezultatele pe hârtie |
 | 9. Capital Optimizer | `/alege` compară ofertele după cât lucrează banii | exemplul tău: A folosește banii de 8 ori mai bine decât B; cu 5.000 lei încap amândouă |
 | 10. Deal Verification | cinci riscuri, descriere schimbată, distanță, felul predării | – |
@@ -37,6 +39,8 @@ Nu erau în niciun document. Toate au teste.
 - **`/magazine idei`** chema o funcție care nu exista și răspundea mereu „nu am putut citi”. Un test nou prinde orice astfel de greșeală.
 - **Prețurile afișate se tăiau** în loc să se rotunjească.
 - **Viteza unui produs** era socotită din 8 verificări, deși produsele din aceeași categorie diferă doar cu ±15%: era mai mult zgomot.
+- **`/simulare` promitea câștiguri de două ori mai mari decât banii puși**, fiindcă folosea și alertele din decembrie, cu prețuri greșite. Acum folosește doar ofertele judecate cu regulile de azi.
+- **Mesajele lungi își pierdeau sfârșitul**, fără niciun semn.
 - **Două teste cădeau în anumite zile** (duminica sau după o săptămână). Le-am rulat pe patru date viitoare; acum trec oricând.
 
 ## Livrabilele cerute

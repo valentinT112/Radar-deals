@@ -239,6 +239,28 @@ O mașină se judeca o singură dată, la prima vedere. Dacă atunci erau în me
 
 **Reparat:** fiecare vehicul se compară din nou cam la opt ore, cu ce s-a strâns între timp. Alerta spune de când e anunțul la vânzare.
 
+### Produse judecate prea devreme, și o dovadă că ofertele sunt reale
+
+Aceeași întrebare la produse: din 46.799 de anunțuri nevăzute de peste 30 de ore, 261 treceau pragurile abia acum. Le-am deschis pe primele 140:
+
+| | Câte |
+|---|---|
+| Dispăruseră | 106 (76%) |
+| Oprite la citire (ecran ars, blocat, cere bani în avans, altă variantă) | 22 |
+| Încă active și bune | 12: 3 de clasa B, 9 „de verificat” |
+
+**Reparat:** anunțurile de până la 14 zile se compară din nou, cam o dată pe zi. Cele oprite la citire nu se mai redeschid, iar cele dispărute ies din calcul.
+
+Dispariția nu dovedește o vânzare, dar diferența spune ceva despre alegerea ofertelor:
+
+| Dispărute după 3–7 zile | Anunțuri | Dispărute |
+|---|---|---|
+| Cele care trec pragurile botului | 69 | 75% |
+| Orice anunț sub 75% din prețul obișnuit | 45 | 62% |
+| La prețul obișnuit (95–110%) | 57 | 23% |
+
+Ce trece pragurile dispare de trei ori mai des decât un anunț la preț normal. De aceea contează minutele, nu orele, de la publicare la alertă.
+
 **Scăderile de preț la vehicule** sunt rare: din 430 de anunțuri aproape de prag, recitite după 2–9 zile, 9 scăzuseră cu cel puțin 2%, iar 2 deveniseră oferte. Nu merită citite special; în schimb, orice pagină recitită pentru alt motiv aduce acum și prețul nou.
 
 ### Idei măsurate, dar neconstruite
