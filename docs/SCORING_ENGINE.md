@@ -48,14 +48,15 @@ contradicție între titlu și descriere, vânzător cu semne de risc, peste 5 z
 telefon sau consolă nouă cu peste 35% sub piață (50% la alte produse noi), consolă fără manetă sau dronă fără telecomandă.
 
 Ce oprește alerta la citirea anunțului (`radar/adcheck.py`): stricat, blocat, ecran sau spate spart, copie, bani în avans, „s-a dat”,
-și **alt preț în descriere** (pus cu 3.700 lei, dar în text scrie 7.500).
+și **alt preț în titlu sau în descriere** (pus cu 3.700 lei, dar în text scrie 7.500; pus cu 7.000 €, dar în titlu scrie 17.500 €).
 
 Semnele de risc la vânzător se iau de pe pagina anunțului (vechimea contului, multe anunțuri noi pe un cont nou). Nu salvăm nume sau telefoane.
 
 Mașinile, motocicletele și ATV-urile au regulile lor de comparare și au rămas pe scorul vechi (`radar/scoring.py`, prag 70).
 O mașină e sigură doar după a doua verificare, cu aceeași cutie (vezi [PRICING_ENGINE.md](PRICING_ENGINE.md)). Ce n-a bifat vânzătorul în fișa Autovit („fără accident”, „carte service”) apare la riscuri.
 
-Două semne grele deodată duc oferta la clasa D, care nu se trimite: neobișnuit de ieftin, dovezi puține, vânzător cu risc, produs nesigur, anunț necitit, titlu și descriere care se contrazic sau **nevândut de peste 21 de zile la un preț cu 30% sub piață**.
+Un cont făcut de cel mult 7 zile care vinde cu cel puțin 45% sub piață ajunge direct la clasa D: e semnul clasic de țeapă.
+Două semne grele deodată duc tot la clasa D, care nu se trimite: neobișnuit de ieftin, dovezi puține, vânzător cu risc, produs nesigur, anunț necitit, titlu și descriere care se contrazic sau **nevândut de peste 21 de zile la un preț cu 30% sub piață**.
 
 ## Praguri
 

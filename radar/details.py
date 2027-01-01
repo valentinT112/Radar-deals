@@ -164,6 +164,8 @@ def seller_risk(days, below=0.0, bad=0) -> dict:
         return {"risk": 0.9 if bad >= 2 else 0.6, "why": [f"ai marcat deja {'un anunț' if bad == 1 else f'{bad} anunțuri'} de la același vânzător ca fals"]}
     if days is None:
         return {"risk": 0.0, "why": [], "known": False}
+    if days <= 7 and below >= 45:
+        return {"risk": 1.0, "why": [f"cont OLX făcut acum {days} {'zi' if days == 1 else 'zile'}, la jumătate de preț: semnul clasic de țeapă"]}
     if days < 30:
         return {"risk": 0.8 if below >= 30 else 0.5, "why": [f"cont OLX făcut acum {days} {'zi' if days == 1 else 'zile'}"]}
     if days < 180 and below >= 40:

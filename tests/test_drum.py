@@ -190,7 +190,9 @@ def test_an_offer_taken_back_from_memory_still_meets_the_new_account_check(tmp_p
         from radar import details
         scanner._PAGE[url] = {"desc": "Telefon în stare bună, merge perfect. Trimit prin curier cu verificare.", "name": "iPhone 15 128GB", "lei": 1050, "car": None, "info": {}, "pos": None, "who": details.on_page(page_of(days))}
         return scanner.final_deal({"settings": {}}, scanner.eff_cfg(CFG, {"settings": {}}), {"n": "Categorie Telefoane", "l": lst.id, "a": None, "t": lst.title, "p": 1050, "u": url, "v": "", "g": "B"}, "text", "")
-    ok, _, text, meta = run(3)
+    ok, why, _, _ = run(3)
+    assert not ok and "semnul clasic de țeapă" in why                       # cont de trei zile, la jumătate de preț: nu mai pleacă deloc
+    ok, _, text, meta = run(20)
     assert ok and meta["g"] == "C" and "cont OLX făcut acum" in text
     ok, _, text, meta = run(900)
     assert ok and meta["g"] in ("A", "B") and "cont OLX făcut acum" not in text

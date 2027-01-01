@@ -177,3 +177,24 @@ def test_a_long_plain_message_keeps_its_buttons_on_the_last_piece(monkeypatch):
     monkeypatch.setattr(scanner, "_send_topic", lambda st, topic, data, friend=None: sent.append(data) or {"ok": True, "result": {"message_id": 1}})
     scanner.send({"owner": "1"}, "a " * 3000, {"inline_keyboard": [[{"text": "ok", "callback_data": "noop"}]]})
     assert len(sent) == 2 and "reply_markup" not in sent[0] and "reply_markup" in sent[1]
+
+
+# ---------- prețul adevărat scris în titlu (Land Cruiser „17.500 euro”, pus cu 7.000) ----------
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("title, price, where", [
+    ("Toyota Land Cruiser 120 PRET: 17.500 euro, 265.000km automat", 37424, "în titlu"), ("Audi A4 2015 Quattro 15.000 euro", 35000, "în titlu"), ("BMW 120d 10.000€ negociabil", 10000, "în titlu"), ("Carotă completă 7500 ron", 5000, "în titlu"),
+    ("Opel Astra 2005 euro 4", 6000, ""), ("Dacia Sandero an 2019 Euro 6", 16581, ""), ("BMW X4 2022 | Pret 23.099€ + TVA (27.990€)", 115495, ""), ("Roborock Qrevo, preț magazin 7.500 lei", 4900, ""), ("Redus de la 1098 RON, termostat", 560, ""),
+    ("Generator Hilti, preț nou peste 4000€", 8500, ""), ("Apple Watch SE, preț achiziție 1200 lei", 900, ""), ("Ford Focus, rate fixe ~500 lei/lună", 26690, ""), ("iPhone 13 128GB", 900, ""), ("Drujbă 650 lei, ambele la 2100 lei", 650, "")])
+def test_the_real_price_written_in_the_title_stops_the_offer(title, price, where):
+    from radar import adcheck, carcheck
+    assert adcheck.other_price(title, "", price) == where
+    if where and "BMW" not in title:
+        assert carcheck.judge("", title, price, "", 0, 5.2)[0] == adcheck.judge("", title, price)[0] == "în titlu scrie alt preț"
+
+
+def test_euro_prices_in_the_description_count_too():
+    from radar import adcheck
+    assert adcheck.other_price("", "Pret 17.500 euro negociabil", 37424) == "în descriere" and adcheck.other_price("", "Preț 7.000€ fix", 36400) == ""
+    assert adcheck.other_price("", "Am plătit prețul de 17.500 euro", 37424) == "" and adcheck.other_price("", "", 100) == ""

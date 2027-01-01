@@ -131,16 +131,33 @@ def in_euro(text: str, price: float) -> bool:
     return bool(price) and any(abs(float(re.sub(r"\D", "", re.sub(r"[.,]\d\d?$", "", m[1].strip())) or 0) - price) < 1 for m in EURO.finditer(text or ""))
 
 
-SAID = re.compile(r"\bpret(?:ul)?\b(?: (?:fix|final|este|e|de|vanzare|anunt|cerut|negociabil)){0,3} (\d{1,3}(?: \d{3})+|\d{3,6}) ?(?:lei|ron)\b")
+SAID = re.compile(r"\bpret(?:ul)?\b(?: (?:fix|final|este|e|de|vanzare|anunt|cerut|negociabil)){0,3} (\d{1,3}(?: \d{3})+|\d{3,6}) ?(lei|ron|euro?|eur)\b(?! ?[1-7]\b)")
 
 
 OLD_PRICE = re.compile(r"\b(?:platit\w*|dat|cumparat\w*|achizit\w*|noua?|initial\w*|magazin\w*|era|vechi\w*|de la|redus\w*|fata de|original\w*|costa\w*)\b(?: \w+){0,3} $")      # „am plătit prețul de 2.000 lei”
 
 
-def told_price(desc: str) -> list:
-    """Prețurile spuse clar în descriere („Preț: 7.800 lei”). Un anunț pus cu 3.700 care scrie 7.800 în text e o momeală."""
-    t = norm_text(re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", desc or ""))
-    return [int(m[1].replace(" ", "")) for m in SAID.finditer(t) if not OLD_PRICE.search(t[max(0, m.start() - 35):m.start()])]
+IN_TITLE = re.compile(r"(?<![\w.,/-])(\d{1,3}(?:[ .]\d{3})+|\d{3,6})(?:[.,]\d\d)?\s?(lei\b|ron\b|euro?\b(?!\s?-?[1-7]\b)|eur\b(?!\s?-?[1-7]\b)|€)", re.I)      # „2016 euro 6” e norma de poluare
+
+
+def _lei(value: str, cur: str, rate: float) -> float:
+    return int(re.sub(r"\D", "", value)) * (1 if cur.lower() in ("lei", "ron") else rate)
+
+
+def told_price(desc: str, rate=5.2) -> list:
+    """Prețurile spuse clar în descriere („Preț: 7.800 lei”), în lei. Un anunț pus cu 3.700 care scrie 7.800 în text e o momeală."""
+    t = norm_text(re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", desc or "").replace("€", " euro "))
+    return [_lei(m[1], m[2], rate) for m in SAID.finditer(t) if not OLD_PRICE.search(t[max(0, m.start() - 35):m.start()])]
+
+
+def title_price(title: str, rate=5.2) -> list:
+    """Prețurile scrise în titlu, în lei. „Redus de la 1.098” și „preț magazin 7.500” nu se numără."""
+    return [_lei(m[1], m[2], rate) for m in IN_TITLE.finditer(title or "") if not OLD_PRICE.search(norm_text(title[:m.start()]) + " ") and not re.search(r"\b(?:avans|rata|rate|taxe|valoare|peste|garantie)\b(?: \w+){0,2} $", norm_text(title[:m.start()]) + " ")]
+
+
+def other_price(title: str, desc: str, price: float, rate=5.2) -> str:
+    """„în titlu” sau „în descriere” când acolo scrie un preț mult mai mare decât cel afișat; altfel gol."""
+    return next((where for where, said in (("în titlu", title_price(title, rate)), ("în descriere", told_price(desc, rate))) if price and said and min(said) > 1.25 * price), "")
 
 
 def reserved(title: str, desc: str) -> bool:
@@ -195,8 +212,8 @@ def judge(desc: str, title: str = "", price: float = 0) -> tuple[str, list]:
         return "preț în euro", []
     if reserved(title, desc):
         return "rezervat", []
-    if (said := told_price(desc)) and price and min(said) > 1.25 * price:
-        return "în descriere scrie alt preț", []
+    if where := other_price(title, desc, price):
+        return where + " scrie alt preț", []
     name = norm_text(title)
     if COPY_NAME.search(name) and ONE_ONE.search(f"{title} . {desc}"):
         return "copie", []

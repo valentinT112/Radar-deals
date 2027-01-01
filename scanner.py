@@ -4005,7 +4005,8 @@ def check_before_send(meta):
         return False, "titlu schimbat"
     if meta.get("v") == "reparat":
         return (True, "") if repair.check(meta.get("t", ""), d["desc"]) else (False, "nu mai e de reparat")
-    hard, warn = carcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0, d.get("flag", ""), car_km(url, "cars" if is_car else "motos"), DBX_EUR["v"]) if is_car or str(meta.get("n", "")).startswith("Moto ") else adcheck.judge(d["desc"], meta.get("t", ""), meta.get("p") or 0)
+    name = d.get("name") or meta.get("t", "")                   # titlul întreg de pe pagină; cel din memorie e tăiat la 60 de semne
+    hard, warn = carcheck.judge(d["desc"], name, meta.get("p") or 0, d.get("flag", ""), car_km(url, "cars" if is_car else "motos"), DBX_EUR["v"]) if is_car or str(meta.get("n", "")).startswith("Moto ") else adcheck.judge(d["desc"], name, meta.get("p") or 0)
     if not hard and DBX and meta.get("a"):
         hard = laptop.problem(meta.get("t", ""), d["desc"], meta["p"], DBX.evidence_titles(meta["a"]))
     if not hard and not is_car and str(meta.get("n", "")).startswith("Categorie") and (meta.get("p") or 0) > 2500 and rident.vehicle(meta.get("t", "")):

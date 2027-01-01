@@ -97,8 +97,8 @@ def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, selle
     # mai multe semne grele deodată: nu merită drumul
     bad = [x for x, on in [("neobișnuit de ieftin", below > cheap), ("dovezi puține", est.used < t["b"]["comparabile"] or est.confidence < 0.4), ("vânzător cu semne de risc", seller.get("risk", 0) >= 0.5),
                            ("produs nesigur", not vehicle and an.certainty < 0.6), (f"nevândut de peste {DEAD} de zile la un preț atât de mic", age is not None and age >= DEAD and below >= 30), ("anunț necitit", page is False), ("titlul și descrierea se contrazic", bool(clash))] if on]
-    if len(bad) >= 2:
-        d.grade, d.need = "D", bad
+    if len(bad) >= 2 or seller.get("risk", 0) >= 1:
+        d.grade, d.need = "D", list(seller.get("why", [])) + bad if seller.get("risk", 0) >= 1 else bad
     elif c:
         d.grade, d.need = "C", c
     else:

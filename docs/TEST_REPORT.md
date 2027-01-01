@@ -18,7 +18,7 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1535 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1550 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
@@ -26,7 +26,7 @@ Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 
 | Categorie | Teste |
 |---|---|
 | Identificare și potrivire | 397 |
-| Regresie (greșeli găsite în anunțuri reale) | 333 |
+| Regresie (greșeli găsite în anunțuri reale) | 348 |
 | Integrare (de la anunț la mesaj) | 315 |
 | Preț de piață | 186 |
 | Contractul surselor | 169 |
@@ -226,6 +226,8 @@ Trei scanări complete cu memoria reală, fără trimitere și fără salvare. A
 | `/laborator` arăta „100% pe plus” din 3 rezultate | eșantion prea mic | fără cifre până la 30 de rezultate |
 | Mesajele peste 4.000 de semne își pierdeau sfârșitul | erau tăiate | se trimit în bucăți |
 | Același telefon, „de verificat” la prima scanare (cont făcut acum 10 zile) și „sigur” la a doua | un anunț reluat din memorie nu mai știa vechimea contului | contul și data publicării se citesc de pe pagina anunțului, înainte de trimitere (13 pagini din 13 le au) |
+| Un Land Cruiser „cu 47% sub piață”, cu „PRET: 17.500 euro” în titlu și 7.000 € în câmpul de preț | citeam prețul doar în descriere, și doar în lei | prețul scris în titlu sau în descriere, în lei ori în euro, oprește oferta dacă e cu peste 25% mai mare (pe 68.181 de titluri, 27 scriu unul mai mare) |
+| Un telefon cu 59% sub piață, de pe un cont făcut în ziua aceea | pleca „de verificat”, cu avertisment | contul de cel mult 7 zile la jumătate de preț nu mai pleacă deloc |
 | O trotinetă care merge, trimisă ca „nu funcționează” | „stopul spate nu merge” | stopul, farul, claxonul sunt defecte mărunte; rămân scrise în alertă |
 | O bicicletă de 750 lei, la 405 km, cu predare personală | după drum rămâneau −21 lei | când drumul mănâncă tot câștigul, oferta nu pleacă |
 

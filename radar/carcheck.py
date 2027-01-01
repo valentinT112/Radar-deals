@@ -135,6 +135,8 @@ def judge(desc: str, title: str = "", price: float = 0, flag: str = "", km: floa
     t = norm_text(f"{title} . {desc}")
     if adcheck.in_euro(f"{title} . {desc}", price):
         return "preț în euro", []
+    if where := adcheck.other_price(title, desc, price, rate or 5.2):
+        return where + " scrie alt preț", []
     if why := mileage(desc, km):
         return why, []
     for name, rx in HARD:
