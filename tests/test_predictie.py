@@ -208,3 +208,54 @@ def test_price_command_without_speed_says_nothing_about_days(market, db):
     db.c.execute("DELETE FROM meta WHERE k='ritm'")
     t = market.pret_text({}, {}, "apple watch ultra 2")
     assert "pleacă în" not in t and "se vinde cu" in t
+
+
+# ---------- vehicule ----------
+def test_vehicles_stay_for_months_at_any_price(db):
+    assert 70 < resale.half_life("masini") < 85                                    # 16% dispărute după ~8 zile → jumătate după ~78
+    now = int(time.time())
+    for k in range(40):
+        survey.record(db, {"id": f"v{k}", "fp": "bmw/320", "brand": "bmw", "topic": "masini", "price": 60 if k % 2 else 130, "med": 100, "first": now - 8 * DAY}, k < 6, now)
+    p = resale.pace(db, "masini", now=now)
+    assert p["level"] == "categorie" and 0.7 < p["x"] < 1.1                         # prețul nu intră în socoteală
+    assert survey.speed(db, "", "", "masini", now)["days"] == pytest.approx(resale.half_life("masini", p["x"]), abs=0.1)
+    assert resale.typical("masini", 0.95)[0] == resale.typical("masini", 0.95)[1]
+
+
+def test_vehicle_forecast_has_money_and_time_but_no_chance(db):
+    an = study("iPhone 15 Pro 256GB", 1400, [("iPhone 15 Pro 256GB", p) for p in (2000, 2100, 2200, 2300, 2400)])
+    an.vehicle = True
+    f = resale.forecast(an, db, "moto")
+    t = " ".join(resale.text(f, FMT))
+    assert f.month is None and f.stay > 60 and "motociclete sunt încă la vânzare după ~3 luni" in t and "șanse" not in t and "🎲" in t
+
+
+def test_survey_includes_a_few_vehicles_with_their_market_price(db, monkeypatch):
+    from radar import vehicle, wide
+    now = int(time.time())
+    rows = [{"url": f"https://www.autovit.ro/a{k}", "mk": "dacia/logan", "title": "Dacia Logan", "price": 20000 + k, "year": 2015, "km": 100000, "fuel": "benzina", "hp": 90} for k in range(6)]
+    for r in rows:
+        db.c.execute("INSERT INTO cars(url, mk, title, price, year, km, fuel, hp, ts, first, ev) VALUES(?,?,?,?,?,?,?,?,?,?,0)", (*r.values(), now, now - 5 * DAY))
+    monkeypatch.setattr(vehicle, "market", lambda ad, pool: [{"price": p} for p in (21000, 22000, 23000, 24000, 25000)])
+    got = survey.pick_vehicles(db, 3, now)
+    assert len(got) == 2 and all(x["topic"] == "masini" and x["med"] == 23000 and x["fp"] == "dacia/logan" for x in got)
+    for x in got:
+        survey.record(db, x, False, now)
+    assert not {x["id"] for x in got} & {x["id"] for x in survey.pick_vehicles(db, 3, now)}      # verificate azi: nu se iau din nou
+    monkeypatch.setattr(vehicle, "market", lambda ad, pool: [{"price": 1}] * 4)
+    assert survey.pick_vehicles(db, 3, now) == [] and wide.ready
+
+
+def test_active_autovit_ad_is_active(monkeypatch):
+    import json
+
+    import scanner
+    page = '<script id="__NEXT_DATA__" type="application/json">' + json.dumps({"props": {"pageProps": {"advert": {"title": "Dacia Logan", "description": "merge", "price": {"value": 5000, "currency": "EUR"}}}}}) + "</script>"
+    url = "https://www.autovit.ro/autoturisme/anunt/dacia-logan-ID7abc.html"
+
+    def get(u, **kw):
+        return SimpleNamespace(status_code=200, url=u, text=page if "ID7abc" in u else "<html>altceva</html>")
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    monkeypatch.setattr(scanner.requests, "get", get)
+    assert scanner.listing_state(url) == 1                                          # până la 3.0 ieșea „nu știm”
+    assert scanner.listing_state(url.replace("ID7abc", "ID7xyz")) is None

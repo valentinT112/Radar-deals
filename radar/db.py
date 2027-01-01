@@ -350,7 +350,7 @@ class DB:
 
     def cache_put(self, q, data, now=None):
         self.c.execute("INSERT OR REPLACE INTO comp_cache VALUES(?,?,?)", (q, int(now or time.time()), json.dumps(data, ensure_ascii=False)))
-        self.c.execute("DELETE FROM comp_cache WHERE ts < ?", (int(time.time() - 7 * 86400),))
+        self.c.execute("DELETE FROM comp_cache WHERE ts < ?", (int((now or time.time()) - 7 * 86400),))
 
     def keep_get(self, k, max_age_s, now=None):
         """Ce ținem mult timp (cache-ul obișnuit se șterge după 7 zile)."""

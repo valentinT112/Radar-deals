@@ -168,9 +168,9 @@ def current(db, hours=48, now=None) -> list:
         t, risk = topics.of(r["search"] or "", r["title"] or ""), ip.get("rezerva_risc_pct", 0.05)
         costs_ = Costs(**{k: ip.get(k, 0) for k in ("transport", "livrare_cumparare", "reparatii", "accesorii", "altele")})
         p = resale.pace(db, t, r["fp"] or "", now)
-        days = resale.days_until(0.5, r["conservative"] / r["median"], p["x"], True) if p else math.inf
+        days = resale.half_life(t, p.get("x")) if t in resale.FLAT else resale.days_until(0.5, r["conservative"] / r["median"], p["x"], True) if p else math.inf
         run = lambda price, k: compute(r["price"], price, costs=costs_, risk_pct=k).profit_net
-        out.append(Option(r["title"] or "", compute(r["price"], r["conservative"], costs=costs_).cost_achizitie, r["profit_net"], days if days < 120 else 30.0 if t in ("masini", "moto") else SELL_DAYS,
+        out.append(Option(r["title"] or "", compute(r["price"], r["conservative"], costs=costs_).cost_achizitie, r["profit_net"], days if days < 400 else SELL_DAYS,
                           run(resale.quick_price(r["median"], r["conservative"]), 2 * risk), run(max(r["conservative"], 0.9 * (r["upper"] or r["median"])), 0.0), t, r["url"], r["grade"]))
     return out
 
@@ -196,7 +196,7 @@ def from_db(db, days=30, now=None) -> list:
             WHERE a.alerted=1 AND a.ts>? AND a.profit_net>0 AND a.roi>0 AND (a.grade IN ('A','B') OR a.grade IS NULL AND a.passed=1)""", (int(now or time.time()) - days * DAY,)):
         t = topics.of(r["search"] or "", r["title"] or "")
         p = resale.pace(db, t, r["fp"] or "", now)
-        out.append({"id": r["id"], "ts": r["ts"], "cost": r["profit_net"] / (r["roi"] / 100), "resale": r["conservative"] or 0, "net": r["profit_net"], "topic": t, "sell_days": round(resale.days_until(0.5, resale.ASKED, p["x"], True), 1) if p else None})
+        out.append({"id": r["id"], "ts": r["ts"], "cost": r["profit_net"] / (r["roi"] / 100), "resale": r["conservative"] or 0, "net": r["profit_net"], "topic": t, "sell_days": round(resale.typical(t, p.get("x"))[1], 1) if p or t in resale.FLAT else None})
     return out
 
 

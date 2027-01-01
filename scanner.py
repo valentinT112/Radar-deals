@@ -1841,7 +1841,7 @@ def handle_feedback(st, cq):
         p = resale.pace(DBX, t, rident.identify(str(meta.get("t") or "")).fingerprint) if DBX else {}
         st.setdefault("jurnal", []).append({"ce": (meta.get("t") or name)[:60], "cumparat": int(price), "t_cumparat": time.time(), "pid": pid, "estimat": meta.get("pr"), "cat": t,
                                             "sursa": site_of(str(meta.get("u") or "")) or discover.crawler.host(str(meta.get("u") or "")) or "notat de tine", "tara": "UE" if name == "Europa" or name.startswith("Licitații UE") else "RO",
-                                            **({"zile_est": [round(resale.days_until(0.5, resale.ASKED, p["x"]), 1), round(resale.days_until(0.5, resale.ASKED, p["x"], True), 1)]} if p else {})})
+                                            **({"zile_est": [round(d, 1) for d in resale.typical(t, p["x"])]} if p else {})})
         msg = f"🛒 Notat #{len(st['jurnal'])} cu {fmt(price)} lei. Dacă ai plătit altceva: /cumparat. La vânzare: /vandut {len(st['jurnal'])} PREȚ"
     tg("answerCallbackQuery", callback_query_id=cq["id"], text=msg[:190])
     _edit_markup(cq, [[{"text": FB_ACTIONS[code][1] + " ✓", "callback_data": "noop"}]])
@@ -2824,7 +2824,8 @@ def listing_state(url):
     site = site_of(url)
     if site and not AD_LINK[site].search(r.url):
         return 0
-    return 1 if re.search(r'"@type"\s*:\s*"(?:Offer|AggregateOffer)"', r.text) else None
+    # OLX pune oferta în JSON-LD; Autovit ține anunțul în __NEXT_DATA__. Până la 3.0, orice mașină activă de pe Autovit ieșea „nu știm”
+    return 1 if re.search(r'"@type"\s*:\s*"(?:Offer|AggregateOffer)"', r.text) or site == "autovit.ro" and carcheck.parse_autovit(r.text) else None
 
 
 def check_alerted(st, limit=6):
@@ -2857,7 +2858,7 @@ def product_step(st, n=12):
         safe("Laborator", lab.step, DBX)
         log(f"Catalog: {k} produse cu preț notat azi ({time.time() - t0:.0f} s).")
     done = gone = 0
-    for i, x in enumerate(survey.pick(DBX, n)):
+    for i, x in enumerate(survey.pick(DBX, n) + (safe("Viteza vehiculelor", survey.pick_vehicles, DBX) or [])):
         if i:
             time.sleep(random.uniform(1, 2))
         state = listing_state(x["url"])

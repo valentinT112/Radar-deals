@@ -95,6 +95,7 @@ def test_listing_state_only_on_clear_evidence(monkeypatch, code, url, body, exp)
 def test_evening_summary_once_with_votes(bot, monkeypatch):  # noqa: F811
     st, _, sent = bot
     db = scanner.DBX
+    monkeypatch.setattr(scanner, "today", lambda: "2027-01-05")          # o marți: duminica pleacă și raportul săptămânii, iar pe 1 raportul lunii
     st["morning_day"] = scanner.today()
     for i, (p, sc) in {"a": (1, 70), "b": (1, 90), "c": (0, 99), "d": (0, 60)}.items():
         add_alert(db, i, 2, p, sc)

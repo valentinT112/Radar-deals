@@ -4,6 +4,7 @@ Un anunț dispărut înseamnă „vândut sau retras”. Nu e o tranzacție conf
 from __future__ import annotations
 
 import random
+import statistics
 import time
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS survey(listing_id TEXT PRIMARY KEY, fp TEXT, brand TEXT, topic TEXT, price REAL, med REAL, first_seen INTEGER, checked INTEGER, gone INTEGER);
@@ -34,6 +35,24 @@ def pick(db, n=12, now=None, rng=random) -> list:
     return out
 
 
+def pick_vehicles(db, n=3, now=None) -> list:
+    """Câteva mașini și motociclete pe scanare, cu prețul pieței socotit ca la alerte: ca să știm cât stau banii blocați într-un vehicul."""
+    from . import moto, vehicle, wide
+    now, out = int(now or time.time()), []
+    for table, topic, take in (("cars", "masini", n - n // 3), ("motos", "moto", n // 3)):
+        rows = db.c.execute(f"""SELECT v.* FROM {table} v LEFT JOIN survey s ON s.listing_id=v.url WHERE v.first BETWEEN ? AND ? AND v.price>=2000 AND (s.listing_id IS NULL OR s.gone=0 AND s.checked<?)
+            ORDER BY RANDOM() LIMIT ?""", (now - 40 * DAY, now - 2 * DAY, now - 6 * DAY, take * 12)).fetchall()
+        for r in rows:
+            if take <= 0:
+                break
+            r = wide.ready(r) if topic == "masini" else dict(r)
+            same = vehicle.market(r, wide.pool(db, r["mk"], r["year"], back=2, now=now)) if topic == "masini" else moto.market(r, moto.pool(db, r, now=now))
+            if len(same) >= 5:
+                take -= 1
+                out.append({"id": r["url"], "url": r["url"], "fp": r["mk"], "brand": r["mk"].split("/")[0], "topic": topic, "price": r["price"], "med": statistics.median(c["price"] for c in same), "first": r["first"]})
+    return out
+
+
 def record(db, x: dict, gone: bool, now=None):
     db.c.execute("INSERT OR REPLACE INTO survey VALUES(?,?,?,?,?,?,?,?,?)", (x["id"], x["fp"], x["brand"], x["topic"], x["price"], x["med"], x["first"], int(now or time.time()), int(gone)))
 
@@ -42,7 +61,7 @@ def speed(db, fp: str, brand="", topic="", now=None) -> dict:
     """{days, n, level}: în câte zile dispar jumătate din anunțurile puse la preț normal, pe produs sau pe categorie (modelul e în radar/resale.py)."""
     from . import resale
     p = resale.pace(db, topic, fp, now)
-    return {"days": round(resale.days_until(0.5, resale.ASKED, p["x"]), 1), "n": p["n"], "level": p["level"]} if p else {}
+    return {"days": round(resale.typical(p["topic"], p["x"])[0], 1), "n": p["n"], "level": p["level"]} if p else {}
 
 
 def gone_prices(db, fp: str, days=30, now=None) -> list:

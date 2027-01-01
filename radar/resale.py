@@ -17,7 +17,10 @@ from . import profit
 
 DAY = 86400
 SHAPE, LEVEL = 0.58, 0.0584
-PACE = {"console": 2.68, "telefoane": 1.43, "it": 1.37, "casa": 0.70, "bici": 0.49}      # față de medie; la scule și vehicule nu avem destule verificări
+PACE = {"console": 2.68, "telefoane": 1.43, "it": 1.37, "casa": 0.70, "bici": 0.49, "masini": 0.95, "moto": 0.95}      # față de medie; la scule nu avem destule verificări
+# La 407 mașini și motociclete verificate (1 ianuarie 2027), prețul nu a schimbat ritmul: 16% dispăruseră după ~8 zile, și la cele ieftine, și la cele scumpe.
+# Deci știm cât stau (jumătate, peste două luni), dar nu putem spune cât din dispariții sunt vânzări.
+FLAT = {"masini", "moto"}
 # de câte ori mai repede dispare un anunț, după cât cere față de mediană (1,0 = puțin peste prețul obișnuit)
 PRICE = ((0.6, 4.5), (0.8, 3.5), (0.95, 2.7), (1.05, 1.05), (1.5, 0.95), (2.0, 0.4))
 IDLE = 0.95                                      # ritmul anunțurilor cu 5–50% peste piață: socotit tot „retras”, ca limita de jos să fie prudentă
@@ -37,8 +40,8 @@ def price_effect(ratio: float) -> float:
     return PRICE[-1][1]
 
 
-def _unit(days: float, ratio: float) -> float:
-    return LEVEL * price_effect(ratio) * max(days, 0.01) ** SHAPE
+def _unit(days: float, ratio: float, topic="") -> float:
+    return LEVEL * (1.0 if topic in FLAT else price_effect(ratio)) * max(days, 0.01) ** SHAPE
 
 
 def _map(rows, strength: float) -> float:
@@ -56,8 +59,8 @@ def _map(rows, strength: float) -> float:
 
 
 def _rows(db, where, arg, scale, cut):
-    return [(scale * _unit((r["checked"] - r["first_seen"]) / DAY, r["price"] / r["med"]), r["gone"])
-            for r in db.c.execute(f"SELECT first_seen, checked, gone, price, med FROM survey WHERE {where}=? AND checked>=? AND med>0 AND checked>first_seen", (arg, cut))]
+    return [(scale * _unit((r["checked"] - r["first_seen"]) / DAY, r["price"] / r["med"], r["topic"]), r["gone"])
+            for r in db.c.execute(f"SELECT first_seen, checked, gone, price, med, topic FROM survey WHERE {where}=? AND checked>=? AND med>0 AND checked>first_seen", (arg, cut))]
 
 
 def learn(db, now=None) -> dict:
@@ -107,6 +110,16 @@ def days_until(share: float, ratio: float, x: float, sure=False) -> float:
     return (-math.log(1 - share) / eff) ** (1 / SHAPE) if eff > 0 else math.inf
 
 
+def half_life(topic: str, x=None) -> float:
+    """Vehicule: în câte zile dispar jumătate din anunțuri, la orice preț."""
+    return (math.log(2) / (LEVEL * (x or PACE[topic]))) ** (1 / SHAPE)
+
+
+def typical(topic: str, x: float) -> tuple:
+    """(cel mai devreme, cel mai târziu): zilele până la vânzare, cu șansa de jumătate, la un preț cu 10% sub cel obișnuit."""
+    return (half_life(topic, x),) * 2 if topic in FLAT else (days_until(0.5, ASKED, x), days_until(0.5, ASKED, x, True))
+
+
 def when(ratio: float, x: float) -> str:
     """„~5–9 zile”: cât durează până se vinde, cu șansa de jumătate. Capătul mic socotește toate dispărutele vândute, cel mare doar partea sigură."""
     a, b = days_until(0.5, ratio, x), days_until(0.5, ratio, x, True)
@@ -149,6 +162,8 @@ class Forecast:
     basis: str = ""                              # produs | categorie | ""
     checks: int = 0
     trend: float | None = None
+    stay: float | None = None                    # vehicule: după câte zile mai sunt active jumătate din anunțuri
+    topic: str = ""
 
     @property
     def worst(self):
@@ -164,7 +179,9 @@ def forecast(an, db=None, topic="", trend=None, canal="olx", channels=None, now=
     pr, est, fp = an.profit, an.estimate, "" if an.vehicle else an.identity.fingerprint
     if not pr or not est or not est.median:
         return None
+    topic = topic if topic in FLAT or not an.vehicle else "masini"
     p = {} if an.vehicle else pace(db, topic, fp, now)
+    stay = half_life(topic, (pace(db, topic, "", now) or {}).get("x")) if an.vehicle else None
     costs = profit.Costs(**{k: (pr.ipoteze or {}).get(k, 0) for k in ("transport", "livrare_cumparare", "reparatii", "accesorii", "altele")})
     risk = (pr.ipoteze or {}).get("rezerva_risc_pct", 0.05)
     go = lambda price, risk_pct: profit.compute(pr.pret_cumparare, price, costs=costs, canal=canal, channels=channels, risk_pct=risk_pct)
@@ -182,7 +199,7 @@ def forecast(an, db=None, topic="", trend=None, canal="olx", channels=None, now=
     o, w = go(high, 0.0), go(low, 2 * risk)
     cheaper = sum(1 for x in est.asked if x < est.conservative)
     return Forecast([Scenario("optimist", high, o.profit_net, o.roi, d_high if p else None), Scenario("realist", est.conservative, pr.profit_net, pr.roi, d_real if p else None),
-                     Scenario("pesimist", low, w.profit_net, w.roi, d_low)], chance(30, r_real, p["x"]) if p else None, cheaper, len(est.asked), flow(db, fp), p.get("level", ""), p.get("n", 0), trend)
+                     Scenario("pesimist", low, w.profit_net, w.roi, d_low)], chance(30, r_real, p["x"]) if p else None, cheaper, len(est.asked), flow(db, fp), p.get("level", ""), p.get("n", 0), trend, stay, topic)
 
 
 def text(f: Forecast, fmt) -> list:
@@ -194,6 +211,8 @@ def text(f: Forecast, fmt) -> list:
     if f.month:
         lo, hi = (max(5, 5 * round(20 * x)) for x in f.month)
         parts.append(f"{lo}–{min(95, hi)}% șanse să-l vinzi în 30 de zile" + ("" if f.basis == "produs" else " (după categorie)"))
+    if f.stay:
+        parts.append(f"banii stau mult: jumătate din {'motociclete' if f.topic == 'moto' else 'mașini'} sunt încă la vânzare după ~{max(1, round(f.stay / 30.4))} luni")
     parts.append(f"concurență {f.rivals}: {f.cheaper or 'niciun'} {'anunț' if f.cheaper <= 1 else 'anunțuri'} la fel mai {'ieftin' if f.cheaper <= 1 else 'ieftine'}" + (f", apar ~{f.fresh:.0f} pe săptămână" if f.fresh and f.fresh >= 1 else ""))
     return ["⏳ " + " · ".join(parts)] + out
 
@@ -204,7 +223,7 @@ def calibration(db, days=7, now=None) -> dict:
     for r in db.c.execute("SELECT topic, price, med, first_seen, checked, gone FROM survey WHERE checked>=? AND med>0 AND checked>first_seen", (cut,)):
         x = PACE.get(r["topic"])
         if x:
-            rows.append((1 - math.exp(-x * _unit((r["checked"] - r["first_seen"]) / DAY, r["price"] / r["med"])), r["gone"]))
+            rows.append((1 - math.exp(-x * _unit((r["checked"] - r["first_seen"]) / DAY, r["price"] / r["med"], r["topic"])), r["gone"]))
     if not rows:
         return {}
     mean = sum(g for _, g in rows) / len(rows)

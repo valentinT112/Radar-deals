@@ -111,3 +111,14 @@ def test_bought_button_remembers_category_source_and_expected_days(bot):  # noqa
     scanner.handle_feedback(st, {"id": "1", "data": f"fb|{code}|7", "message": {"message_id": 1, "chat": {"id": 1}}})
     x = st["jurnal"][-1]
     assert (x["cat"], x["sursa"], x["tara"], x["estimat"]) == ("telefoane", "olx.ro", "RO", 250) and 0 < x["zile_est"][0] < x["zile_est"][1] < 60
+
+
+def test_month_report_goes_out_once_on_the_first_day(bot, monkeypatch):  # noqa: F811
+    st, ads, sent = bot
+    st["evening_day"] = st["morning_day"] = "2027-02-01"
+    monkeypatch.setattr(scanner, "today", lambda: "2027-02-01")
+    monkeypatch.setattr(scanner, "ro_hour", lambda: 12)
+    scanner.maybe_send_digest(st, {"defaults": {}})
+    scanner.maybe_send_digest(st, {"defaults": {}})
+    got = [d["text"] for m, d in sent if m == "sendMessage"]
+    assert len(got) == 1 and got[0].startswith("🗓 Luna ianuarie 2027")
