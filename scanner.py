@@ -61,6 +61,7 @@ from radar import opportunity
 from radar import reports
 from radar import resale
 from radar import landed
+from radar import lab
 from radar import laptop
 from radar import learning
 from radar import marketprice as mprice
@@ -141,6 +142,7 @@ Caut singur, la fiecare 20 de minute (OLX, Autovit, insolvență, magazine) și 
 /compar iphone 15 pro 128gb – cele mai bune oferte: nou, resigilat, folosit
 /evolutie iphone 13 128gb – cum s-a mișcat prețul
 /subevaluate – ce apare des sub piață · /oportunitati – idei noi, cu dovezi
+/laborator – reguli noi de cumpărare, încercate pe hârtie
 /anunt iPhone 14 Pro 128GB, ca nou, cutie – anunț OLX gata de copiat, cu preț
 /anunt 3 – anunț pentru produsul nr. 3 din jurnal, cu profitul
 /palet 5200 + lista de produse (sau fișier CSV cu legenda „/palet 5200”)
@@ -2491,6 +2493,8 @@ def handle_command(st, cfg, text):
         return simulate_text(st, args)
     if cmd == "/aduc":
         return bring_cmd(st, cfg, args)
+    if cmd in ("/laborator", "/lab"):
+        return lab.text(DBX, fmt) if DBX else "Baza de date nu e pornită."
     if cmd == "/trimit":
         return send_cmd(st, args)
     if cmd == "/evolutie":
@@ -2775,6 +2779,8 @@ def product_step(st, n=12):
         DBX.cache_put("catalog_zi", today())
         safe("Diferențe pe zone", opportunity.regions, DBX, None, 0)     # o dată pe zi, ca /oportunitati și tabloul să răspundă imediat
         safe("Reparații rentabile", opportunity.repairs, DBX, None, 0)
+        safe("Viteza categoriilor", resale.learn, DBX)
+        safe("Laborator", lab.step, DBX)
         log(f"Catalog: {k} produse cu preț notat azi ({time.time() - t0:.0f} s).")
     done = gone = 0
     for i, x in enumerate(survey.pick(DBX, n)):

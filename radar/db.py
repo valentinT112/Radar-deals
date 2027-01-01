@@ -73,7 +73,7 @@ class DB:
         from . import shopdb
         self.c.executescript(shopdb.SCHEMA)
         shopdb.migrate(self.c)
-        from . import ai, archive, catalog, discover, imob, learning, moto, survey, wide
+        from . import ai, archive, catalog, discover, imob, lab, learning, moto, survey, wide
         self.index = None                                     # construit la prima căutare de produse identice
         self.c.executescript(archive.SCHEMA)
         self.c.executescript(catalog.SCHEMA)
@@ -81,6 +81,7 @@ class DB:
         self.c.executescript(learning.SCHEMA)
         self.c.executescript(ai.SCHEMA)
         self.c.executescript(discover.SCHEMA)
+        self.c.executescript(lab.SCHEMA)
         self.c.execute("CREATE TABLE IF NOT EXISTS sellers(k TEXT PRIMARY KEY, bad INTEGER DEFAULT 0, last INTEGER)")
         if "facts" not in {r[1] for r in self.c.execute("PRAGMA table_info(listings)")}:
             self.c.execute("ALTER TABLE listings ADD COLUMN facts TEXT")
