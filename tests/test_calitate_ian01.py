@@ -32,3 +32,11 @@ def test_spare_parts_given_as_a_gift():
                                         ("Buna pentru trasee de munte sau teren accidentat", False), ("Masina a fost accidentata in fata", True), ("Ne gasiti pe strada Spartacus 1", False), ("Un colt spart", True)])
 def test_shop_ads_and_place_names_are_not_problems(text, warns):
     assert bool(A.soft(text)) is warns
+
+
+@pytest.mark.parametrize("text,warns", [("Menționez că mașina prezintă un sunet la pornire", True), ("Se aude un zgomot la rulare", True), ("Are un zgomot la motor când e rece", True), ("Face un zgomot ciudat", True), ("Trosnește la bracaj", True),
+                                        ("Se aude un huruit din spate", True), ("Fără zgomote, motor silențios", False), ("Nu face zgomote ciudate", False), ("Nu se aude niciun zgomot la rulare", False), ("Nu mai face zgomot la pornire", False),
+                                        ("Nu scârțâie", False), ("Sistem de sunet Harman Kardon", False), ("Toba are un sunet superb", False), ("Sunet premium cu 12 difuzoare", False), ("Pornește la sfert, fără sunete ciudate", False)])
+def test_noises_are_read(text, warns):
+    """O mașină cu „un sunet la pornire” a plecat fără avertisment (1.01.2027)."""
+    assert bool(A.soft(text)) is warns

@@ -180,6 +180,18 @@ def test_second_look_reads_the_warnings(last):
     assert last(sheet(), exact, "Mici defecte estetice, normale pentru vârstă. Revizie cu schimb de ulei și filtre. Accept schimb cu auto mai ieftin.")[3]["g"] in ("A", "B")
 
 
+def test_under_market_keeps_the_final_numbers(last):
+    """La „sub piață” rămâne scris calculul făcut după citirea fișei, nu cel de la prima vedere, ca să putem măsura ulterior."""
+    near = {**C["defaults"], "masini_sub_piata": {"minim_pct": 20, "pe_scanare": 2, "pe_zi": 15}}
+    C["defaults"], keep = near, C["defaults"]
+    try:
+        ok, _, _, meta = last(sheet(), [car(f"e{i}", 28500 + i * 100, site="av", km=185000 + 1000 * i) for i in range(7)])
+    finally:
+        C["defaults"] = keep
+    r = scanner.DBX.c.execute("SELECT median, grade FROM deal_analyses WHERE id=?", (meta["a"],)).fetchone()
+    assert ok and meta["v"] == "aproape" and r["grade"] is None and r["median"] < 31000
+
+
 def test_second_look_listens_to_the_ai(last, monkeypatch):
     """AI-ul poate doar să coboare o mașină, cu un citat din anunț; fără cheie nu e întrebat."""
     exact = [car(f"e{i}", 37000 + i * 300, site="av", km=185000 + 1000 * i) for i in range(7)]

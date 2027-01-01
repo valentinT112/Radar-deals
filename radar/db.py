@@ -350,6 +350,15 @@ class DB:
         self.c.execute("INSERT OR REPLACE INTO comp_cache VALUES(?,?,?)", (q, int(now or time.time()), json.dumps(data, ensure_ascii=False)))
         self.c.execute("DELETE FROM comp_cache WHERE ts < ?", (int(time.time() - 7 * 86400),))
 
+    def keep_get(self, k, max_age_s, now=None):
+        """Ce ținem mult timp (cache-ul obișnuit se șterge după 7 zile)."""
+        r = self.c.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+        d = json.loads(r["v"]) if r else None
+        return d["v"] if d and (now or time.time()) - d["ts"] <= max_age_s else None
+
+    def keep_put(self, k, v, now=None):
+        self.c.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?,?)", (k, json.dumps({"ts": int(now or time.time()), "v": v}, ensure_ascii=False)))
+
     def log_channel(self, kind, ok, ref="", error="", now=None):
         self.c.execute("INSERT INTO channel_posts VALUES(?,?,?,?,?)", (int(now or time.time()), kind, int(bool(ok)), ref[:300], error[:200]))
 
@@ -397,11 +406,11 @@ class DB:
         return cur.lastrowid
 
     def regrade(self, analysis_id, price, an, deal, fp=""):
-        """Calculul final, făcut după ce anunțul a fost citit, înlocuiește estimarea de la prima vedere."""
+        """Calculul final, făcut după ce anunțul a fost citit, înlocuiește estimarea de la prima vedere. deal: None la „sub piață”, care nu are clasă."""
         if analysis_id:
             self.c.execute("""UPDATE deal_analyses SET price=?, median=?, conservative=?, upper=?, n_comparables=?, confidence=?, profit_net=?, roi=?, grade=?, score2=?, fp=?, reasons=?, evidence=? WHERE id=?""",
-                           (price, an.estimate.median, an.estimate.conservative, an.estimate.upper, an.estimate.used, an.estimate.confidence, an.profit.profit_net, an.profit.roi, deal.grade, deal.score, fp or None,
-                            json.dumps(deal.need if deal.grade not in ("A", "B") else [], ensure_ascii=False), json.dumps(an.estimate.evidence, ensure_ascii=False), analysis_id))
+                           (price, an.estimate.median, an.estimate.conservative, an.estimate.upper, an.estimate.used, an.estimate.confidence, an.profit.profit_net, an.profit.roi, deal and deal.grade, deal and deal.score, fp or None,
+                            json.dumps(deal.need if deal and deal.grade not in ("A", "B") else [], ensure_ascii=False), json.dumps(an.estimate.evidence, ensure_ascii=False), analysis_id))
 
     def feedback(self, analysis_id, listing_id, action, reason="", now=None):
         self.c.execute("INSERT INTO deal_feedback VALUES(?,?,?,?,?)",

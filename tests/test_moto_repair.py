@@ -124,15 +124,55 @@ def test_comparatia_larga_moto():
     assert not m.comps(a, [bike("n", 1, year="2021"), bike("v", 1, year="2013"), bike("k", 1, year="2018", km="5000"), bike("c", 1, year="2018", cc="900"), bike("g", 1, year="2018", model="mt-09-tracer")], wider=True)
 
 
+def test_moto_adusa_la_acelasi_an_si_rulaj():
+    a = bike("a", 20000)                                                    # 2019, 20.000 km
+    older = m.market(a, [bike("o", 20100, year="2017", km="40000")])[0]
+    newer = m.market(a, [bike("n", 20100, year="2021", km="5000")])[0]
+    assert older["price"] > 23000 and older["asked"] == 20100 and newer["price"] < 18500      # una mai veche și mai rulată ar costa mai mult la anul și kilometrii ei
+    same = m.market(a, [bike("s", 20300, year="2019", km="20000"), *[bike(f"d{i}", 21000 + i, year="2016", km="45000") for i in range(3)]])
+    assert same[0]["url"].endswith("IDs.html") and same[0]["price"] == 20300                   # cele mai apropiate stau primele
+    far = [bike("v", 1, year="2013"), bike("nou", 1, year="2022"), bike("k", 1, year="2016", km="90000"), bike("c", 1, cc="900"), {**bike("p", 1), "hp": 48}, bike("g", 1, model="mt-09"), bike("x", 1, title="Yamaha MT-07 Touring")]
+    assert m.market(a, far) == [] and m.market(a, [a]) == [] and m.market({**a, "year": ""}, [bike("s", 1)]) == []
+    assert len(m.market(a, [bike(f"q{i}", 20000 + i) for i in range(30)])) == 15 and len(m.market({**a, "km": None}, [bike("s", 20300), bike("t", 20500, km="60000")])) == 2
+
+
 def test_moto_sub_piata_ajunge_la_rand(web):  # noqa: F811
     st, pages, urls, _ = web
     cfg = {**C, "defaults": {**C["defaults"], "masini_sub_piata": {"minim_pct": 20, "pe_scanare": 2, "pe_zi": 15}}}
-    pages["motociclete/?"] = [bike("bun", 20300)] + [bike(f"c{i}", 26000 + i * 200, year="2015", km=str(50000 + i * 100)) for i in range(8)]
+    pages["motociclete/?"] = [bike("bun", 23300)] + [bike(f"c{i}", 26000 + i * 200, year="2017", km=str(28000 + i * 100)) for i in range(8)]
     assert scanner.wide_motos(cfg, st) == []
     w = st["near"]["wait"]
     assert len(w) == 1 and w[0][3]["v"] == "aproape" and "8 anunțuri comparabile" in w[0][2] and w[0][1].startswith("Moto ")
     from radar import topics
     assert topics.of(w[0][1], w[0][3]["t"]) == "moto" if topics.of.__code__.co_argcount >= 2 else True
+
+
+def test_moto_sub_piata_pe_pierdere_nu_se_trimite(web):  # noqa: F811
+    """„Sub piață cu 20%” nu ajută dacă, după costuri, ieși pe minus."""
+    st, pages, _, _ = web
+    cfg = {**C, "defaults": {**C["defaults"], "masini_sub_piata": {"minim_pct": 20, "pe_scanare": 2, "pe_zi": 15}}}
+    others = [bike(f"c{i}", x, year="2019", km=str(20000 + i * 100)) for i, x in enumerate((6000, 6050, 6100, 6200, 9000, 9300, 9500, 9800))]
+    pages["motociclete/?"] = [bike("bun", 5750)] + others
+    an = []
+    real = scanner.ranalyze.analyze
+    scanner.ranalyze.analyze = lambda *a, **k: an.append(real(*a, **k)) or an[-1]
+    try:
+        assert scanner.wide_motos(cfg, st) == []
+    finally:
+        scanner.ranalyze.analyze = real
+    assert an and an[-1].profit.profit_net < 0 and not (st.get("near") or {}).get("wait")
+
+
+def test_moto_comparata_doar_cu_mai_noi_nu_e_sigura(web):  # noqa: F811
+    """Modelul se poate schimba de la un an la altul: fără câteva la fel de vechi, oferta rămâne „de verificat”."""
+    st, pages, _, _ = web
+    pages["motociclete/?"] = [bike("bun", 18000)] + [bike(f"n{i}", 30000 + i * 200, year="2020", km=str(18000 + i * 100)) for i in range(8)]
+    q = scanner.wide_motos(C, st)
+    assert len(q) == 1 and q[0][3]["g"] == "C" and q[0][3]["v"] == "verificat"
+    scanner.DBX.c.execute("DELETE FROM motos")
+    pages["motociclete/?"] = [bike("bun2", 18000)] + [bike(f"o{i}", 30000 + i * 200, year="2019", km=str(20000 + i * 100)) for i in range(8)]
+    q = scanner.wide_motos(C, st)
+    assert len(q) == 1 and q[0][3]["g"] in ("A", "B")
 
 
 def test_descrierea_moto(monkeypatch):

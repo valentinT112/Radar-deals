@@ -44,6 +44,8 @@ PHONE = re.compile(r"\b(?:(iphone) ?(1[1-9]|2\d)|(?:galaxy |samsung )(?:galaxy )
 BATTERY_WORD = re.compile(r"\b(?:bater\w*|sanatat\w* (?:a )?bater\w*|capacitat\w* (?:a )?bater\w*|battery(?: health)?)(?: \w+){0,4}? (\d{2,3})\b(?! ?(?:mah|ore|h|ah|wh|w|v|luni|ani|zile|lei|gb|cicl))|\b(\d{2,3}) ?(?:la suta |procent\w* )?(?:din |de )?(?:sanatat\w* |viata |capacitat\w* )?(?:a )?bater\w*\b")
 BATTERY = re.compile(r"bater\w*[^.%\n]{0,40}?\b(\d{2})\s?%|\b(\d{2})\s?%\s*(?:sanatate\w* )?bater", re.I)
 SOFT = re.compile(NEG + r"\b(stare (?:\w+ ){0,2}(?:rea|proasta|deplorabila)|eroare|erori|ciobi\w*|spartur\w*|(?:display|ecran|sticl|bater|spate)\w*(?: \w+){0,2} (?:schimbat|inlocuit|compatibil|neoriginal)\w*|schimbat\w* (?:display|ecran|sticl|bater)\w*|fara (?:lama|lant|telecomanda|obiectiv|cablu|teava|perie|suport)|nu mai (?:are|tine)|defect\w*|(?<!teren )(?<!terenuri )accident\w*|dauna|daune|stricat\w*|problem[ae]|spart(?:a|e|i|ur\w*)?|crapat\w*|fisur\w*|lovit\w*|avariat\w*|rugina|zgariat\w*|ars\w*|dung[ai]|lipse\w+|necesita|are ceva|nu stiu (?:din )?ce|trebuie (?:\w+ )?(?:schimbat|reparat|inlocuit)\w*|"
+                        r"(?<!nu )(?<!nu mai )(?<!nu se )(?:se aude|se aud|aude|prezinta|face|scoate|are|cu) (?:un |o |niste |ceva |mic |usor )*(?:\w+ )?(?:zgomot|sunet|huruit|tiuit|fluierat|scartait|bubuit|vajait)\w*(?= (?:la|in|din|de la|cand|ciudat|suspect|metalic|anormal|deranjant)\w*\b)|"
+                        r"(?<!nu )(?<!nu mai )(?:scartaie|trosneste|huruie|tiuie|rateaza)|"
                         r"nu (?:incarca|citeste|tine)|umflat\w*|fara (?:acte|factura|garantie|incarcator|baterie|itp|maneta|manete|controller\w*)|rate|leasing|avans|schimb)\b")
 
 

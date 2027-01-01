@@ -51,6 +51,7 @@ from radar import deals as rdeals
 from radar import details
 from radar import survey
 from radar import friends
+from radar import generation
 from radar import guard
 from radar import identify as rident
 from radar import imob
@@ -2969,7 +2970,7 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     small = False
     if not an.passed and not second_tier_ok(an, cfg):
         p = sorted(c["price"] for c in comps)
-        small = bool(near) and len(p) >= 5 and below >= float(near.get("minim_pct", 20)) and ad["price"] <= 0.95 * p[len(p) // 4] and not idt.high_risk
+        small = bool(near) and len(p) >= 5 and below >= float(near.get("minim_pct", 20)) and ad["price"] <= 0.95 * p[len(p) // 4] and not idt.high_risk and an.profit.profit_net > 0
         if not small:
             return None
     DBX.upsert_listing(lst)
@@ -2978,8 +2979,8 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     if not small:
         d = vehicle_grade(an, lst, ad, cfg, tier, more)
         tier = "" if d.grade in ("A", "B") else "verificat"
-        if again:
-            DBX.regrade(again, lst.price, an, d)
+    if again:
+        DBX.regrade(again, lst.price, an, None if small else d)
     text = ranalyze.alert_text(lst, an, search_name=name, marketplace=(by_host(lst.source).name if by_host(lst.source) else lst.source), fmt=fmt,
                                car=what or vehicle.label(ad), cars={c["url"]: c["car"] + (f" · cerut {fmt(c['asked'])} lei, adus la anul și kilometrii acesteia" if c.get("asked") and round(c["asked"]) != c["price"] else "") for c in comps})
     if not is_car:
@@ -2996,20 +2997,38 @@ def judge_car(cfg, ad, comps, deal_pct=20, max_below=50, name="", what="", limit
     return RANK.get(an.deal.grade, 0) + an.deal.score * 100 + an.profit.profit_net / 100, name, text, meta
 
 
-def exact_cars(cfg, ad, body=""):
-    """Mașini ca ea de pe Autovit, cu aceeași cutie și, dacă o știm, aceeași caroserie: din anul ei și până la doi ani mai vechi, cu kilometri apropiați.
+def generations() -> dict:
+    """Generațiile tuturor modelelor, din filtrele Autovit; se recitesc o dată la 20 de zile."""
+    if (hit := DBX.keep_get("generatii", 20 * 86400)) is not None:
+        return hit
+    url, table = wide.autovit_url("dacia/logan", 2015), {}
+    if allowed_by_robots(url):
+        try:
+            table = generation.parse(fetch(url))
+        except Exception as e:
+            log("Generațiile mașinilor: nu am putut citi lista,", type(e).__name__)
+    if len(table) < 50:                                        # pagina s-a schimbat sau nu răspunde: rămâne lista veche, iar peste o zi mai încercăm
+        table = DBX.keep_get("generatii", 400 * 86400) or {}
+        DBX.keep_put("generatii", table, time.time() - 19 * 86400)
+        return table
+    DBX.keep_put("generatii", table)
+    return table
+
+
+def exact_cars(cfg, ad, body="", gen=""):
+    """Mașini ca ea de pe Autovit, cu aceeași cutie și, dacă le știm, aceeași caroserie și generație: din anul ei și până la doi ani mai vechi, cu kilometri apropiați.
     Rezultatul rămâne o zi; None dacă nu am putut întreba."""
     gear = {"automata": "automatic", "manuala": "manual"}.get(ad["gear"])
     if not gear:
         return None
     low, high = max(0, round(min(0.6 * ad["km"], ad["km"] - 30000), -4)), round(max(1.4 * ad["km"], ad["km"] + 50000), -4)
-    key = f"exact:{ad['mk']}:{ad['year']}:{ad['fuel']}:{round(ad['hp'] / 5) * 5}:{gear}:{body}:{low}-{high}"
+    key = f"exact:{ad['mk']}:{ad['year']}:{ad['fuel']}:{round(ad['hp'] / 5) * 5}:{gear}:{body}:{low}-{high}" + (f":{gen}" if gen else "")
     if (hit := DBX.cache_get(key, 86400)) is not None:
         return hit
     f = lambda k, v: f"&search%5Bfilter_{k}%5D={v}"
     url = (wide.autovit_url(ad["mk"], ad["year"] - 2) + f("float_year%3Ato", ad["year"]).lstrip("&") + f("enum_fuel_type", AUTOVIT_FUEL.get(ad["fuel"], ad["fuel"]))
            + f("float_engine_power%3Afrom", int(ad["hp"] * 0.88)) + f("float_engine_power%3Ato", round(ad["hp"] * 1.12)) + f("float_mileage%3Afrom", int(low)) + f("float_mileage%3Ato", int(high)) + f("enum_gearbox", gear)
-           + (f("enum_body_type", body) if body else ""))
+           + (f("enum_body_type", body) if body else "") + (f("enum_generation", gen) if gen else ""))
     if not allowed_by_robots(url):
         return None
     time.sleep(random.uniform(1.0, 2.0))
@@ -3039,33 +3058,59 @@ def car_second_look(cfg, meta, text, extra, page):
     ad["gear"], ad["awd"], ad["price"] = i.get("gear") or ad["gear"], int(bool(ad["awd"] or i.get("awd"))), page.get("car") or ad["price"]
     if vat := carcheck.without_vat(page["desc"], ad["price"] / rate):
         ad["price"] = round(ad["price"] * 1.21)
-    body, same, comps = i.get("body", ""), [], []
-    if vehicle.complete(ad) and ad["gear"]:
-        same = exact_cars(cfg, ad, body) or []
-        comps = vehicle.market(ad, same)
-        if len(comps) < 5:                                     # caroserie rară: măcar aceeași cutie, din ce am adunat noi și de pe Autovit
-            mine = [c for c in wide.pool(DBX, ad["mk"], ad["year"], back=2) if c["gear"] == ad["gear"]]
-            comps = vehicle.market(ad, same + mine)
-            if len(comps) < 5 and body:
-                same = same + (exact_cars(cfg, ad) or [])
-                comps = vehicle.market(ad, same + mine)
-            body = ""
-    says = AUTOVIT_SAYS.get(next((x["ind"] for x in same if x["url"] == meta["u"]), ""), "")
     warn = [w for w in carcheck.serious(carcheck.judge(page["desc"], ad["title"], ad["price"], "", ad["km"] or 0, rate)[1]) if not (vat and "TVA" in w)]
     warn += (seen := ai.notes(DBX, meta["l"], vehicle.label(ad), ad["title"], page["desc"], cfg, sure=meta.get("g") in ("A", "B")))      # doar coboară; oprit dacă nu e pusă cheia
-    few = "" if len(comps) >= 5 else f"{'doar ' + str(len(comps)) if comps else 'nicio'} mașin{'ă' if len(comps) < 2 else 'i'} cu aceeași cutie și rulaj apropiat, deci prețul nu e verificat a doua oară"
-    more = {"page": True, "warn": warn, "cap": few or (f"Autovit îi trece prețul „{says}”" if says in ("în medie", "peste medie") else ""),
-            "why": ([f"verificată cu {len(comps)} mașini cu aceeași cutie{' și caroserie' if body else ''}"] if not few else []) + (["și Autovit o trece „sub medie”"] if says == "sub medie" else []),
-            "risks": seen + (["nebifat în fișă: " + ", ".join(i["no"])] if i.get("no") else []) + (["prețul e fără TVA; aici l-am socotit cu TVA"] if vat else [])}
-    if few:                                                   # rămâne comparația de la prima vedere, dar cu ce am aflat din fișă
-        comps = vehicle.market(ad, wide.pool(DBX, ad["mk"], ad["year"], back=2)) if vehicle.complete(ad) else []
-        if len(comps) < 4:
-            return False, "după verificare: prea puține mașini la fel", text, meta
-    q = judge_car(cfg, ad, comps, near=cfg["defaults"].get("masini_sub_piata"), aid=meta.get("a"), more=more)
-    if not q:
-        return False, "după verificare: la aceeași cutie nu e sub piață", text, meta
-    who = f"\n🧾 Vinde un {i['seller']}." if i.get("seller") else ""
-    return True, extra, q[2] + who, {**meta, "g": None, "s": None, **q[3]}
+    who, why_not = f"\n🧾 Vinde un {i['seller']}." if i.get("seller") else "", "la aceeași cutie nu e sub piață"
+    for comps, same, body, good, cap in car_views(cfg, ad, i, page["desc"]):
+        says = AUTOVIT_SAYS.get(next((x["ind"] for x in same if x["url"] == meta["u"]), ""), "")
+        few = "" if len(comps) >= 5 else f"{'doar ' + str(len(comps)) if comps else 'nicio'} mașin{'ă' if len(comps) < 2 else 'i'} cu aceeași cutie și rulaj apropiat, deci prețul nu e verificat a doua oară"
+        more = {"page": True, "warn": warn, "cap": few or cap or (f"Autovit îi trece prețul „{says}”" if says in ("în medie", "peste medie") else ""),
+                "why": ([f"verificată cu {len(comps)} mașini cu aceeași cutie{' și caroserie' if body else ''}"] if not few else []) + ([good] if good else []) + (["și Autovit o trece „sub medie”"] if says == "sub medie" else []),
+                "risks": seen + (["nebifat în fișă: " + ", ".join(i["no"])] if i.get("no") else []) + (["prețul e fără TVA; aici l-am socotit cu TVA"] if vat else [])}
+        if few:                                               # rămâne comparația de la prima vedere, dar cu ce am aflat din fișă
+            comps = vehicle.market(ad, wide.pool(DBX, ad["mk"], ad["year"], back=2)) if vehicle.complete(ad) else []
+            if len(comps) < 4:
+                why_not = "prea puține mașini la fel"
+                continue
+        if q := judge_car(cfg, ad, comps, near=cfg["defaults"].get("masini_sub_piata"), aid=meta.get("a"), more=more):
+            return True, extra, q[2] + who, {**meta, "g": None, "s": None, **q[3]}
+    return False, "după verificare: " + why_not, text, meta
+
+
+def car_views(cfg, ad, i, desc):
+    """Cu ce comparăm mașina la a doua verificare, de la cea mai bună comparație la cea mai largă: (mașinile, tot ce a întors Autovit, caroseria, ce știm în plus, de ce nu poate fi sigură)."""
+    if not vehicle.complete(ad) or not ad["gear"]:
+        yield [], [], "", "", ""
+        return
+    body, cap = i.get("body", ""), ""
+    gens = generation.at(generations(), ad["mk"], ad["year"])
+    if len(gens) > 1:                                          # an în care s-au vândut două generații
+        said = i.get("gen") or generation.said(ad["mk"], gens, f"{ad['title']} {desc}")
+        known = next((g for g in gens if g[0] == said), None)
+        gen, b = known or gens[0], body
+        same = exact_cars(cfg, ad, b, gen[0]) or []
+        comps = vehicle.market(ad, same)
+        if len(comps) < 5 and b:
+            same, b = same + (exact_cars(cfg, ad, "", gen[0]) or []), ""
+            comps = vehicle.market(ad, same)
+        if len(comps) >= 5:
+            yield comps, same, b, f"aceeași generație ({generation.name(gen)})" if known else f"sub piață chiar dacă e din generația veche ({generation.name(gen)})", ""
+            if known:
+                return
+        if not known:
+            cap = f"în {ad['year']} s-au vândut două generații ({' și '.join(generation.name(g) for g in gens)}), iar anunțul nu spune care e: cea veche e mai ieftină"
+        elif known is gens[0]:
+            cap = f"prea puține mașini din generația ei ({generation.name(known)}); celelalte sunt mai noi și mai scumpe"
+    same = exact_cars(cfg, ad, body) or []
+    comps = vehicle.market(ad, same)
+    if len(comps) < 5:                                         # caroserie rară: măcar aceeași cutie, din ce am adunat noi și de pe Autovit
+        mine = [c for c in wide.pool(DBX, ad["mk"], ad["year"], back=2) if c["gear"] == ad["gear"]]
+        comps = vehicle.market(ad, same + mine)
+        if len(comps) < 5 and body:
+            same = same + (exact_cars(cfg, ad) or [])
+            comps = vehicle.market(ad, same + mine)
+        body = ""
+    yield comps, same, body, "", cap
 
 
 def vehicle_grade(an, lst, ad, cfg, tier, more=None):
@@ -3206,19 +3251,21 @@ def wide_motos(cfg, st):
     for i, ad in enumerate(todo):
         if i % 25 == 0:
             pulse(st)
-        cs = market(ad)
+        cs = moto.market(ad, around(ad))
+        if len(cs) < 6 and moto_segment(cfg, ad, budget):
+            makes.pop(ad["mk"].partition("/")[0], None)
+            cs = moto.market(ad, around(ad))
         if len(cs) < 5:
-            cs = moto.comps(ad, around(ad), wider=True)
-            if len(cs) < 5:
-                continue
-            more += 1
+            continue
+        more += sum(c["year"] == str(ad["year"]) for c in cs) < 4
         judged_.append(ad["url"])
-        q = judge_car(cfg, ad, cs, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=bool(ad.get("km")), near=cfg["defaults"].get("masini_sub_piata"))
+        known = bool(ad.get("km")) and sum(int(c["year"]) <= vehicle.num(ad["year"]) for c in cs) >= 3      # doar cu mai noi: poate s-a schimbat modelul între timp
+        q = judge_car(cfg, ad, cs, name="Moto " + moto.name(ad["mk"]), what=moto.label(ad), limits=moto.limits(ad["price"]), sure=known, near=cfg["defaults"].get("masini_sub_piata"))
         if q:
             (near if q[3]["v"] == "aproape" else out).append(q)
     near_add(st, near)
     moto.done(DBX, judged_)
-    log(f"Moto și ATV: {len(ads)} anunțuri noi ({new} cu date complete, {len(broken)} defecte), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu modele mai vechi), {len(out)} candidate, {len(near)} sub piață cu marjă mică.")
+    log(f"Moto și ATV: {len(ads)} anunțuri noi ({new} cu date complete, {len(broken)} defecte), {len(todo)} de judecat, {len(judged_)} judecate ({more} cu prețuri aduse și de la alți ani), {len(out)} candidate, {len(near)} sub piață cu marjă mică.")
     return out
 
 

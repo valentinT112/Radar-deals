@@ -48,7 +48,7 @@ def _advert(html: str) -> dict:
 
 
 def info(html: str) -> dict:
-    """Ce spune fișa Autovit și lista nu: cutia, caroseria, tracțiunea, cine vinde și ce a bifat. La mașinile mult sub piață „fără accident”
+    """Ce spune fișa Autovit și lista nu: cutia, caroseria, generația, tracțiunea, cine vinde și ce a bifat. La mașinile mult sub piață „fără accident”
     e bifat la 25%, față de 50% la celelalte (436 de fișe, 1.01.2027), deci ce lipsește e o întrebare de pus."""
     ad = _advert(html)
     if not ad:
@@ -57,9 +57,9 @@ def info(html: str) -> dict:
 
     def val(k):
         v = str(next((x.get("value") for x in (p.get(k) or {}).get("values") or [] if isinstance(x, dict)), "") or "")
-        return v if re.fullmatch(r"[a-z0-9-]{2,24}", v) else ""
+        return v if re.fullmatch(r"[a-z0-9-]{2,40}", v) else ""
     yes = [n for k, n in TICKS.items() if norm_text(d.get(k, "")) == "da"]
-    return {"gear": {"automatic": "automata", "manual": "manuala"}.get(val("gearbox"), ""), "body": val("body_type"), "awd": d.get("transmission", "").startswith("4x4"),
+    return {"gear": {"automatic": "automata", "manual": "manuala"}.get(val("gearbox"), ""), "body": val("body_type"), "gen": val("generation"), "awd": d.get("transmission", "").startswith("4x4"),
             "yes": yes, "no": [n for n in TICKS.values() if n not in yes], "seller": {"PRIVATE": "particular", "PROFESSIONAL": "dealer"}.get((ad.get("seller") or {}).get("type"), "")}
 
 

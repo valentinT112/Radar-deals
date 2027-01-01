@@ -24,14 +24,25 @@ Un anunț dispărut înseamnă **„vândut sau retras”**, nu o tranzacție co
 
 ## Mașini (`radar/vehicle.py`)
 
-1. Se compară doar aceeași versiune: model, combustibil, putere ±12%, motor ±10%, cutie, tracțiune, versiune sportivă, volan. Cel mult doi ani mai vechi, niciuna mai nouă (poate fi altă generație).
+1. Se compară doar aceeași versiune: model, combustibil, putere ±12%, motor ±10%, cutie, tracțiune, versiune sportivă, volan. Cel mult doi ani mai vechi, niciuna mai nouă.
 2. Prețul fiecăreia se aduce la anul și kilometrii mașinii judecate: 6–10% pe an și 9–23% la 100.000 km, după vârstă. Coeficienții sunt măsurați pe 34.583 de mașini (`SLOPES`). Alerta arată și prețul cerut, și cel adus.
 3. Intră cele mai apropiate 20. Sub 4, mașina așteaptă până apar destule.
 4. **A doua verificare**, chiar înainte de trimitere (`car_second_look`): se citește fișa și se caută pe Autovit mașini cu aceeași cutie, aceeași caroserie și rulaj apropiat. Dacă față de ele nu mai e ieftină, alerta nu pleacă. Sub 5 rămâne „de verificat”.
 5. Dacă Autovit îi trece prețul „în medie” sau „peste medie”, nu poate fi ofertă sigură.
 6. „230 km” la o mașină din 2021 înseamnă 230.000. Un preț scris „+ TVA” se socotește cu TVA.
+7. **Generația** (`radar/generation.py`). În unii ani s-au vândut două generații: un Audi Q5 din 2017 poate fi 8R sau FY. Lista vine din filtrele Autovit (320 de modele) și se recitește la 20 de zile.
+   - Dacă fișa, titlul sau descrierea spune generația, mașina se compară doar cu a ei.
+   - Dacă nu, se compară întâi cu cea veche. E sub piață și așa? Poate fi ofertă sigură. Altfel rămâne „de verificat”, cu nota că trebuie întrebat ce generație e.
 
-Motocicletele și ATV-urile au comparația lor (`radar/moto.py`).
+## Motociclete, scutere, ATV-uri (`radar/moto.py`)
+
+1. Același model, motor ±8%, putere ±15%; numărul modelului trebuie să fie același (R 1200 RT nu e R 1250 RT). O dotare care ridică prețul (Max, Adventure, Touring) se compară doar cu una care o are.
+2. De la cinci ani mai vechi la doi mai noi, cu prețul adus la același an și rulaj: 3,6–5,6% pe an, 24–100% la 100.000 km, după fel. Intră cele mai apropiate 15.
+3. Sigură e doar dacă sunt scriși kilometrii și cel puțin trei dintre cele comparate sunt la fel de vechi sau mai vechi.
+
+## „Sub piață” (mașini și motociclete)
+
+Cu cel puțin 20% sub piață, dar cu marjă mică sau nesigură. Nu pleacă dacă, după costuri, ieși pe pierdere.
 
 ## Curățare și încredere
 

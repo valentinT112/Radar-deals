@@ -16,17 +16,17 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1120 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1179 trecute**. Cele 539 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate la 2.0 folosesc titluri inventate, nu anunțurile altor oameni.
 
 | Categorie | Teste |
 |---|---|
 | Unitare (reguli mici, izolate) | 81 |
 | Integrare (tot drumul, de la anunț la mesaj) | 262 |
-| Regresie (greșeli vechi, să nu revină) | 191 |
+| Regresie (greșeli vechi, să nu revină) | 206 |
 | Contractul surselor (ce câmpuri se scot din pagina fiecăreia) | 125 |
 | Identificare și potrivire | 248 |
-| Preț de piață | 85 |
+| Preț de piață | 129 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |
@@ -107,6 +107,41 @@ Măsurat la 1 ianuarie pe tabelul de 38.627 de mașini, pe 3.136 de etichete de 
 | Sigure | 5 |
 
 Avertismentele din descriere apăreau la 23% din mașini, aproape toate false (schimb de ulei făcut, „acceptăm schimb”, scuze pentru greșeli de scriere). Acum apar la 8%.
+
+### Anii cu două generații
+
+La verificarea alertelor trimise, un Audi Q5 din 2017 (8R) fusese comparat cu generația nouă (FY). Plecase doar ca „sub piață”, nu ca ofertă sigură, dar prețul pieței era greșit.
+
+Pe 25.984 de mașini judecate, 18% sunt din ani cu două generații, iar printre cele cu cel puțin 25% sub preț, 20%. Am trecut prin drumul nou, fără trimitere, toate cele 69 de candidate din asemenea ani, din ultimele 7 zile:
+
+| Ce știm despre generație | Câte |
+|---|---|
+| Scrie în fișa Autovit | 30 |
+| Scrie în titlu sau descriere | 9 |
+| Nu scrie: comparată întâi cu cea veche | 30 |
+
+La sfârșit: una sigură, 11 de verificat, 37 „sub piață”, 9 oprite sau dispărute. Alte 11 nu mai erau ieftine la a doua verificare. Filtrul Autovit pe generație a fost verificat deschizând 33 de fișe: toate erau din generația cerută.
+
+## Motociclete, scutere, ATV-uri
+
+Pe 6.537 de anunțuri, la 1 ianuarie. Apoi am deschis din nou 424 dintre ele.
+
+| | Înainte | Acum |
+|---|---|---|
+| Care pot fi judecate | 33% | 42% |
+| Eroarea medie a prețului | 17,3% | 13,1% |
+| Prețul pieței, față de cel real | cu ~10% mai mic | fără abatere |
+| Cu cel puțin 20% sub piață | 96 | 238 |
+
+| Grup | Dispărute |
+|---|---|
+| Cu cel puțin 20% sub piață | 60 din 234 (26%) |
+| Cu cel puțin 30% sub piață | 27 din 91 (30%) |
+| La prețul pieței, aceeași vechime | 25 din 170 (15%) |
+
+**Ce înseamnă:** semnul există, dar e slab. Iarna motocicletele se vând greu, deci și cele ieftine rămân în listă.
+
+Din anunțurile noi ale ultimelor 6,5 zile: o ofertă sigură și 4 de verificat (înainte 1 și 2), plus 14 „sub piață” cu marjă mică (înainte 5).
 
 ## AI-ul, cu cheie reală
 

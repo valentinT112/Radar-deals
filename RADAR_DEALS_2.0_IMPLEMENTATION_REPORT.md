@@ -1,6 +1,6 @@
 # Radar Deals 2.0 – raport de implementare
 
-1 ianuarie 2027. Publicat pe `main` în șapte pași („Radar 2.0, pasul 1–7”). Înainte de 2.0 rula versiunea `2380268`.
+1 ianuarie 2027. Publicat pe `main` în opt pași („Radar 2.0, pasul 1–8”). Înainte de 2.0 rula versiunea `2380268`.
 
 ## Pe scurt
 
@@ -73,7 +73,8 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 |---|---|---|
 | Identificare, catalog, detalii din descriere | `radar/titles.py`, `identify.py`, `brands.py`, `details.py`, `catalog.py`, `names.py` | `test_product_intel`, `test_matching_sets`, `test_wide` |
 | Preț, viteză de vânzare, copii suspecte | `radar/analyze.py`, `compare.py`, `survey.py`, `fakes.py` | `test_price_intel`, `test_marketprice` |
-| Mașini | `radar/vehicle.py`, `wide.py`, `carcheck.py` | `test_car_market`, `test_vehicle`, `test_wide`, `test_carcheck` |
+| Mașini | `radar/vehicle.py`, `wide.py`, `carcheck.py`, `generation.py` | `test_car_market`, `test_generatie`, `test_vehicle`, `test_wide`, `test_carcheck` |
+| Motociclete, ATV | `radar/moto.py` | `test_moto_repair`, `test_moto` |
 | Scor și clase | `radar/deals.py`, `scoring.py`, `adcheck.py` | `test_deals`, `test_alert_quality` |
 | Învățare și AI | `radar/learning.py`, `ai.py` | `test_learning`, `test_ai` |
 | Surse noi | `radar/anabi.py`, `public_feeds.py` | `test_contracts`, `test_anabi` |
@@ -107,6 +108,9 @@ Un singur proces Python, fără dependențe noi. Detaliile sunt în [docs/ARCHIT
 - **Rezultat:** cam de două ori mai multe mașini trec de prima vedere (~10 pe zi), iar eroarea prețului scade de la 13,6% la 11%. După a doua verificare rămân cam 5 de verificat și una sigură pe zi.
 - **Exemplu de greșeală oprită:** un BMW 320d break din 2019 părea cu 48% sub piață, față de toate Seria 3 la fel de puternice. Față de alte break-uri automate era cu 21% sub, deci nu mai pleacă drept ofertă sigură.
 - **Cât de sigur e semnul:** în 5 zile au dispărut 19% din mașinile cu 30% sub preț, față de 5% din celelalte. La telefoane diferența e mult mai mare, deci la mașini verifică mereu de ce e ieftină.
+- **Generația:** în anii în care s-au vândut două (Audi Q5 2017: 8R și FY), mașina se compară doar cu a ei. Dacă anunțul nu spune care e, nu poate fi ofertă sigură decât dacă e ieftină și ca generație veche.
+
+**Motocicletele și ATV-urile** au primit aceeași comparație, la același an și rulaj. Se pot judeca 42% din ele, față de 33%, iar eroarea prețului scade de la 17% la 13%. Semnul e mai slab: 26% din cele sub piață au dispărut, față de 15% din celelalte.
 
 ### Faza 5 – scor, clase, învățare, AI
 
@@ -208,16 +212,16 @@ Rezultatele complete sunt în [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## 6. Rezultatele testelor
 
-`1120` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
+`1179` de teste trec. Cele 539 inițiale sunt toate acolo; niciunul scos sau oprit.
 
 | Categorie | Teste |
 |---|---|
 | Unitare | 81 |
 | Integrare | 262 |
-| Regresie | 191 |
+| Regresie | 206 |
 | Contractul surselor | 125 |
 | Identificare și potrivire | 248 |
-| Preț de piață | 85 |
+| Preț de piață | 129 |
 | Profit, capital, import | 86 |
 | AI fără prețuri și dovezi inventate | 15 |
 | Securitate | 5 |
