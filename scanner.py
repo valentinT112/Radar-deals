@@ -2898,6 +2898,20 @@ def listing_state(url):
     return 1
 
 
+def tell_cheaper(st, lid, least=0.05) -> bool:
+    """O ofertă trimisă deja, încă activă, la care vânzătorul a mai lăsat din preț. O dată pe scădere; nu și la cele marcate ca false, ignorate, cumpărate sau salvate (acelea au mesajul lor)."""
+    x = DBX.c.execute("SELECT title, url, search, last_price, alerted_price FROM listings WHERE id=?", (lid,)).fetchone()
+    if not x or not x["alerted_price"] or x["last_price"] > (1 - least) * x["alerted_price"] or any(w.get("u") == x["url"] for w in st.get("watchlist", [])):
+        return False
+    if DBX.c.execute("SELECT 1 FROM deal_feedback WHERE listing_id=? AND action IN ('false', 'ignore', 'bought')", (lid,)).fetchone():
+        return False
+    was, now = x["alerted_price"], x["last_price"]
+    a = DBX.c.execute("SELECT conservative FROM deal_analyses WHERE listing_id=? AND alerted=1 ORDER BY id DESC LIMIT 1", (lid,)).fetchone()
+    DBX.c.execute("UPDATE listings SET alerted_price=? WHERE id=?", (now, lid))
+    send(st, f"📉 O ofertă trimisă s-a ieftinit\n{x['title']}\n{fmt(was)} → {fmt(now)} lei (−{1 - now / was:.0%})" + (f"\n🎯 Revânzare prudentă, la data alertei: {fmt(a['conservative'])} lei" if a and a["conservative"] else "") + f"\n{x['url']}", topic=topics.of(x["search"] or "", x["title"]))
+    return True
+
+
 def check_alerted(st, limit=6):
     """La 24 h și 72 h după alertă notăm dacă anunțul mai e activ. Puține cereri pe scanare, cu pauză între ele."""
     if not DBX:
@@ -2906,7 +2920,10 @@ def check_alerted(st, limit=6):
     for i, x in enumerate(todo):
         if i:
             time.sleep(random.uniform(1.5, 2.5))
-        DBX.save_check(x["listing_id"], x["hours"], listing_state(x["url"]))
+        state = listing_state(x["url"])
+        DBX.save_check(x["listing_id"], x["hours"], state)
+        if state:
+            safe("Ofertă ieftinită", tell_cheaper, st, x["listing_id"])
     if todo:
         log(f"Verificate după alertă: {len(todo)} anunțuri.")
     return len(todo)

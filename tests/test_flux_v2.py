@@ -305,3 +305,27 @@ def test_a_followed_ad_that_disappears_is_forgotten(bot, monkeypatch):
     scanner.follow_step(CFG, st)
     db.c.execute("UPDATE follow SET ts=ts-900000")
     assert db.almost(5, now=now) == []
+
+
+def test_an_alerted_offer_that_gets_cheaper_is_mentioned_once(bot, monkeypatch):
+    from types import SimpleNamespace as N
+    st, ads, sent = bot
+    db, now, said = scanner.DBX, int(time.time()), []
+    monkeypatch.setattr(scanner, "send", lambda st, text, *a, **k: said.append((text, k.get("topic"))))
+    lst = almost(db, "a", 1100, now)
+    db.mark_alerted(lst.id, 1100, 1)
+    page = {"price": 1080}
+    monkeypatch.setattr(scanner.requests, "get", lambda u, **k: N(status_code=200, url=u, text='<script type="application/ld+json">' + json.dumps(
+        {"@type": "Product", "name": "iPhone 14", "offers": {"@type": "Offer", "price": page["price"], "priceCurrency": "RON"}}) + "</script>"))
+    monkeypatch.setattr(scanner, "allowed_by_robots", lambda u: True)
+    monkeypatch.setattr(db, "due_checks", lambda limit=6: [{"listing_id": lst.id, "hours": 24, "url": lst.url}])
+    scanner.check_alerted(st)
+    assert said == []                                                                   # 2% nu e o veste
+    page["price"] = 900
+    scanner.check_alerted(st)
+    scanner.check_alerted(st)
+    assert len(said) == 1 and "1.100 → 900 lei (−18%)" in said[0][0] and "Revânzare prudentă, la data alertei: 1.500 lei" in said[0][0] and said[0][1] == "telefoane"
+    page["price"] = 700
+    db.feedback(1, lst.id, "false", "fals")
+    scanner.check_alerted(st)
+    assert len(said) == 1                                                               # marcată ca falsă: nu mai spunem nimic
