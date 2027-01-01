@@ -118,7 +118,7 @@ def update(db, now=None, fresh_days=3) -> int:
 WIDE = 20811                                     # 24 decembrie 2026: de atunci se citesc categorii întregi. Înainte erau doar căutări cu preț minim, deci mediana era prea mare
 
 
-def backfill(db, now=None, fresh_days=3, tick=None, since=WIDE) -> int:
+def backfill(db, now=None, fresh_days=3, since=WIDE) -> int:
     """O singură dată: prețul pe zile dinainte să existe catalogul, refăcut din anunțurile păstrate, cu prețul pe care îl aveau atunci.
     Zilele deja notate nu se ating. Fără asta, tendința s-ar fi văzut abia după o săptămână de la pornire."""
     now = int(now or time.time())
@@ -127,9 +127,7 @@ def backfill(db, now=None, fresh_days=3, tick=None, since=WIDE) -> int:
     ads, past, names = {}, {}, {}
     for r in db.c.execute("SELECT listing_id, ts, price FROM listing_snapshots ORDER BY ts"):
         past.setdefault(r["listing_id"], []).append((int(r["ts"]) // 86400, r["price"]))
-    for k, r in enumerate(db.c.execute("SELECT id, title, first_price, condition, facts, first_seen, last_seen FROM listings WHERE source='olx.ro' AND last_price>=100").fetchall()):
-        if tick and k % 2000 == 0:
-            tick()
+    for r in db.c.execute("SELECT id, title, first_price, condition, facts, first_seen, last_seen FROM listings WHERE source='olx.ro' AND last_price>=100").fetchall():
         idt = ident.identify(full(r["title"] or "", r["facts"]))
         fp = "" if idt.broken or idt.high_risk else idt.fingerprint
         state = compare.state_of(r["title"], r["condition"] or "") or "folosit"
@@ -147,7 +145,7 @@ def backfill(db, now=None, fresh_days=3, tick=None, since=WIDE) -> int:
             continue
         q = statistics.quantiles(v, n=4, method="inclusive")
         n += db.c.execute("INSERT OR IGNORE INTO product_prices VALUES(?,?,?,?,?,?,?)", (fp, d, state, len(v), round(q[0]), round(statistics.median(v)), round(q[2]))).rowcount
-        db.c.execute("INSERT INTO products VALUES(?,?,?,?,?,?,?) ON CONFLICT(fp) DO UPDATE SET first_day=MIN(first_day, excluded.first_day)", (fp, *names[fp], d, d, len(v)))
+        db.c.execute("INSERT INTO products VALUES(?,?,?,?,?,?,?) ON CONFLICT(fp) DO UPDATE SET first_day=MIN(first_day, excluded.first_day), last_day=MAX(last_day, excluded.last_day)", (fp, *names[fp], d, d, len(v)))
     db.keep_put("preturi_din_urma", {"randuri": n}, now)
     return n
 

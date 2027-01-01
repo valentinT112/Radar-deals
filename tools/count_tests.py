@@ -1,6 +1,8 @@
 """Numără testele pe categorii, ca documentele să nu mai fie scrise de mână (la 2.0 numărasem 6 teste de două ori).
 
-    python tools/count_tests.py"""
+    python tools/count_tests.py            # arată tabelul
+    python tools/count_tests.py --scrie    # îl pune în docs/TEST_REPORT.md"""
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -23,6 +25,14 @@ def count(root="tests") -> Counter:
     return c
 
 
+def table(c) -> str:
+    return "| Categorie | Teste |\n|---|---|\n" + "\n".join(f"| {k} | {n} |" for k, n in c.most_common())
+
+
 if __name__ == "__main__":
     c = count()
-    print("| Categorie | Teste |\n|---|---|\n" + "\n".join(f"| {k} | {n} |" for k, n in c.most_common()) + f"\n| **Total** | **{sum(c.values())}** |")
+    print(table(c) + f"\n| **Total** | **{sum(c.values())}** |")
+    if "--scrie" in sys.argv:
+        p = Path(__file__).resolve().parents[1] / "docs" / "TEST_REPORT.md"
+        s = re.sub(r"\*\*\d+ trecute\*\*", f"**{sum(c.values())} trecute**", p.read_text(encoding="utf-8"), count=1)
+        p.write_text(re.sub(r"\| Categorie \| Teste \|\n\|---\|---\|\n(?:\| [^\n]+\n)+", lambda m: table(c) + "\n", s, count=1), encoding="utf-8")

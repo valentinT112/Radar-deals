@@ -101,7 +101,7 @@ AD_LINK = {
 PRICE_RE = re.compile(r"(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(lei|ron|€|eur)", re.I)
 MAX_ALERTS_PER_RUN = 12
 MAX_READ = 40                                # pagini de anunț citite înainte de trimitere, pe scanare
-RULES = "2027-01-01.12"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
+RULES = "2027-01-01.13"                      # se schimbă odată cu regulile de identificare sau de preț (vezi `again`)
 
 HELP = """📘 RADAR DEALS – cum îl controlezi
 
@@ -2674,6 +2674,8 @@ def product_step(st, n=12):
         return None
     if (DBX.cache_get("catalog_zi", 3 * 86400) or "") != today():
         t0 = time.time()
+        if old := catalog.backfill(DBX):                                  # o singură dată: prețul pe zile dinainte de catalog
+            log(f"Istoricul de preț refăcut din anunțurile păstrate: {old} rânduri ({time.time() - t0:.0f} s).")
         k = catalog.update(DBX)
         DBX.cache_put("catalog_zi", today())
         safe("Diferențe pe zone", opportunity.regions, DBX, None, 0)     # o dată pe zi, ca /oportunitati și tabloul să răspundă imediat

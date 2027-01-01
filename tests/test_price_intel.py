@@ -115,6 +115,35 @@ def test_daily_catalog_keeps_price_history_per_configuration(db):
     assert catalog.history(db, "apple 14 128gb", now=now) == [(catalog.day(now), 4, 1515)]
 
 
+def test_old_prices_are_rebuilt_once_with_the_price_of_that_day(db):
+    now = (catalog.day() * DAY) + 12 * 3600
+    for k in range(4):
+        put(db, f"m{k}", "iPhone 14 128GB", 1500 + 10 * k, now - 6 * DAY)
+        put(db, f"m{k}", "iPhone 14 128GB", 1300 + 10 * k, now - 2 * DAY)        # toți au ieftinit cu 200 lei acum două zile
+        put(db, f"x{k}", "iPhone 14 128GB defect", 300, now - 6 * DAY)
+    db.c.execute("INSERT INTO product_prices VALUES('apple 14 128gb',?,'folosit',9,1,999,1)", (catalog.day(now) - 3,))      # o zi notată atunci rămâne cum e
+    assert catalog.backfill(db, now, since=0) == 5
+    got = {catalog.day(now) - d: med for d, _, med in catalog.history(db, "apple 14 128gb", now=now)}
+    assert got == {6: 1515, 5: 1515, 4: 1515, 3: 999, 2: 1315, 1: 1315}           # ziua de azi o scrie pasul zilnic
+    assert catalog.backfill(db, now, since=0) == 0                                # a doua oară nu mai face nimic
+    assert db.c.execute("SELECT first_day, last_day FROM products").fetchone()[:] == (catalog.day(now) - 6, catalog.day(now) - 1)
+
+
+def test_a_small_sample_is_not_a_trend(db):
+    d = catalog.day()
+    for fp, n in (("apple 14 128gb", 60), ("apple 15 128gb", 6), ("lenovo 3 laptop", 60)):
+        for k, med in enumerate((1000, 1000, 1020, 1060, 1100, 1120, 1150, 1180)):
+            db.c.execute("INSERT INTO product_prices VALUES(?,?,'folosit',?,?,?,?)", (fp, d - 7 + k, n, med * 0.9, med, med * 1.1))
+    assert catalog.moved(db, "apple 14 128gb") == (16.5, 1000, 1165, 7)           # mijlocul primelor două zile față de mijlocul ultimelor două
+    assert catalog.trend(db, "apple 15 128gb") == 0.0                             # aceeași mișcare pe 6 anunțuri încape în împrăștierea prețurilor
+    assert catalog.trend(db, "lenovo 3 laptop") is None                           # la laptopuri prețul ține de configurație
+
+
+def test_lowest_and_mean_price_ignore_the_absurd_ones():
+    an = study("iPhone 15 Pro 256GB", 1400, [("iPhone 15 Pro 256GB", p) for p in (2000, 2100, 2200, 2300, 2400, 9000)])
+    assert (an.estimate.low, an.estimate.mean, an.estimate.median) == (2000, 2200, 2200)
+
+
 def test_price_trend_needs_a_week_of_data(db):
     now, d = time.time(), catalog.day()
     for k, med in enumerate((2000, 2000, 1950, 1900, 1800, 1700)):

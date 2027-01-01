@@ -16,21 +16,21 @@ Ultima actualizare: 1 ianuarie 2027. Cifrele sunt măsurate, nu estimate. Ce nu 
 
 ## Teste automate
 
-`python -m pytest -q tests`: **1358 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
+`python -m pytest -q tests`: **1410 trecute**. Cele 533 dinainte de versiunea 2.0 sunt toate aici; niciunul scos sau oprit.
 Rulează la fiecare modificare, în `tests.yml`. Testele adăugate de la 2.0 încoace folosesc titluri inventate, nu anunțurile altor oameni.
 
 Corectură: până la 3.0 scria aici 1313 și 539. Numărasem de două ori cele 6 teste de securitate. De acum numără `tools/count_tests.py`.
 
 | Categorie | Teste |
 |---|---|
-| Identificare și potrivire | 331 |
+| Identificare și potrivire | 380 |
 | Regresie (greșeli găsite în anunțuri reale) | 327 |
 | Integrare (de la anunț la mesaj) | 290 |
 | Contractul surselor | 155 |
-| Preț de piață | 150 |
+| Preț de piață | 153 |
 | Profit, capital, import | 62 |
 | Recuperare după erori | 20 |
-| AI fără prețuri și dovezi inventate | 15 |
+| AI | 15 |
 | Securitate | 6 |
 | Viteză | 2 |
 
@@ -49,11 +49,13 @@ Fiecare set a fost etichetat de mână **înainte** de măsurare. După ce am v�
 | 5 | 294 | 80,9% / 71,7% | 59,1% / 56,6% |
 | 6 | 299 | 80,6% / 75,1% | 59,7% / 60,1% |
 | Ținute deoparte din setul 6, după reparații | 120 | 93,3% / 93,2% | 84,4% / 86,4% |
+| 7, la începutul lui 3.0 | 300 | 86,1% / 89,1% | 75,6% / 78,9% |
 
 - „Același produs”: un om ar spune că e produsul corect. „Strict”: fiecare detaliu din etichetă trebuie să apară.
 - Seturile 5 și 6 sunt luate la întâmplare din toate categoriile, deci sunt mai grele: multe obiecte rare.
 - Greșeli care puteau duce la comparația cu alt produs: 6 din 115 (setul 5) și 9 din 124 (setul 6). Restul erau detalii lipsă.
-- Ca seturi de lucru, azi: precizie între 89,6% și 96,8%, recall între 73,4% și 98,3%.
+- Setul 7 (1 ianuarie, titluri nevăzute, din toate categoriile) e măsurătoarea cinstită de acum: 5,5 puncte mai bine la precizie și 14 la recall decât setul 6, la prima măsurare.
+- Ca seturi de lucru, azi: precizie între 87,5% și 96,8%, recall între 73,4% și 98,3%.
 
 ### Nume la fel, produse diferite
 
