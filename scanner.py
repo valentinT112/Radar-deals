@@ -58,6 +58,7 @@ from radar import identify as rident
 from radar import imob
 from radar import opportunity
 from radar import reports
+from radar import resale
 from radar import landed
 from radar import laptop
 from radar import learning
@@ -1466,17 +1467,50 @@ def compar_text(cfg, q):
     return compare.report(q, compare.market(idt, rows), fmt)
 
 
+def price_card(cfg, q) -> str:
+    """Cele șapte prețuri ale unui produs recunoscut, cu viteza de vânzare și tendința. Gol când nu știm exact ce produs e sau sunt prea puține anunțuri."""
+    idt = rident.identify(q)
+    if not DBX or not idt.identifiable or not catalog.keys(idt):
+        return ""
+    try:
+        rows, link = olx_comparables(cfg, q)
+    except Exception as e:
+        log("/pret: OLX", type(e).__name__)
+        rows, link = [], build_url({"q": q}, {"zona": ""})
+    lst = normalize({"url": "https://www.olx.ro/pret", "title": q, "price": 1, "location": "", "state": idt.condition if idt.condition in compare.STATES else "folosit"}, "pret")
+    an = ranalyze.analyze(lst, rows + alike(idt, days=21), cfg=cfg, max_below=1000, offers=shopdb.find(DBX, idt), gone=survey.gone_prices(DBX, idt.fingerprint)) if lst else None
+    if not an or not an.prices or an.estimate.used < 4:
+        return ""
+    est, v, p = an.estimate, an.prices, resale.pace(DBX, topics.of("", q), idt.fingerprint)
+    at = lambda price: f" · pleacă în {resale.when(price / est.median, p['x'])}" if p else ""
+    tr = catalog.moved(DBX, idt.fingerprint)
+    return "\n".join(x for x in [
+        f"🔎 {names_pretty(idt)} · {est.used} {'de ' if est.used >= 20 else ''}anunțuri la fel, " + {"nou": "noi", "resigilat": "resigilate", "folosit": "folosite"}.get(est.basis, "în stări diferite") + f" · încredere {round(est.confidence * 100)}%", "",
+        "Citite din anunțuri:", f"• cel mai mic: {fmt(v['observat_min'])} lei", f"• de obicei: {fmt(v['cerut'])} lei{at(est.median)}", f"• în medie: {fmt(v['mediu'])} lei", "",
+        "Estimate:", f"• se vinde cu ~{fmt(v['tranzactionare'])} lei", f"• revânzare prudentă: {fmt(v['revanzare'])} lei{at(v['revanzare'])}", f"• repede: ~{fmt(v['lichidare'])} lei{at(resale.QUICK * est.median)}",
+        f"👉 Cumpără cu cel mult {fmt(v['cumparare'])} lei, cu drum scurt inclus", "",
+        f"📊 Prețul cerut {'a scăzut' if tr[0] < 0 else 'a crescut'} cu {abs(tr[0]):.0f}% în {tr[3]} zile" if tr and abs(tr[0]) >= 3 else "📊 Prețul cerut e stabil" if tr else "",
+        "Nimeni nu publică prețurile de vânzare reale. Zilele vin din anunțurile dispărute, care pot fi vândute sau retrase." if p else "Nimeni nu publică prețurile de vânzare reale.", link] if x is not None)
+
+
+def names_pretty(idt) -> str:
+    return opportunity.pretty(idt.fingerprint) or idt.label()
+
+
 def pret_text(st, cfg, q):
-    q = clean_query(catalog.by_ean(DBX, q) if DBX and catalog.by_ean(DBX, q) else q)
+    raw = (DBX and catalog.by_ean(DBX, q)) or q
+    q = clean_query(raw)
     if len(q) < 3:
         return "Scrie produsul, de ex: /pret bormasina bosch gsr 18v"
+    if card := price_card(cfg, " ".join(raw.split())[:80]):          # textul întreg: „Ultra 2” și „Ultra” sunt produse diferite
+        return card
     med, n = estimate_price(st, cfg, q)
     link = build_url({"q": q}, {"zona": ""})
     if not med:
         return f"🔎 „{q}”: prea puține anunțuri pe OLX ({n}) ca să estimez corect.\n{link}"
-    return (f"🔎 „{q}” pe OLX ({n} anunțuri)\n"
+    return (f"🔎 „{q}” pe OLX ({n} anunțuri, nu neapărat identice)\n"
             f"💰 Preț median: {fmt(med)} lei\n"
-            f"⚡ Vânzare rapidă (~-15%): {fmt(med * 0.85)} lei\n"
+            f"⚡ Vânzare rapidă: ~{fmt(resale.quick_price(med))} lei\n"
             f"👉 Merită dacă îl iei sub {fmt(med * 0.6)} lei (îți rămâne loc de profit + transport)\n{link}")
 
 
@@ -1542,7 +1576,9 @@ def anunt_text(st, cfg, args):
     out = [f"📝 ANUNȚ OLX · {est.used} anunțuri comparabile · încredere {round(est.confidence * 100)}%"
            + (" ⚠️ puține date" if est.low_confidence else ""),
            f"💰 Pune-l la: {fmt(listed)} lei (mediana pieței: {fmt(est.median)} lei)",
-           f"🤝 Nu coborî sub: {fmt(floor)} lei · vânzare rapidă: {fmt(nice_price(est.median * 0.9 * factor))} lei"]
+           f"🤝 Nu coborî sub: {fmt(floor)} lei · dacă te grăbești: {fmt(nice_price(resale.quick_price(est.median) * factor))} lei"]
+    if (p := resale.pace(DBX, topics.of("", title_part), idt.fingerprint) if cond != "defect" else None):
+        out.append(f"⏳ La {fmt(listed)} lei pleacă în {resale.when(listed / est.median, p['x'])}; la {fmt(nice_price(est.median * 0.9))} lei, în {resale.when(0.9, p['x'])}. Peste prețul obișnuit durează de 2–3 ori mai mult.")
     if bought:
         pr = listed - bought["cumparat"]
         out.append(f"📒 Cumpărat cu {fmt(bought['cumparat'])} lei → profit ~{'+' if pr >= 0 else ''}{fmt(pr)} lei la prețul recomandat, "
@@ -1886,7 +1922,7 @@ def stock_price(title) -> dict:
         return {}
     lst = normalize({"url": "https://www.olx.ro/stoc", "title": title, "price": 1, "location": "", "state": "folosit"}, "stoc")
     an = ranalyze.analyze(lst, alike(idt), cfg={}, max_below=1000)
-    return {"cerut": an.estimate.median, "n": an.estimate.used, "rapid": an.estimate.conservative} if an.estimate.used >= 4 else {}
+    return {"cerut": an.estimate.median, "n": an.estimate.used, "rapid": resale.quick_price(an.estimate.median, an.estimate.conservative)} if an.estimate.used >= 4 else {}
 
 
 def stock_text(st):
@@ -3194,7 +3230,8 @@ def vehicle_grade(an, lst, ad, cfg, tier, more=None):
     if more.get("cap"):
         d.need = [more["cap"]] + ([x for x in d.need if not x.startswith(("doar ", "prețul de piață"))] if d.grade == "C" else [])
         d.grade = "C"
-    d.why, d.risks = d.why + more.get("why", []), [x for x in d.risks if x != "schimb"] + more.get("risks", [])      # „accept variante” nu e un risc la o mașină
+    d.why, d.risks = d.why + more.get("why", []), [x for x in d.risks if x != "schimb"]      # „accept variante” nu e un risc la o mașină
+    rdeals.note(d, more.get("risks", []))
     return d
 
 
@@ -3432,7 +3469,8 @@ def dedupe_queue(queue):
 def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand="medie", desc=""):
     """Clasa A/B/C/D/REJECT, cu tot ce știm acum: dovezi, viteză de vânzare, evoluția prețului, contul vânzătorului, descrierea."""
     idt, fp = an.identity, "" if vehicle else an.identity.fingerprint
-    sp = survey.speed(DBX, fp, idt.brand, topics.of(lst.search or "", lst.title)) if DBX and not vehicle else {}
+    topic, x, pcfg = topics.of(lst.search or "", lst.title), lst.extra or {}, cfg.get("profit") or {}
+    sp = survey.speed(DBX, fp, idt.brand, topic) if DBX and not vehicle else {}
     tr = catalog.trend(DBX, fp, an.estimate.basis if an.estimate.basis in compare.STATES else "folosit") if DBX and fp else None
     state = compare.state_of(lst.title, (lst.extra or {}).get("state", "")) or "folosit"
     top = max(an.original or 0, an.estimate.upper or 0)
@@ -3443,8 +3481,12 @@ def grade_deal(an, lst, ad, cfg, *, vehicle=False, page=None, warn=None, demand=
         ranalyze.relax(an, rule)
     warn = [w for w in ((ad.get("warn") or []) if warn is None else warn) if not w.startswith(adcheck.BATTERY_NOTE + " ")]
     an.deal = rdeals.grade(an, page=(True if ad.get("read") else None) if page is None else page, warn=warn, clash=ad.get("clash") or [], demand=demand,
-                           speed=sp or None, seller=details.seller_risk(ad.get("acc_days"), an.below_pct, DBX.seller_bad(ad.get("sk")) if DBX else 0), trend=tr, cfg=cfg.get("defaults", {}).get("clase"), vehicle=vehicle,
+                           speed=sp or None, seller=details.seller_risk(ad.get("acc_days"), an.below_pct, DBX.seller_bad(ad.get("sk")) if DBX else 0), trend=tr,
+                           road=(x.get("km_to") if x.get("km_to") is not None else geo.distance_km(lst.location), x.get("ships")), cfg=cfg.get("defaults", {}).get("clase"), vehicle=vehicle,
                            score_min=0 if vehicle else rscoring.merge(cfg.get("scor"))["praguri"]["scor_min"], fake=fake, age=price_age(lst, ad), flex=flex)
+    an.forecast = resale.forecast(an, DBX, topic, tr, pcfg.get("canal", "olx"), pcfg.get("canale"))
+    if an.forecast and an.forecast.rivals == "mare":
+        rdeals.note(an.deal, [f"{an.forecast.cheaper} anunțuri la fel, mai ieftine decât ai vinde tu"], "piață")
     return an.deal
 
 
@@ -3812,7 +3854,7 @@ def final_deal(st, cfg, meta, text, extra):
             lst.extra["ships"] = False
             ask = f"predă doar personal{f', la ~{ad['km_to']} km' if ad.get('km_to') else ''}: cu drumul tău (~{fmt(mine.ipoteze['transport'])} lei) rămân ~{fmt(mine.profit_net)} lei. Întreabă dacă trimite prin curier"
             d.grade, d.need = "C", [ask] + (d.need if d.grade == "C" else [])
-            d.risks = d.risks + ["predă doar personal"]
+            rdeals.note(d, ["predă doar personal" + (f", la ~{ad['km_to']} km" if ad.get("km_to") else "")], "drum", 2 if (ad.get("km_to") or 0) >= 150 else 1)
     if page:
         ai.review(DBX, meta["l"], d, idt.label(), title, page["desc"], cfg)       # oprit implicit; poate doar să coboare oferta
     tier = tier_of(an, cfg)

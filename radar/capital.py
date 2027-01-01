@@ -58,14 +58,14 @@ def cash_flow(items: list, months=6) -> list:
 
 
 def from_db(db, days=30, now=None) -> list:
-    """Ofertele A și B trimise, cu tot ce trebuie pentru simulare: cost, revânzare, câștig și cât durează vânzarea (măsurat, unde avem)."""
-    from . import survey, topics
+    """Ofertele A și B trimise, cu tot ce trebuie pentru simulare: cost, revânzare, câștig și cât durează vânzarea (măsurat, unde avem; numai dispariții care sigur nu sunt retrageri)."""
+    from . import resale, topics
     out = []
     for r in db.c.execute("""SELECT a.id, a.ts, a.search, a.price, a.conservative, a.profit_net, a.roi, a.grade, a.passed, a.fp, l.title FROM deal_analyses a LEFT JOIN listings l ON l.id=a.listing_id
             WHERE a.alerted=1 AND a.ts>? AND a.profit_net>0 AND a.roi>0 AND (a.grade IN ('A','B') OR a.grade IS NULL AND a.passed=1)""", (int(now or time.time()) - days * DAY,)):
         t = topics.of(r["search"] or "", r["title"] or "")
-        sp = survey.speed(db, r["fp"] or "", "", t)
-        out.append({"id": r["id"], "ts": r["ts"], "cost": r["profit_net"] / (r["roi"] / 100), "resale": r["conservative"] or 0, "net": r["profit_net"], "topic": t, "sell_days": 2 * sp["days"] if sp else None})
+        p = resale.pace(db, t, r["fp"] or "", now)
+        out.append({"id": r["id"], "ts": r["ts"], "cost": r["profit_net"] / (r["roi"] / 100), "resale": r["conservative"] or 0, "net": r["profit_net"], "topic": t, "sell_days": round(resale.days_until(0.5, resale.ASKED, p["x"], True), 1) if p else None})
     return out
 
 

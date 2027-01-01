@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, replace
 
 from . import identify as ident, names
-from . import compare, deals, details, pricing, profit, scoring
+from . import compare, deals, details, pricing, profit, resale, scoring
 
 
 @dataclass
@@ -17,12 +17,13 @@ class Analysis:
     score: scoring.Score | None
     below_pct: float = 0.0
     blockers: list = None
-    prices: dict = None                     # cele cinci prețuri, separate (vezi five_prices)
+    prices: dict = None                     # cele șapte prețuri, separate (vezi market_prices)
     vehicle: bool = False
     deal: object = None                     # clasa A/B/C/D/REJECT, după ce a fost dată (radar/deals.py)
     assumed: dict = None                    # ce nu scrie în anunț și am socotit la varianta cea mai ieftină: {lipsa: varianta}
     original: float = None                  # cât costă produsul nou în magazin, dacă știm
     battery: int = 0                        # sănătatea bateriei, din titlu sau descriere
+    forecast: object = None                 # cât de ușor se revinde și cele trei scenarii (radar/resale.py)
 
     @property
     def passed(self):
@@ -197,7 +198,7 @@ def analyze(listing, comparables, *, liquidity="medie", category="", cfg: dict |
     if blockers:
         sc.trece = False
         sc.motive_respins = blockers + sc.motive_respins
-    return Analysis(me, est, pr, sc, round(below, 1), blockers, five_prices(listing, est, pr), vehicle, assumed=assumed, original=ref_new, battery=0 if vehicle else (listing.extra or {}).get("bat") or me.battery)
+    return Analysis(me, est, pr, sc, round(below, 1), blockers, market_prices(est, pr), vehicle, assumed=assumed, original=ref_new, battery=0 if vehicle else (listing.extra or {}).get("bat") or me.battery)
 
 
 def relax(an, rule: dict):
@@ -208,9 +209,12 @@ def relax(an, rule: dict):
     an.prices = {**(an.prices or {}), "cumparare": pr.pret_maxim_recomandat}
 
 
-def five_prices(listing, est, pr) -> dict:
-    """Cinci prețuri diferite, ca să nu fie confundate. Doar primul e citit din anunțuri; restul sunt estimări."""
-    return {"cerut": est.median,                                  # mediana prețurilor CERUTE la produse identice, active acum
+def market_prices(est, pr) -> dict:
+    """Șapte prețuri diferite, ca să nu fie confundate, plus pragul de pierdere. Primele trei sunt citite din anunțuri; restul sunt estimări sau calcule."""
+    return {"observat_min": est.low,                              # cel mai mic preț CERUT, fără valorile aberante
+            "cerut": est.median,                                  # mediana prețurilor CERUTE la produse identice, active acum
+            "mediu": est.mean,
+            "lichidare": resale.quick_price(est.median, est.conservative),   # cât primești dacă vrei să scapi repede de el: din viteza măsurată
             "tranzactionare": est.trade or round(est.median * 0.9, 2),   # la cât se înțeleg de obicei oamenii: estimare
             "revanzare": est.conservative,                       # la cât socotim că vinzi tu, prudent
             "minim": pr.prag_rentabilitate,                      # sub el ieși în pierdere
@@ -279,9 +283,12 @@ def alert_text(listing, a: Analysis, *, search_name="", marketplace="", price_dr
                  f"rezervă risc {round(ip['rezerva_risc_pct'] * 100)}%, {ip['canal']}. Prețuri cerute, nu vânzări încheiate (−10%).")
     if d:
         v = a.prices or {}
-        lines.append(f"💶 Cerut de obicei {fmt(v['cerut'])} lei · se vinde cu ~{fmt(v['tranzactionare'])} (estimare) · sub {fmt(v['minim'])} ieși în pierdere · cumpără cu cel mult {fmt(v['cumparare'])}")
+        lines.append(f"💶 Se cere de la {fmt(v['observat_min'])}, de obicei {fmt(v['cerut'])}, în medie {fmt(v['mediu'])} · se vinde cu ~{fmt(v['tranzactionare'])} (estimare) · repede, cu ~{fmt(v['lichidare'])} · "
+                     f"sub {fmt(v['minim'])} ieși în pierdere · cumpără cu cel mult {fmt(v['cumparare'])}")
         lines.append("✅ De ce: " + "; ".join(d.why))
-        lines.append("⚠️ Riscuri: " + ("; ".join(d.risks) or "niciunul găsit în anunț"))
+        if a.forecast:
+            lines += resale.text(a.forecast, fmt)
+        lines.append("⚠️ Riscuri: " + (deals.risk_line(d.sides) if d.sides else "; ".join(d.risks) or "niciunul găsit în anunț"))
         if d.grade == "C" and d.need:
             lines.append("📋 De lămurit: " + "; ".join(d.need))
         lines.append("🧩 " + deals.explain(d))

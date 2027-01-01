@@ -14,6 +14,7 @@ import time
 
 import requests
 
+from . import deals
 from .adcheck import BUT, NEGATE
 from .models import norm_text
 
@@ -124,7 +125,7 @@ def review(db, listing_id, deal, product, title, desc, cfg, post=None) -> list:
     if found:
         deal.grade = "C"
         deal.need = [x for x in deal.need if not sure] + found
-        deal.risks = list(dict.fromkeys(deal.risks + found))
+        deals.note(deal, found)
     return found
 
 

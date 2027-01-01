@@ -44,6 +44,7 @@ class MarketEstimate:
     trade: float | None = None                       # prețul la care se vinde, estimat din anunțurile dispărute
     basis: str = ""                                  # starea cu care s-a comparat: nou | resigilat | folosit | mixt
     brought: int = 0                                 # câte prețuri au fost aduse de la altă memorie
+    asked: list = field(default_factory=list)        # toate prețurile cerute, fără cele aberante: câți vând mai ieftin decât ai vinde tu
     evidence: list = field(default_factory=list)  # max 10 observații, pentru trasabilitate
 
     def as_dict(self):
@@ -96,7 +97,8 @@ def estimate(obs: list[Observation], *, active_discount=0.10, min_n=5, now=None,
     if len(vals) < 3:
         return est
     est.median, est.mean = round(statistics.median(vals), 2), round(statistics.fmean(vals), 2)
-    est.low = round(min(plausible([o.price for o in base])), 2)
+    est.asked = plausible([o.price for o in base])
+    est.low = round(est.asked[0], 2)
     p25, p75 = _quantile(vals, 0.25), _quantile(vals, 0.75)
     est.dispersion = round((p75 - p25) / est.median, 3) if est.median else None
     disc = 0.0 if est.evidence_type == SOLD else active_discount

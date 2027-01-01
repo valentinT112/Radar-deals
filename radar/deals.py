@@ -32,6 +32,7 @@ class Deal:
     why: list = field(default_factory=list)          # motivele pentru care e o oportunitate
     risks: list = field(default_factory=list)        # ce poate merge prost
     need: list = field(default_factory=list)         # de ce nu e în clasa de mai sus
+    sides: dict = field(default_factory=dict)        # riscul pe cinci părți: {parte: (0–2 sau None când nu știm, [motive])}
 
     @property
     def label(self) -> str:
@@ -58,9 +59,9 @@ def points(an, *, demand="medie", speed=None, seller_risk=0.0, logistics=None) -
     return {k: (round(WEIGHTS[k] * _clamp(v), 1), WEIGHTS[k]) for k, v in f.items()}
 
 
-def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, seller=None, trend=None, cfg=None, vehicle=False, score_min=0, fake=(0, ""), age=None, flex=False) -> Deal:
+def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, seller=None, trend=None, cfg=None, vehicle=False, score_min=0, fake=(0, ""), age=None, flex=False, road=(None, None)) -> Deal:
     """page: True = anunțul a fost citit, False = nu s-a putut citi, None = încă nu l-am deschis. warn: avertismente din descriere. fake: vezi radar/fakes.py.
-    age: de câte zile e pus anunțul la prețul ăsta; o ofertă bună la un produs căutat nu stă o săptămână."""
+    age: de câte zile e pus anunțul la prețul ăsta; o ofertă bună la un produs căutat nu stă o săptămână. road: (km până la vânzător, trimite prin curier?)."""
     t = {k: {**DEFAULT[k], **((cfg or {}).get(k) or {})} for k in DEFAULT}
     seller = seller or {}
     if not an.profit or not an.score:
@@ -72,6 +73,7 @@ def grade(an, *, page=None, warn=(), clash=(), demand="medie", speed=None, selle
     # un telefon sigilat se vinde într-o zi la 85% din preț; la 40% sub piață e aproape mereu țeapă
     cheap = min(t["b"]["sub_piata_max"], 35 if idt.brand in PHONES | CONSOLES else 50) if est.basis == "nou" and idt.condition == "nou" and not vehicle else t["b"]["sub_piata_max"]
     d.why, d.risks = reasons(an, speed, trend, vehicle), risks(an, page, clash, gaps, seller, trend)
+    d.sides = sides(an, page=page, warn=warn, clash=clash, seller=seller, trend=trend, speed=speed, fake=fake, age=age, vehicle=vehicle, road=road, cheap=cheap)
     money = [m for m in an.score.motive_respins if m.startswith("profit net sub" if flex else ("profit net sub", "ROI sub"))]
     if flex and pr.roi < 25:
         d.why.append(f"câștig mare în lei, la randament de {pr.roi:.0f}%")
@@ -131,6 +133,46 @@ def risks(an, page, clash, gaps, seller, trend) -> list:
     if idt.missing:
         out.append("lipsă: " + ", ".join(idt.missing))
     return list(dict.fromkeys(out))
+
+
+LEVELS = ("mic", "mediu", "mare")
+
+
+def sides(an, *, page=None, warn=(), clash=(), seller=None, trend=None, speed=None, fake=(0, ""), age=None, vehicle=False, road=(None, None), cheap=60) -> dict:
+    """Riscul pe cinci părți, fiecare cu motivul lui. O ofertă ieftină nu e o tranzacție sigură, iar un vânzător serios nu face produsul bun.
+    None = nu avem de unde ști (de exemplu, nu se vede vechimea contului), ceea ce nu e același lucru cu „risc mic”."""
+    est, pr, idt, below, seller, (km, ships) = an.estimate, an.profit, an.identity, an.below_pct, seller or {}, road
+    drum, net = (pr.ipoteze or {}).get("transport", 0), max(1.0, pr.profit_net)
+    on = lambda *rows: [(lvl, why) for lvl, why, yes in rows if yes]
+    out = {
+        "produs": on((2, "titlul și descrierea se contrazic", bool(clash)), (2, ", ".join(idt.risks), idt.high_risk), (1, ", ".join(r for r in idt.risks if r != "schimb"), not idt.high_risk and any(r != "schimb" for r in idt.risks)),
+                     *((1, f"nu scrie {g}", True) for g in an.gaps), *((1, f"nu scrie {g}, am socotit {v}", True) for g, v in (an.assumed or {}).items()), (1, fake[1], fake[0] == 1),
+                     (1, "numele nu e complet", not vehicle and not an.gaps and an.certainty < 0.7), (1, f"baterie {an.battery}%", 0 < (an.battery or 0) < 80), (1, "lipsă: " + ", ".join(idt.missing), bool(idt.missing)),
+                     (1, "descrierea are semne de uzură", bool(warn)), (1, "anunțul nu s-a putut citi", page is False)),
+        "vânzător": on((2, "; ".join(seller.get("why", [])), seller.get("risk", 0) >= 0.5), (1, "; ".join(seller.get("why", [])), 0 < seller.get("risk", 0) < 0.5)),
+        "tranzacție": on((2, f"cu {below:.0f}% sub piață: poate fi țeapă", below >= 50), (1, "neobișnuit de ieftin", cheap < below < 50), (1, f"nevândut de {age or 0:.0f} zile la prețul ăsta", age is not None and age >= STALE and below >= 30)),
+        "drum": on((2, f"predă doar personal, la ~{km} km", ships is False and (km or 0) >= 150), (1, "predă doar personal" + (f", la ~{km} km" if km else ""), ships is False and (km or 0) < 150),
+                   (2 if drum > 0.5 * net else 1, f"drumul costă cât {drum / net:.0%} din câștig", ships is not False and drum > 0.25 * net)),
+        "piață": on((2, f"doar {est.used} la fel", est.used < 5), (1, f"{est.used} la fel", 5 <= est.used < 8), (2, "prețul pieței e nesigur", est.confidence < 0.4), (1, "prețurile sunt împrăștiate", 0.4 <= est.confidence < 0.6 and est.used >= 8),
+                    (1, "comparat și cu alte stări", est.basis == "mixt"), (2 if (trend or 0) <= -10 else 1, f"prețul scade ({trend or 0:.0f}%)", trend is not None and trend <= -5),
+                    (2 if (speed or {}).get("days", 0) > 45 else 1, f"se vinde încet (~{(speed or {}).get('days', 0):.0f} zile)", bool(speed) and speed["days"] > 21))}
+    return {k: (None if k == "vânzător" and not v and not seller.get("known", True) else max([lvl for lvl, _ in v], default=0), list(dict.fromkeys(w for _, w in v))) for k, v in out.items()}
+
+
+def risk_line(x: dict) -> str:
+    """„mare la drum (predă doar personal, la ~351 km) · mediu la piață (6 la fel) · mic la produs, tranzacție”: întâi ce e mai grav."""
+    bad = sorted(((lvl, k, why) for k, (lvl, why) in x.items() if lvl), key=lambda r: -r[0])
+    out = [f"{LEVELS[lvl]} la {k}" + (f" ({'; '.join(why[:3])})" if why else "") for lvl, k, why in bad]
+    low, dark = [k for k, (lvl, _) in x.items() if lvl == 0], [k for k, (lvl, _) in x.items() if lvl is None]
+    return " · ".join(out + (["mic la " + ", ".join(low)] if low else []) + (["necunoscut la " + ", ".join(dark)] if dark else []))
+
+
+def note(d: Deal, found, part="produs", lvl=1):
+    """Un risc aflat mai târziu (din pagina anunțului sau de la AI): intră și în listă, și la partea lui."""
+    d.risks = list(dict.fromkeys(d.risks + list(found)))
+    if found and d.sides:
+        old, why = d.sides.get(part) or (0, [])
+        d.sides[part] = (max(old or 0, lvl), list(dict.fromkeys(why + list(found))))
 
 
 def explain(d: Deal) -> str:

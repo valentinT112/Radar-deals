@@ -167,9 +167,10 @@ def test_selling_speed_from_ads_that_disappear(db):
     now = int(time.time())
     for k in range(10):                                                   # 10 anunțuri verificate după 4 zile, 5 dispărute
         survey.record(db, {"id": f"s{k}", "fp": "apple 14 128gb", "brand": "apple", "topic": "telefoane", "price": 1500, "med": 1600, "first": now - 4 * DAY}, k < 5, now)
-    # 5 dispărute la jumătatea intervalului (2 zile) + 5 active 4 zile = 30 zile-anunț; ln2 × 30 / 5 = 4,2
-    assert survey.speed(db, "apple 14 128gb", "apple", "telefoane", now) == {"days": 4.2, "n": 10, "level": "produs"}
-    assert survey.speed(db, "altul", "apple", "telefoane", now) == {}      # pe marcă cerem 25 de verificări
+    # Modelul se aștepta la 4 dispărute din 10 (40%); au fost 5, deci produsul merge cu ~4% mai repede decât telefoanele în general, nu cu 25%: zece verificări dovedesc puțin.
+    # Calcul de mână: 0,0584 × 1,43 × 1,036 × 2,93 = 0,2535 pe zi^0,58; (ln2 / 0,2535)^(1/0,58) = 5,7 zile
+    assert survey.speed(db, "apple 14 128gb", "apple", "telefoane", now) == {"days": 5.7, "n": 10, "level": "produs"}
+    assert survey.speed(db, "altul", "apple", "telefoane", now) == {}      # pe categorie cerem 25 de verificări
     assert survey.gone_prices(db, "apple 14 128gb", now=now) == [1500] * 5
     assert survey.gone_prices(db, "") == []
 

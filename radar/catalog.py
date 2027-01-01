@@ -17,6 +17,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS products(fp TEXT PRIMARY KEY, brand TEXT, base TEXT, name TEXT, first_day INTEGER, last_day INTEGER, seen INTEGER);
 CREATE INDEX IF NOT EXISTS ix_products_base ON products(base);
 CREATE TABLE IF NOT EXISTS product_prices(fp TEXT, day INTEGER, state TEXT, n INTEGER, p25 REAL, med REAL, p75 REAL, PRIMARY KEY(fp, day, state));
+CREATE TABLE IF NOT EXISTS product_flow(fp TEXT PRIMARY KEY, day INTEGER, active INTEGER, fresh REAL);
 """
 MIN_ADS = 3                                     # sub atâtea anunțuri nu notăm un preț de piață
 
@@ -91,8 +92,8 @@ def day(now=None) -> int:
 
 def update(db, now=None, fresh_days=3) -> int:
     """O dată pe zi: prețul fiecărui produs identificat complet, pe stări, din anunțurile văzute în ultimele zile."""
-    now, t, groups, names = now or time.time(), day(now), {}, {}
-    for r in db.c.execute("SELECT title, last_price, condition, facts FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=100", (int(now) - fresh_days * 86400,)):
+    now, t, groups, names, fresh = now or time.time(), day(now), {}, {}, {}
+    for r in db.c.execute("SELECT title, last_price, condition, facts, first_seen FROM listings WHERE source='olx.ro' AND last_seen>=? AND last_price>=100", (int(now) - fresh_days * 86400,)):
         idt = ident.identify(full(r["title"] or "", r["facts"]))
         fp = "" if idt.broken or idt.high_risk else idt.fingerprint
         if not fp or ident.vehicle(r["title"] or "", idt):              # o mașină fără an și km nu e „același produs”
@@ -101,7 +102,10 @@ def update(db, now=None, fresh_days=3) -> int:
         if state == "defect":
             continue
         groups.setdefault((fp, state), []).append(r["last_price"])
+        k = fresh.setdefault(fp, [0, 0])
+        k[0], k[1] = k[0] + 1, k[1] + (r["first_seen"] >= now - fresh_days * 86400)
         names.setdefault(fp, (idt.brand, " ".join([idt.brand, *sorted(idt.codes), *sorted(idt.variants)]), r["title"][:80]))
+    db.c.executemany("INSERT OR REPLACE INTO product_flow VALUES(?,?,?,?)", [(fp, t, a, round(b * 7 / fresh_days, 1)) for fp, (a, b) in fresh.items() if a >= MIN_ADS])
     n = 0
     for (fp, state), prices in groups.items():
         v = clean(prices)
