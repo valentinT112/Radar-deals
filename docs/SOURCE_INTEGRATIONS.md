@@ -47,7 +47,7 @@ Secrete GitHub: `MAIL_USER` (adresa) și `MAIL_PASS` (parola pentru aplicații, 
 
 - Prețurile din listele de produse (2Performant, Profitshare) se verifică pe pagina magazinului înainte de orice alertă (`radar/pagecheck.py`). Fără pagină citită, nu se trimite nimic.
 - 111 din 112 prețuri citite din 12 magazine corespundeau cu pagina. 17 magazine nu se lasă citite de pe serverul de acum; produsele lor nu mai ajung în alerte de reduceri.
-- PCMadd trimite prețul fără TVA și fiecare produs de două ori (rând vechi și rând nou). `price_discounted` din Profitshare nu se folosește.
+- PCMadd trimite prețul fără TVA și fiecare produs de două ori (rând vechi și rând nou). `price_discounted` din Profitshare e fără TVA; cu TVA corespunde cu pagina (19 din 21 de produse, 02.01.2027), deci se folosește din 02.01.2027, în afară de PCMadd. 56 de magazine apar în cont; 27 dau produse prin API. Cele nelegate (modă, cosmetice, alimente, cadouri, decorațiuni) nu au piață de revânzare măsurabilă pe OLX.
 - Cursul BNR vine de la `curs.bnr.ro`, cu BCE ca rezervă.
 - Site-uri în afara rețelelor de afiliere, 110 testate: Lensun răspundea la probă, dar a cerut verificare anti-robot la citirea reală, deci a fost scos. Flip (6.2.1 v) interzice citirea în scop comercial neautorizat; Interlink, PowerLaptop, BricoMix, ATVRom, Moto24, ElectronicMarket cer acord scris pentru folosirea conținutului; Anunțul.ro (7.4) interzice preluarea anunțurilor.
 - Licitații, 70 de site-uri testate: Zoll-Auktion (§ 8) nu permite refolosirea conținutului fără acord; Autobid, OPENLANE, Ayvens Carmarket, eCarsTrade sunt doar pentru comercianți auto. Rămân active: licitatii-insolventa.ro, registrul UNEJ, Vavato/Troostwijk/Surplex.

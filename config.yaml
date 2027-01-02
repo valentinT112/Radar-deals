@@ -31,7 +31,7 @@ defaults:
   profitshare:
     fara_tva: [PCMadd.com]      # trimit prețul fără TVA; pe pagină e cu 21% mai mare (verificat 31.12.2026)
     pagini_pe_scanare: 30       # câte 20 de produse; ~1 minut
-    magazine: {Vexio.ro: 103131, Dwyn.ro: 87557, CITGrup.ro: 67678, PCMadd.com: 59438, Karcher.com: 149514, Hotpick.ro: 142963, Alecoair.ro: 96348, MatHaus.ro: 124829, Techstar.ro: 88017, Contakt.ro: 130510, Geekmall.ro: 132216, Dualstore.ro: 127683, ABDComputer.ro: 62479}
+    magazine: {Vexio.ro: 103131, Dwyn.ro: 87557, CITGrup.ro: 67678, PCMadd.com: 59438, Karcher.com: 149514, Hotpick.ro: 142963, Alecoair.ro: 96348, MatHaus.ro: 124829, Techstar.ro: 88017, Contakt.ro: 130510, Geekmall.ro: 132216, Dualstore.ro: 127683, ABDComputer.ro: 62479, Depozitsolar.ro: 163312, Coffeepoint.ro: 163078}
   scade: true                   # resigilate eMAG/Altex/evoMAG (scade.ro), 3 pagini pe oră, doar cele sub prețul de pe OLX
   unpir: true                   # licitatii-unpir.ro: licitații online din insolvență, la 2 ore
   anabi: true                   # anabi.just.ro: bunuri confiscate, vândute de stat la licitație online, la 6 ore

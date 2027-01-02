@@ -46,6 +46,16 @@ def test_pretul_din_lista():
     assert p.product(raw(name="Calculator Nou Open Box HP 840"))["state"] == "resigilat" and p.product(raw())["state"] == "nou"
 
 
+@pytest.mark.parametrize("k, price", [({"price_discounted": "800.00"}, 968.0), ({"price": 480, "price_vat": 580.8, "price_discounted": "400"}, 484.0), ({"price_discounted": "1500"}, None), ({"price": 0, "price_discounted": "800"}, None), ({}, 1210)])
+def test_pretul_redus_se_ia_cu_tva(k, price):
+    x = p.product(raw(**k), reduced=True)
+    assert (x and x["price"]) == price and (x is None or x["old"] is None)          # nu credem „redus de la”
+
+
+def test_pretul_redus_ramane_sarit_unde_tva_e_neclar():
+    assert p.product(raw(price_discounted="800"), 0.21, reduced=True) is None
+
+
 def test_ia_pe_rand_din_toate_magazinele(monkeypatch):
     import time
     monkeypatch.setattr(time, "sleep", lambda s: None)

@@ -36,8 +36,10 @@ def call(user: str, key: str, route: str, params=None, get=None):
     return d.get("result")
 
 
-def product(x: dict, vat_add: float = 0) -> dict | None:
-    """{title, link, price, old, state}. „price_discounted” nu corespunde cu paginile (PCMadd, CITGrup), deci produsele cu el se sar.
+def product(x: dict, vat_add: float = 0, reduced: bool = False) -> dict | None:
+    """{title, link, price, old, state}. „price_discounted” e fără TVA: cu TVA-ul produsului e prețul de pe pagină (19 din 21 verificate la 02.01.2027).
+
+    reduced: ia prețul redus; fără el, produsul cu reducere se sare. Oricum, înainte de alertă prețul se citește pe pagină (pagecheck).
 
     vat_add: magazine care trimit prețul fără TVA și în „price_vat” (PCMadd: 397 în listă, 480 pe pagină)."""
     import html
@@ -50,9 +52,9 @@ def product(x: dict, vat_add: float = 0) -> dict | None:
     title, link = " ".join(html.unescape(str(x.get("name") or "")).split()), str(x.get("link") or "").split("?utm_")[0]
     if gross <= 0 or not title or not link.startswith("http"):
         return None
-    if cut:
+    if cut and not (reduced and not vat_add and 0 < cut <= net <= gross):
         return None
-    price = round((net or gross) * (1 + vat_add), 2) if vat_add else gross
+    price = round(cut * gross / net, 2) if cut else round((net or gross) * (1 + vat_add), 2) if vat_add else gross
     used = re.search(r"resig|refurbished|reconditionat|recondiționat|open ?box", f"{title} {link}", re.I)
     return {"title": title, "link": link, "price": price, "old": None, "upd": str(x.get("last_update") or ""), "state": "resigilat" if used else "nou"}
 
@@ -76,7 +78,7 @@ def step(user: str, key: str, state: dict, shops: dict, pages: int, tick=lambda:
             bad.append(f"{n} ({e})")
             break
         got = r.get("products") or []
-        rows += [(n, p) for p in (product(x, 0.21 if n in no_vat else 0) for x in got) if p]
+        rows += [(n, p) for p in (product(x, 0.21 if n in no_vat else 0, True) for x in got) if p]
         at[n] = 1 if page >= int(r.get("total_pages") or 0) else page + 1
         if not got:
             empty[n] = day
