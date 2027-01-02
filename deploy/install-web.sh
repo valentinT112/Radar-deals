@@ -5,6 +5,8 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Rulează cu sudo."; exit 1; }
 SRC="${SRC:-https://github.com/valentinT112/Radar-deals.git}"                # de aici citește codul și memoria criptată
 PUSH="${PUSH:-git@github.com:valentinT112/Radar-deals.git}"                 # aici trimite registrul criptat, cu cheia serverului
+export DEBIAN_FRONTEND=noninteractive
+cd /                                                                        # utilizatorul „radar” nu poate intra în dosarul din care ai pornit scriptul
 apt-get update -q && apt-get install -y -q sudo git curl python3-venv ca-certificates ufw unattended-upgrades caddy
 HOST="${1:-$(curl -fs4 https://api.ipify.org | tr . -).sslip.io}"
 ufw allow OpenSSH >/dev/null && ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && ufw --force enable >/dev/null

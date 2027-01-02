@@ -17,17 +17,21 @@ jobs:
           sudo install -m 600 /dev/null /etc/radar-web.env
           printf 'TELEGRAM_TOKEN=%s\n' "$T" | sudo tee /etc/radar-web.env >/dev/null
           sudo bash deploy/install-web.sh localhost
-          sudo -u radar git -C /opt/radar-web fetch -q origin "$GITHUB_REF" && sudo -u radar git -C /opt/radar-web reset -q --hard FETCH_HEAD
+          cd / && sudo -u radar git -C /opt/radar-web fetch -q origin "$GITHUB_REF" && sudo -u radar git -C /opt/radar-web reset -q --hard FETCH_HEAD
           sudo -u radar /opt/radar-web/.venv/bin/pip install -q -r /opt/radar-web/requirements-web.txt && sudo systemctl restart radar-web
       - name: Verificare
         run: sudo /opt/radar-web/.venv/bin/python tools/web_check.py
       - name: Actualizare și întoarcere
         run: |
-          sudo bash deploy/update-web.sh --acum
-          cd /tmp && git clone -q --depth 1 "file:///opt/radar-web/.git" stricat 2>/dev/null || sudo git clone -q /opt/radar-web /tmp/stricat
-          sudo bash -c 'cd /tmp/stricat && git checkout -q -B main && echo "raise SystemExit(1)" > radar/web/__main__.py && git -c user.name=t -c user.email=t@t.invalid commit -qam stricat && chown -R radar /tmp/stricat'
-          sudo -u radar git -C /opt/radar-web remote set-url origin /tmp/stricat
-          bun=$(sudo -u radar git -C /opt/radar-web rev-parse HEAD)
-          if sudo bash deploy/update-web.sh; then echo "trebuia să revină"; exit 1; fi
-          [ "$(sudo -u radar git -C /opt/radar-web rev-parse HEAD)" = "$bun" ] && curl -fsk https://localhost/api/me && echo && echo "Întoarcerea la versiunea bună merge."
-          sudo ls /var/lib/radar-web/copii | wc -l
+          cd /
+          R="sudo -u radar git -C /opt/radar-web"
+          sudo bash /opt/radar-web/deploy/update-web.sh --acum
+          sudo -u radar git clone -q /opt/radar-web /tmp/stricat
+          sudo -u radar git -C /tmp/stricat checkout -q -B main
+          echo "raise SystemExit(1)" | sudo -u radar tee /tmp/stricat/radar/web/__main__.py >/dev/null
+          sudo -u radar git -C /tmp/stricat -c user.name=proba -c user.email=proba@example.invalid commit -qam stricat
+          bun=$($R rev-parse HEAD)
+          $R remote set-url origin /tmp/stricat
+          if sudo bash /opt/radar-web/deploy/update-web.sh; then echo "trebuia să revină"; exit 1; fi
+          [ "$($R rev-parse HEAD)" = "$bun" ] && curl -fsk https://localhost/api/me && echo && echo "Întoarcerea la versiunea bună merge."
+          echo "copii: $(sudo ls /var/lib/radar-web/copii | wc -l)"
