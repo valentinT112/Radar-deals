@@ -73,6 +73,8 @@ def info(html: str) -> dict:
 
 
 NET = re.compile(r"(\d[\d .]{2,8}\d)\s*(?:€|euro?\b)?\s*(?:\+|plus)\s*tva\b", re.I)
+NET2 = re.compile(r"f[aă]r[aă] tva\b\W{0,6}(\d[\d .]{2,8}\d)|(\d[\d .]{2,8}\d)\s*(?:€|euro?\b)?\s*\(?f[aă]r[aă] tva\b", re.I)      # „Preț fără TVA: 22.290 euro”
+SAYS_NET = re.compile(r"\bpre[tțţ](?:ul|urile)\s+(?:afi[sșş]at\s+|din anun[tțţ]\s+)?(?:este|e|sunt)\s+f[aă]r[aă] tva\b", re.I)            # „Prețul este fără TVA”
 
 
 def without_vat(desc: str, eur: float):
@@ -81,10 +83,10 @@ def without_vat(desc: str, eur: float):
         return False
     if not eur:
         return None
-    seen = [int(re.sub(r"\D", "", m[1])) for m in NET.finditer(desc)]
+    seen = [int(re.sub(r"\D", "", m[1])) for m in NET.finditer(desc)] + [int(re.sub(r"\D", "", m[1] or m[2])) for m in NET2.finditer(desc)]
     if any(abs(n * 1.21 - eur) <= 0.03 * eur for n in seen):
         return False
-    return True if any(abs(n - eur) <= 0.02 * eur for n in seen) else None
+    return True if any(abs(n - eur) <= 0.02 * eur for n in seen) or (not seen and SAYS_NET.search(desc)) else None
 
 
 def parse_autovit(html: str) -> dict:

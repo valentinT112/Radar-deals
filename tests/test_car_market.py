@@ -73,7 +73,9 @@ def test_cheap_car_compared_with_cars_from_other_years(web):
 
 # ---------- TVA ----------
 @pytest.mark.parametrize("desc,eur,net", [("Pret 13.000 + TVA", 13000, True), ("Prețul: 32937€+TVA 21% = 39854€", 39854, False), ("15 500 euro plus TVA", 15500, True), ("TVA inclus, deductibil", 20000, False),
-                                          ("Preturi intre 13 000 si 14 400 plus TVA", 13000, None), ("pret fara TVA", 9000, None), ("fara discutii", 9000, False)])
+                                          ("Preturi intre 13 000 si 14 400 plus TVA", 13000, None), ("pret fara TVA", 9000, None), ("fara discutii", 9000, False),
+                                          ("Pret fără TVA: 22.290 euro . . Pret (TVA inclus): 26.970 euro", 22290, True), ("Pret fără TVA: 22.290 euro . . Pret (TVA inclus): 26.970 euro", 26970, False),
+                                          ("carte service. Pretul este fara TVA. Nu raspund la mesaje", 6900, True), ("18 400 euro fara TVA", 18400, True), ("Prețul este fără TVA, adică 12 000 + TVA", 15000, None)])
 def test_price_without_vat(desc, eur, net):
     assert carcheck.without_vat(desc, eur) is net
 
