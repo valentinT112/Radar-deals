@@ -315,6 +315,7 @@ def test_index_is_kept_between_copies(tmp_path, monkeypatch):
     publish(g_bot, db, {})
     n, real = [], catalog.ident.identify
     monkeypatch.setattr(catalog.ident, "identify", lambda *a: n.append(a) or real(*a))
+    monkeypatch.setattr(Engine, "_collect", staticmethod(lambda db, st, cfg: {"gata": 1}))
     assert e.refresh() and len(n) == 1 and e.db.index.rows["a1"][2] == 999 and e.db.index.old is None
     k = next(iter(first))
     assert e.db.index.by_key[k] == first[k] - {"a2"}

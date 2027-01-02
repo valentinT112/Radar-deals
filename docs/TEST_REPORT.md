@@ -314,6 +314,23 @@ Ce trece pragurile dispare de trei ori mai des decât un anunț la preț normal.
 | Categorii OLX în plus: routere și servere, imprimante, ceasuri sport, vânătoare | 110 categorii necitite, câte o pagină; apoi 1.596 de anunțuri din cele mai promițătoare patru: 44 noi pe zi, un singur produs cu cinci anunțuri la fel | aproape nimic; nu le adaug |
 | Calculatoare de gaming, după prețul pieselor | 580 de anunțuri: prețul calculat greșește cu 18%; cu peste 30% sub el au dispărut 13 din 32, față de 24% la celelalte | 1–2 pe zi, doar „de verificat” |
 
+## Platforma web pe un server curat (2 ianuarie)
+
+Ubuntu 24.04 cu memoria reală a botului, `web_server.yml`. Toate verificările au trecut:
+
+| Ce | Măsurat |
+|---|---|
+| Memoria botului deschisă după pornire | 4–6 s |
+| Primul tablou, chiar după pornire | 34–36 s; apoi 0,02 s |
+| Căutarea pregătită după pornire | 40 s; apoi 0,06 s |
+| Un import, cu OLX citit pe loc | 2,7–3,5 s, 63 de anunțuri la fel |
+| Memorie folosită | 672–679 MB |
+| Porturi deschise | 22, 80, 443 |
+| Versiune stricată | a revenit singură la cea bună |
+
+Nedovedit încă: o săptămână de mers neîntrerupt, scrierea pe ramura `app` de pe un server adevărat, notificările pe un telefon, extensia pe Facebook și Vinted, pozele reale.
+La a doua încercare din patru, Caddy nu a pornit din prima; cauza nu e știută. Instalarea reîncearcă acum și scrie motivul.
+
 ## Ce nu e dovedit
 
 - Precizia de 90% la alertele sigure, pe date noi.
