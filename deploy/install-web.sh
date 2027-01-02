@@ -26,7 +26,7 @@ if [ ! -f /etc/radar-web.env ]; then
 fi
 install -m 644 deploy/radar-web.service deploy/radar-web-update.service deploy/radar-web-update.timer /etc/systemd/system/
 printf '%s {\n\tencode gzip\n\treverse_proxy 127.0.0.1:8700\n}\n' "$HOST" > /etc/caddy/Caddyfile
-systemctl daemon-reload && systemctl enable -q --now radar-web-update.timer && systemctl restart caddy
+systemctl daemon-reload && systemctl enable -q --now radar-web-update.timer && { systemctl restart caddy || { journalctl -u caddy -n 15 --no-pager -o cat; ss -ltnp | grep -E ':(80|443|2019) ' || true; exit 1; }; }
 echo "Instalat pentru https://$HOST"
 if grep -q '^TELEGRAM_TOKEN=.' /etc/radar-web.env; then
   systemctl enable -q radar-web && systemctl restart radar-web
