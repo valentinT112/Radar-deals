@@ -1,0 +1,33 @@
+name: Probă server web
+# Instalează platforma pe o mașină Ubuntu curată, cu memoria adevărată a botului, și verifică: pornire, HTTPS, intrare, consum, actualizare cu întoarcere, copie și recuperare.
+# Jurnalul e public: se scriu doar numere.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalare
+        env: {T: "${{ secrets.TELEGRAM_TOKEN }}"}
+        run: |
+          sudo install -m 600 /dev/null /etc/radar-web.env
+          printf 'TELEGRAM_TOKEN=%s\n' "$T" | sudo tee /etc/radar-web.env >/dev/null
+          sudo bash deploy/install-web.sh localhost
+          sudo -u radar git -C /opt/radar-web fetch -q origin "$GITHUB_REF" && sudo -u radar git -C /opt/radar-web reset -q --hard FETCH_HEAD
+          sudo -u radar /opt/radar-web/.venv/bin/pip install -q -r /opt/radar-web/requirements-web.txt && sudo systemctl restart radar-web
+      - name: Verificare
+        run: sudo /opt/radar-web/.venv/bin/python tools/web_check.py
+      - name: Actualizare și întoarcere
+        run: |
+          sudo bash deploy/update-web.sh --acum
+          cd /tmp && git clone -q --depth 1 "file:///opt/radar-web/.git" stricat 2>/dev/null || sudo git clone -q /opt/radar-web /tmp/stricat
+          sudo bash -c 'cd /tmp/stricat && git checkout -q -B main && echo "raise SystemExit(1)" > radar/web/__main__.py && git -c user.name=t -c user.email=t@t.invalid commit -qam stricat && chown -R radar /tmp/stricat'
+          sudo -u radar git -C /opt/radar-web remote set-url origin /tmp/stricat
+          bun=$(sudo -u radar git -C /opt/radar-web rev-parse HEAD)
+          if sudo bash deploy/update-web.sh; then echo "trebuia să revină"; exit 1; fi
+          [ "$(sudo -u radar git -C /opt/radar-web rev-parse HEAD)" = "$bun" ] && curl -fsk https://localhost/api/me && echo && echo "Întoarcerea la versiunea bună merge."
+          sudo ls /var/lib/radar-web/copii | wc -l

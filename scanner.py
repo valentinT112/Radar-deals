@@ -34,6 +34,7 @@ from radar import adcheck
 from radar import ai
 from radar import analyze as ranalyze
 from radar import anabi
+from radar import appsync
 from radar import arbitrage
 from radar import archive as rarchive
 from radar import backup as rbackup
@@ -57,6 +58,7 @@ from radar import geo
 from radar import guard
 from radar import identify as rident
 from radar import imob
+from radar import ledger
 from radar import opportunity
 from radar import reports
 from radar import resale
@@ -1856,7 +1858,7 @@ def handle_feedback(st, cq):
         pid = DBX.add_purchase(meta.get("l"), meta.get("t"), price, meta.get("r"), meta.get("pr")) if DBX else None
         t = topics.of(str(meta.get("n", "")), str(meta.get("t") or ""))
         p = resale.pace(DBX, t, rident.identify(str(meta.get("t") or "")).fingerprint) if DBX else {}
-        st.setdefault("jurnal", []).append({"ce": (meta.get("t") or name)[:60], "cumparat": int(price), "t_cumparat": time.time(), "pid": pid, "estimat": meta.get("pr"), "cat": t,
+        st.setdefault("jurnal", []).append({"ce": (meta.get("t") or name)[:60], "cumparat": int(price), "t_cumparat": time.time(), "pid": pid, "estimat": meta.get("pr"), "cat": t, "url": str(meta.get("u") or ""),
                                             "sursa": site_of(str(meta.get("u") or "")) or discover.crawler.host(str(meta.get("u") or "")) or "notat de tine", "tara": "UE" if name == "Europa" or name.startswith("Licitații UE") else "RO",
                                             **({"zile_est": [round(d, 1) for d in resale.typical(t, p["x"])]} if p else {})})
         msg = f"🛒 Notat #{len(st['jurnal'])} cu {fmt(price)} lei. Dacă ai plătit altceva: /cumparat. La vânzare: /vandut {len(st['jurnal'])} PREȚ"
@@ -5308,6 +5310,20 @@ def migrate_plain_state():
         _git("pull", "-q", "--rebase", "-X", "ours")
 
 
+def ledger_step(st, every=240):
+    """Registrul comun cu platforma web: ce s-a notat aici pleacă odată cu memoria, ce s-a notat pe web intră în jurnal. Fără platformă, nu schimbă nimic."""
+    if not DBX or time.time() - _LOADED.get("registru", 0) < every:
+        return None
+    _LOADED["registru"] = time.time()
+    events = None
+    if on_git():
+        _LOADED["app"], events, _ = appsync.pull(_git, TOKEN, _LOADED.get("app", ""))
+    r = ledger.bot_sync(st, DBX, events or ())
+    if r["primite"]:
+        log(f"Platforma web: {r['primite']} schimbări noi în registru.")
+    return r
+
+
 def daemon(cfg, minutes):
     """Rulează continuu: scanare la fiecare 20 de minute, iar între scanări răspunde la comenzi în ~20 de secunde."""
     end = time.time() + minutes * 60
@@ -5324,6 +5340,7 @@ def daemon(cfg, minutes):
         safe("Comenzi", process_updates, st, eff_cfg(cfg, st))
         safe("Categorii Telegram", welcome_topics, st)
         safe("Canal: prezentare", channel_intro, st)
+        safe("Registru", ledger_step, st)
         if time.time() >= next_scan:
             next_scan = time.time() + interval
             update_eur_rate(st)
@@ -5358,6 +5375,7 @@ def daemon(cfg, minutes):
                 maybe_send_digest(st, cfg)
             except Exception as e:
                 log("Verificare/rezumat: eroare", why(e))
+            safe("Registru", ledger_step, st, 0)
             save_state(st)
             git_save()
             if d := reports.delay(st.get("lat"), days=1):

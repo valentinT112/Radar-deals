@@ -34,16 +34,20 @@ def keys(idt) -> list:
 class Index:
     """Anunțurile OLX din bază, pe chei de produs. Se construiește o dată la pornire și se ține la zi la fiecare anunț citit."""
 
-    def __init__(self, db):
-        self.db, self.by_key, self.rows = db, {}, {}
+    def __init__(self, db, old=None):
+        """`old`: indexul unei copii mai vechi. Titlurile neschimbate nu se mai recunosc încă o dată (câteva zeci de secunde la 65.000 de anunțuri)."""
+        self.db, self.by_key, self.rows, self.of, self.old = db, {}, {}, {}, old
         for r in db.c.execute("SELECT id, url, title, last_price, last_seen, condition, facts FROM listings WHERE source='olx.ro'"):
             self._put(r["id"], r["url"], r["title"], r["last_price"], r["last_seen"], r["condition"], r["facts"])
+        self.old = None
 
     def _put(self, lid, url, title, price, seen, state, facts):
         old = self.rows.get(lid)
         facts = facts or (old[5] if old else "") or ""
         if old is None or old[1] != title or old[5] != facts:
-            for k in keys(ident.identify(full(title or "", facts))):
+            known = self.old and self.old.rows.get(lid)
+            self.of[lid] = self.old.of[lid] if known and known[1] == title and known[5] == facts else tuple(keys(ident.identify(full(title or "", facts))))
+            for k in self.of[lid]:
                 self.by_key.setdefault(k, set()).add(lid)
         self.rows[lid] = (url, title, price, seen, state or (old[4] if old else "") or "", facts)
 

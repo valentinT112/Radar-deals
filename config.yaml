@@ -60,6 +60,12 @@ defaults:
   cautari_dedicate_pe_scanare: 25   # căutări OLX pe modelul exact (cache 3 zile), audit H1    # repo public: verifică toate produsele la fiecare rulare
   exclude: [piese, dezmembrez, defect, defecta, cumpar, cumpăr, schimb, inchiriez, închiriez, caut, reparatii, reparații, service, replica, copie, blocat, icloud, rate, leasing, avans, pe luna, /luna, chirie, inchiriere, hala, teren, apartament, birou, spatiu, depozit, dealer, import la comanda, la comanda, precomanda]
 
+# Analiza pozelor din platforma web. Oprită: fiecare analiză costă, deci o pornește proprietarul.
+vision:
+  enabled: false
+  max_pe_zi: 20
+  model: claude-haiku-5-5
+
 ai:
   enabled: true                # cu secretul ANTHROPIC_API_KEY: citește descrierea înainte de trimitere și poate doar să coboare o ofertă
   max_pe_zi: 120               # ~0,0002 $ pe anunț, măsurat la 1.01.2027; 120 pe zi = cel mult ~0,8 $ pe lună

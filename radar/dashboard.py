@@ -23,10 +23,10 @@ topic = lambda search, title: topics.TOPICS.get(topics.of(search or "", title or
 
 def _deals(db, now, days=14, limit=400) -> list:
     out = []
-    for r in db.c.execute("""SELECT a.ts, a.search, a.price, a.median, a.conservative, a.profit_net, a.roi, a.confidence, a.n_comparables, a.grade, a.score2, a.alerted, a.reasons, a.evidence, a.extra, l.title, l.url, l.source, l.location,
+    for r in db.c.execute("""SELECT a.listing_id, a.ts, a.search, a.price, a.median, a.conservative, a.profit_net, a.roi, a.confidence, a.n_comparables, a.grade, a.score2, a.alerted, a.reasons, a.evidence, a.extra, l.title, l.url, l.source, l.location,
             (SELECT c.active FROM alert_checks c WHERE c.listing_id=a.listing_id ORDER BY c.ts DESC LIMIT 1) alive, MAX(a.id)
             FROM deal_analyses a JOIN listings l ON l.id=a.listing_id WHERE a.ts>? AND a.grade IN ('A','B','C','D') GROUP BY a.listing_id ORDER BY a.ts DESC LIMIT ?""", (now - days * DAY, limit)):
-        out.append({"ts": r["ts"], "t": r["title"] or "", "u": r["url"], "s": SITE.get(r["source"], r["source"] or "—"), "y": LAND.get(r["source"], "România"), "c": topic(r["search"], r["title"]), "l": (r["location"] or "").split(",")[0], "p": r["price"], "m": r["median"], "r": r["conservative"], "n": r["profit_net"],
+        out.append({"i": r["listing_id"], "ts": r["ts"], "t": r["title"] or "", "u": r["url"], "s": SITE.get(r["source"], r["source"] or "—"), "y": LAND.get(r["source"], "România"), "c": topic(r["search"], r["title"]), "l": (r["location"] or "").split(",")[0], "p": r["price"], "m": r["median"], "r": r["conservative"], "n": r["profit_net"],
                     "o": r["roi"], "f": r["confidence"], "q": r["n_comparables"], "g": r["grade"], "k": r["score2"], "a": r["alerted"], "v": r["alive"], "x": json.loads(r["reasons"] or "[]")[:6], "e": [[round(e["price"]), e.get("url", "")] for e in json.loads(r["evidence"] or "[]")[:5]], **_outlook(r["extra"])})
     return out
 

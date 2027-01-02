@@ -1,7 +1,7 @@
 name: Teste
 on:
   push:
-    paths: ["**.py", "config.yaml", "requirements.txt", ".github/workflows/tests.yml"]
+    paths: ["**.py", "config.yaml", "requirements*.txt", "radar/web/static/**", "extension/**", ".github/workflows/tests.yml"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -16,3 +16,14 @@ jobs:
         with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt pytest pyflakes
       - run: python -m pytest -q tests
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-web.txt pytest httpx playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests/test_web.py tests/test_browser.py tests/test_registru.py
+      - run: for f in radar/web/static/*.js extension/*.js; do node --check --input-type=module < "$f"; done

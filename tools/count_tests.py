@@ -12,7 +12,7 @@ KIND = {"Identificare și potrivire": "product_intel matching_sets confuzii deta
         "Preț de piață": "price_intel marketprice car_market generatie vehicle engines lot_preturi predictie",
         "Profit, capital, import": "capital landed arbitrage learning profit portofoliu laborator",
         "Contractul surselor": "contracts anabi unpir imob executari scade dealster profitshare newsletter eu_auctions auto_sources cercetas",
-        "AI": "ai", "Securitate": "security", "Viteză": "performance", "Recuperare după erori": "backup guard pulse"}
+        "Platforma web, extensia, registrul": "web browser registru", "AI": "ai", "Securitate": "security", "Viteză": "performance", "Recuperare după erori": "backup guard pulse"}
 OF = {f"test_{n}": k for k, names in KIND.items() for n in names.split()}
 
 

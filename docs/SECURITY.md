@@ -13,3 +13,17 @@
 - **Titlurile reale din benchmark** stau criptate în `tests/data/benchmark.bin`; se deschid doar cu tokenul botului.
 - **Workflow-uri:** fiecare are scris ce drepturi are; doar `scan.yml` și `restore.yml` pot scrie în depozit.
 - **Teste:** `tests/test_security.py` verifică toate regulile de mai sus: comenzi de la străini, jurnalul public, secrete în fișiere, drepturile workflow-urilor, text periculos în tabloul de bord.
+
+## Platforma web
+
+| Risc | Ce îl oprește |
+|---|---|
+| Ghicirea parolei | scrypt, 5 greșeli pe adresă și 30 în total la 15 minute |
+| Preluarea unui server nou | prima parolă cere codul scris doar în jurnalul serverului |
+| Cereri făcute de alt site în numele tău | cookie `SameSite=Strict`, `HttpOnly`, plus antetul `X-Radar` la orice scriere |
+| Cod străin în pagină | CSP fără `unsafe`, textul anunțurilor nu devine niciodată HTML |
+| Cheia extensiei furată | poate doar să analizeze și să salveze; se șterge din Setări |
+| Serverul pus să citească adrese interne | se deschid automat numai olx.ro și autovit.ro, numai pe HTTPS |
+| Notificări trimise altundeva | se acceptă numai serviciile Google, Mozilla, Microsoft și Apple |
+| Citirea bazei de pe disc | parola, sesiunile și cheile sunt păstrate doar ca amprente; fișiere 600 |
+| Date pe GitHub | ramura `app` e criptată cu aceeași cheie ca memoria |

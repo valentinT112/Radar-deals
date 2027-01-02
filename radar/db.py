@@ -68,9 +68,9 @@ SOFT_LIMIT = 70_000_000
 
 
 class DB:
-    def __init__(self, path: str | Path = ":memory:"):
+    def __init__(self, path: str | Path = ":memory:", shared=False):
         self.path = str(path)
-        self.c = sqlite3.connect(self.path)
+        self.c = sqlite3.connect(self.path, check_same_thread=not shared)      # shared: platforma web, care păzește singură accesul
         self.c.row_factory = sqlite3.Row
         self.c.executescript(SCHEMA)
         from . import shopdb

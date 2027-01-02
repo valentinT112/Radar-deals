@@ -1,0 +1,31 @@
+[Unit]
+Description=Radar Deals, platforma web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+WorkingDirectory=/opt/radar-web
+EnvironmentFile=/etc/radar-web.env
+Environment=RADAR_WEB_DIR=/var/lib/radar-web RADAR_WEB_HOST=127.0.0.1 RADAR_WEB_PORT=8700 PYTHONUNBUFFERED=1
+ExecStart=/opt/radar-web/.venv/bin/python -m radar.web
+Restart=always
+RestartSec=10
+MemoryMax=1500M
+StateDirectory=radar-web
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/radar-web
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

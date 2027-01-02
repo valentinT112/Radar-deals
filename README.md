@@ -28,3 +28,7 @@ Linux/macOS: aceleași comenzi, cu `python3 -m venv .venv && source .venv/bin/ac
 
 Workflow-ul `.github/workflows/scan.yml` rulează `python scanner.py --daemon 340` și se repornește singur.
 Detalii: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Platforma web (4.0)
+
+Site instalabil pe telefon, cu oferte, căutare, import, tranzacții și rapoarte, plus extensie Chrome/Edge. Folosește același motor ca botul. Vezi [docs/WEB.md](docs/WEB.md).

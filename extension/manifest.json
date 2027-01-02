@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Radar Deals",
+  "version": "1.0.0",
+  "description": "Apeși pe un anunț deschis și vezi prețul pieței, câștigul estimat și riscurile, socotite de serverul tău Radar.",
+  "minimum_chrome_version": "110",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "action": {"default_popup": "popup.html", "default_title": "Analizează anunțul", "default_icon": {"32": "icon-32.png", "128": "icon-128.png"}},
+  "options_ui": {"page": "options.html", "open_in_tab": true},
+  "icons": {"32": "icon-32.png", "128": "icon-128.png"},
+  "content_security_policy": {"extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; form-action 'none'; base-uri 'none'"}
+}

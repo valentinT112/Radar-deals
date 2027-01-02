@@ -22,3 +22,15 @@ Măsurate la 1 ianuarie 2027. Ținta ta: cel mult 10 € pe lună. Acum: **sub 1
 | Limba, prietenii invitați, mai multe căutări | 0 |
 
 Nimic din tabelul al doilea nu pornește fără acordul tău.
+
+## Platforma web (4.0)
+
+| Ce | Pe lună |
+|---|---|
+| Pe calculatorul tău | 0 |
+| Server OVHcloud VPS-1 sau Hetzner CX23, cu TVA | 5,43 € sau 7,25 € |
+| Adresă și certificat HTTPS (sslip.io, Let's Encrypt) | 0 |
+| Notificări, copii de siguranță | 0 |
+| Analiza pozelor | oprită; se plătește la folosire |
+
+Botul poate rămâne gratuit pe GitHub; serverul îi trebuie doar site-ului.

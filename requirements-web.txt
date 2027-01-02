@@ -1,0 +1,6 @@
+# doar pentru platforma web; botul nu are nevoie de ele
+-r requirements.txt
+fastapi>=0.115
+uvicorn>=0.30
+pywebpush>=2.0
+pillow>=10

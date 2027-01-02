@@ -1,0 +1,6 @@
+[Unit]
+Description=Radar Deals, versiunea noua a platformei web
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/radar-web/deploy/update-web.sh
