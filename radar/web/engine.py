@@ -63,11 +63,13 @@ class Engine:
         os.chmod(path, 0o600)
         db = DB(path, shared=True)
         ledger.setup(db.c)
-        if self.db and self.db.index:                                 # copia veche rămâne în folosință până e gata indexul celei noi
+        cfg, ready = motor.eff_cfg(self.raw_cfg, st), None
+        if self.db and self.db.index:                                 # copia veche rămâne în folosință până sunt gata indexul și tabloul celei noi
             db.index = catalog.Index(db, self.db.index)
+            ready = self._collect(db, st, cfg)
         with self.lock:
             old, self.db, self.st, self.head, self.loaded, self.error = self.db, db, st, head, time.time(), ""
-            motor.DBX, self.cfg, self._data = db, motor.eff_cfg(self.raw_cfg, st), None
+            motor.DBX, self.cfg, self._data = db, cfg, ready
             if old:
                 old.c.close()
         for f in self.dir.glob("copie-*.db*"):
@@ -76,6 +78,10 @@ class Engine:
         self.store.merge(ledger.get(db.c))                            # ce a scris botul intră în registru
         if db.index is None:                                          # prima pornire: interfața merge deja, căutarea așteaptă indexul
             db.index = catalog.Index(db)
+
+    @staticmethod
+    def _collect(db, st, cfg) -> dict:
+        return dashboard.collect(db, st.get("source_health") or {}, st, cfg)
 
     def sync(self) -> bool:
         """Trimite botului ce s-a scris aici. True când totul e dus."""
@@ -120,7 +126,7 @@ class Engine:
         self.ready()
         with self.lock:
             if self._data is None:
-                self._data = dashboard.collect(self.db, self.st.get("source_health") or {}, self.st, self.cfg)
+                self._data = self._collect(self.db, self.st, self.cfg)
             return self._data
 
     def new_alerts(self, since: float) -> list:

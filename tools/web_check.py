@@ -50,6 +50,7 @@ ok("cookie doar pe HTTPS", all(x in jar.get("all", "") for x in ("secure", "http
 ok("HSTS", "max-age" in (call("/")[3].get("strict-transport-security") or ""))
 s, d, t, _ = call("/api/data")
 ok("datele botului", s == 200 and not d.get("errors"), f"{len(d.get('deals', []))} analize, {len(d.get('products', []))} produse, {t:.1f} s")
+ok("datele, a doua oară", (t := call("/api/data")[2]) < 2, f"{t:.2f} s")
 while time.time() - t0 < 400 and "Pregătesc" in str(call("/api/search?q=iphone+13+128gb")[1]):
     time.sleep(5)
 ok("căutarea e pregătită", True, f"după {time.time() - t0:.0f} s de la pornire")

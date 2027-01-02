@@ -318,6 +318,7 @@ def test_index_is_kept_between_copies(tmp_path, monkeypatch):
     assert e.refresh() and len(n) == 1 and e.db.index.rows["a1"][2] == 999 and e.db.index.old is None
     k = next(iter(first))
     assert e.db.index.by_key[k] == first[k] - {"a2"}
+    assert e._data and e.data() is e._data                                         # tabloul e gata înainte să-l ceară cineva
 
 
 def test_a_broken_memory_never_replaces_a_good_one(tmp_path):
